@@ -6,7 +6,10 @@
 
 export interface NodeStatus {
   mode: string
+  bundleId: string
   bundleVersion: string
+  bundleEtag: string
+  verifyingKeyHex: string
   panicEnabled: boolean
   requestsTotal: number
   allowedTotal: number
@@ -22,11 +25,24 @@ export interface NodeStatus {
   transport: 'tauri-ipc' | 'http-ws'
 }
 
+export interface AgentNodeItem {
+  agentId: string
+  hostname: string
+  os: string
+  arch: string
+  version: string
+  activeBundleVersion: string
+  activeBundleEtag: string
+  defenseMode: string
+  lastHeartbeatMs: number
+}
+
 export interface ThreatIntelSummary {
   totalEventsAnalyzed: number
   honeyLootHits: number
   byMitreTechnique: Record<string, number>
   byOwaspLlm: Record<string, number>
+  byAction: Record<string, number>
 }
 
 export interface BundleHistoryItem {
@@ -61,11 +77,12 @@ export interface SecurityEvent {
 export interface TransportAdapter {
   readonly kind: 'tauri-ipc' | 'http-ws'
   getStatus(): Promise<NodeStatus>
+  listAgents(): Promise<AgentNodeItem[]>
   listEvents(limit?: number): Promise<SecurityEvent[]>
   getThreatIntel(): Promise<ThreatIntelSummary>
   listBundleHistory(limit?: number): Promise<BundleHistoryItem[]>
   loadPolicy(path: string): Promise<{ ok: boolean; message: string }>
-  broadcastReload(): Promise<{ ok: boolean; message: string }>
+  broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }>
   isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }>
   simulateAttack(): Promise<{ ok: boolean; message: string }>
   setPanic(enabled: boolean, mode?: 'block_all' | 'passthrough'): Promise<{ ok: boolean; message: string }>
@@ -94,7 +111,10 @@ export class TauriIpcAdapter implements TransportAdapter {
     const m = data.metrics ?? {}
     return {
       mode: data.defense_mode ?? 'active',
-      bundleVersion: data.bundle_version ?? 'unknown',
+      bundleId: data.bundle_id ?? 'default',
+      bundleVersion: data.bundle_version ?? '-',
+      bundleEtag: data.bundle_etag ?? '-',
+      verifyingKeyHex: data.verifying_key_hex ?? '',
       panicEnabled: Boolean(data.panic_enabled),
       requestsTotal: Number(m.requests_total ?? 0),
       allowedTotal: Number(m.allowed_total ?? 0),
@@ -111,30 +131,40 @@ export class TauriIpcAdapter implements TransportAdapter {
     }
   }
 
-  async listEvents(limit = 50): Promise<SecurityEvent[]> {
+  async listAgents(): Promise<AgentNodeItem[]> {
+    return []
+  }
+
+  async listEvents(limit = 80): Promise<SecurityEvent[]> {
     const raw = await this.invoke<Record<string, any>>('list_events', { limit })
     const items: any[] = raw?.data?.events ?? []
     return items.map(mapOcsfEvent)
   }
 
   async getThreatIntel(): Promise<ThreatIntelSummary> {
-    return { totalEventsAnalyzed: 0, honeyLootHits: 0, byMitreTechnique: {}, byOwaspLlm: {} }
+    return {
+      totalEventsAnalyzed: 0,
+      honeyLootHits: 0,
+      byMitreTechnique: {},
+      byOwaspLlm: {},
+      byAction: {},
+    }
   }
 
   async listBundleHistory(): Promise<BundleHistoryItem[]> {
     return []
   }
 
-  async broadcastReload(): Promise<{ ok: boolean; message: string }> {
-    return { ok: true, message: 'Local daemon reload requested' }
+  async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {
+    return { ok: true, message: 'local' }
   }
 
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
-    return { ok: true, message: `Session isolation requested: ${sessionId}` }
+    return { ok: true, message: sessionId }
   }
 
   async simulateAttack(): Promise<{ ok: boolean; message: string }> {
-    return { ok: false, message: 'Simulator is available on Hub mode' }
+    return { ok: false, message: 'hub-only' }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -158,10 +188,14 @@ export class HttpWsAdapter implements TransportAdapter {
 
   async getStatus(): Promise<NodeStatus> {
     const res = await fetch(`${this.baseUrl}/api/v1/status`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return {
       mode: data.defense_mode ?? 'hub-control',
-      bundleVersion: data.active_bundle_version ?? '1.0.0',
+      bundleId: data.active_bundle_id ?? 'default',
+      bundleVersion: data.active_bundle_version ?? '-',
+      bundleEtag: data.active_bundle_etag ?? '-',
+      verifyingKeyHex: String(data.verifying_key_hex ?? ''),
       panicEnabled: Boolean(data.panic_enabled),
       requestsTotal: Number(data.metrics?.requests_total ?? 0),
       allowedTotal: Number(data.metrics?.allowed_total ?? 0),
@@ -178,8 +212,27 @@ export class HttpWsAdapter implements TransportAdapter {
     }
   }
 
-  async listEvents(limit = 50): Promise<SecurityEvent[]> {
+  async listAgents(): Promise<AgentNodeItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agents`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const items: any[] = Array.isArray(data.agents) ? data.agents : []
+    return items.map((a) => ({
+      agentId: String(a.agent_id ?? ''),
+      hostname: String(a.hostname ?? ''),
+      os: String(a.os ?? ''),
+      arch: String(a.arch ?? ''),
+      version: String(a.version ?? ''),
+      activeBundleVersion: String(a.active_bundle_version ?? ''),
+      activeBundleEtag: String(a.active_bundle_etag ?? ''),
+      defenseMode: String(a.defense_mode ?? 'active'),
+      lastHeartbeatMs: Number(a.last_heartbeat_ms ?? 0),
+    }))
+  }
+
+  async listEvents(limit = 80): Promise<SecurityEvent[]> {
     const res = await fetch(`${this.baseUrl}/api/v1/events?limit=${limit}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const items: any[] = Array.isArray(data.events) ? data.events : []
     return items.map(mapOcsfEvent)
@@ -187,17 +240,20 @@ export class HttpWsAdapter implements TransportAdapter {
 
   async getThreatIntel(): Promise<ThreatIntelSummary> {
     const res = await fetch(`${this.baseUrl}/api/v1/threat-intel`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return {
       totalEventsAnalyzed: Number(data.total_events_analyzed ?? 0),
       honeyLootHits: Number(data.honey_loot_hits ?? 0),
       byMitreTechnique: data.by_mitre_technique ?? {},
       byOwaspLlm: data.by_owasp_llm ?? {},
+      byAction: data.by_action ?? {},
     }
   }
 
-  async listBundleHistory(limit = 6): Promise<BundleHistoryItem[]> {
+  async listBundleHistory(limit = 10): Promise<BundleHistoryItem[]> {
     const res = await fetch(`${this.baseUrl}/api/v1/bundles/history?limit=${limit}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const items: any[] = Array.isArray(data.bundles) ? data.bundles : []
     return items.map((b) => ({
@@ -210,10 +266,10 @@ export class HttpWsAdapter implements TransportAdapter {
     }))
   }
 
-  async broadcastReload(): Promise<{ ok: boolean; message: string }> {
+  async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {
     const res = await fetch(`${this.baseUrl}/api/v1/control/broadcast-reload`, { method: 'POST' })
     const data = await res.json()
-    return { ok: res.ok, message: data.etag ? `Broadcast reload ${data.etag}` : 'Broadcast sent' }
+    return { ok: res.ok, etag: data.etag ? String(data.etag) : undefined, message: String(data.etag ?? '') }
   }
 
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
@@ -223,13 +279,13 @@ export class HttpWsAdapter implements TransportAdapter {
       body: JSON.stringify({ session_id: sessionId, agent_id: '*' }),
     })
     const data = await res.json()
-    return { ok: res.ok, message: data.message ?? `Isolated ${sessionId}` }
+    return { ok: res.ok, message: String(data.message ?? sessionId) }
   }
 
   async simulateAttack(): Promise<{ ok: boolean; message: string }> {
     const res = await fetch(`${this.baseUrl}/api/v1/demo/simulate`, { method: 'POST' })
     const data = await res.json()
-    return { ok: res.ok, message: String(data.message ?? 'Simulated attack wave') }
+    return { ok: res.ok, message: String(data.message ?? '') }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -239,7 +295,7 @@ export class HttpWsAdapter implements TransportAdapter {
       body: JSON.stringify({ bundle_dir: path }),
     })
     const data = await res.json()
-    return { ok: res.ok, message: data.message ?? data.etag ?? 'Bundle compiled' }
+    return { ok: res.ok, message: String(data.error ?? data.etag ?? data.version ?? '') }
   }
 
   async setPanic(enabled: boolean, mode: 'block_all' | 'passthrough' = 'block_all') {
@@ -249,7 +305,7 @@ export class HttpWsAdapter implements TransportAdapter {
       body: JSON.stringify({ enabled, mode }),
     })
     const data = await res.json()
-    return { ok: res.ok, message: data.message ?? `Panic=${enabled}` }
+    return { ok: res.ok, message: String(data.message ?? '') }
   }
 }
 

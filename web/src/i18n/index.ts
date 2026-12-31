@@ -98,11 +98,69 @@ export function useI18n() {
     return text
   }
 
+  function formatNumber(value: number): string {
+    try {
+      return new Intl.NumberFormat(locale.value).format(value)
+    } catch {
+      return String(value)
+    }
+  }
+
+  function formatTime(timeMs: number, withDate = false): string {
+    if (!timeMs) return t('notAvailable')
+    try {
+      return new Intl.DateTimeFormat(locale.value, {
+        ...(withDate ? { month: 'short', day: 'numeric' } : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(new Date(timeMs))
+    } catch {
+      return new Date(timeMs).toISOString()
+    }
+  }
+
+  function localizeAction(action: string): string {
+    switch (action.toLowerCase()) {
+      case 'allow':
+        return t('actionAllow')
+      case 'warn':
+        return t('actionWarn')
+      case 'tarpit':
+        return t('actionTarpit')
+      case 'block':
+        return t('actionBlock')
+      case 'honey_loot':
+      case 'honeyloot':
+        return t('actionHoneyLoot')
+      default:
+        return action
+    }
+  }
+
+  function localizeStage(stage: string): string {
+    const s = stage.toLowerCase()
+    if (s.includes('l0')) return t('stageL0')
+    if (s.includes('l1')) return t('stageL1')
+    if (s.includes('l2')) return t('stageL2')
+    if (s.includes('l3')) return t('stageL3')
+    if (s.includes('dlp')) return t('stageDlp')
+    if (s.includes('mcp')) return t('stageMcp')
+    if (s.includes('panic')) return t('stagePanic')
+    if (s.includes('isolat')) return t('stageIsolation')
+    return stage
+  }
+
   return {
     locale,
     setLocale,
     localeOptions: LOCALE_OPTIONS,
     isRtl,
     t,
+    formatNumber,
+    formatTime,
+    localizeAction,
+    localizeStage,
   }
 }
