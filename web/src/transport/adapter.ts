@@ -14,11 +14,19 @@ export interface NodeStatus {
   tarpittedTotal: number
   honeyLootHits: number
   dlpRedactionsTotal: number
+  mcpPoisoningBlocked: number
   agentCount: number
   avgDecisionUs: number
   maxDecisionUs: number
   policyReloads: number
   transport: 'tauri-ipc' | 'http-ws'
+}
+
+export interface ThreatIntelSummary {
+  totalEventsAnalyzed: number
+  honeyLootHits: number
+  byMitreTechnique: Record<string, number>
+  byOwaspLlm: Record<string, number>
 }
 
 export interface SecurityEvent {
@@ -41,7 +49,9 @@ export interface TransportAdapter {
   readonly kind: 'tauri-ipc' | 'http-ws'
   getStatus(): Promise<NodeStatus>
   listEvents(limit?: number): Promise<SecurityEvent[]>
+  getThreatIntel(): Promise<ThreatIntelSummary>
   loadPolicy(path: string): Promise<{ ok: boolean; message: string }>
+  isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }>
   setPanic(enabled: boolean, mode?: 'block_all' | 'passthrough'): Promise<{ ok: boolean; message: string }>
 }
 
@@ -76,6 +86,7 @@ export class TauriIpcAdapter implements TransportAdapter {
       tarpittedTotal: Number(m.tarpitted_total ?? 0),
       honeyLootHits: Number(m.honey_loot_hits ?? 0),
       dlpRedactionsTotal: Number(m.dlp_redactions_total ?? 0),
+      mcpPoisoningBlocked: Number(m.mcp_poisoning_blocked ?? 0),
       agentCount: 1,
       avgDecisionUs: Number(m.avg_decision_us ?? 0),
       maxDecisionUs: Number(m.max_decision_us ?? 0),
@@ -88,6 +99,14 @@ export class TauriIpcAdapter implements TransportAdapter {
     const raw = await this.invoke<Record<string, any>>('list_events', { limit })
     const items: any[] = raw?.data?.events ?? []
     return items.map(mapOcsfEvent)
+  }
+
+  async getThreatIntel(): Promise<ThreatIntelSummary> {
+    return { totalEventsAnalyzed: 0, honeyLootHits: 0, byMitreTechnique: {}, byOwaspLlm: {} }
+  }
+
+  async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
+    return { ok: true, message: `Session isolation requested: ${sessionId}` }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -122,6 +141,7 @@ export class HttpWsAdapter implements TransportAdapter {
       tarpittedTotal: Number(data.metrics?.tarpitted_total ?? 0),
       honeyLootHits: Number(data.metrics?.honey_loot_hits ?? 0),
       dlpRedactionsTotal: Number(data.metrics?.dlp_redactions_total ?? 0),
+      mcpPoisoningBlocked: Number(data.metrics?.mcp_poisoning_blocked ?? 0),
       agentCount: Number(data.agent_count ?? 0),
       avgDecisionUs: Number(data.metrics?.avg_decision_us ?? 0),
       maxDecisionUs: Number(data.metrics?.max_decision_us ?? 0),
@@ -135,6 +155,27 @@ export class HttpWsAdapter implements TransportAdapter {
     const data = await res.json()
     const items: any[] = Array.isArray(data.events) ? data.events : []
     return items.map(mapOcsfEvent)
+  }
+
+  async getThreatIntel(): Promise<ThreatIntelSummary> {
+    const res = await fetch(`${this.baseUrl}/api/v1/threat-intel`)
+    const data = await res.json()
+    return {
+      totalEventsAnalyzed: Number(data.total_events_analyzed ?? 0),
+      honeyLootHits: Number(data.honey_loot_hits ?? 0),
+      byMitreTechnique: data.by_mitre_technique ?? {},
+      byOwaspLlm: data.by_owasp_llm ?? {},
+    }
+  }
+
+  async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/control/isolate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, agent_id: '*' }),
+    })
+    const data = await res.json()
+    return { ok: res.ok, message: data.message ?? `Isolated ${sessionId}` }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {

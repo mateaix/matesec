@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
-import { createTransportAdapter, type NodeStatus, type SecurityEvent } from './transport/adapter'
+import { createTransportAdapter, type NodeStatus, type SecurityEvent, type ThreatIntelSummary } from './transport/adapter'
 import { useTheme, type ThemePreference } from './composables/useTheme'
 import { useI18n, type LocaleCode } from './i18n'
 
@@ -19,6 +19,7 @@ const status = ref<NodeStatus>({
   tarpittedTotal: 0,
   honeyLootHits: 0,
   dlpRedactionsTotal: 0,
+  mcpPoisoningBlocked: 0,
   agentCount: 0,
   avgDecisionUs: 0,
   maxDecisionUs: 0,
@@ -26,7 +27,14 @@ const status = ref<NodeStatus>({
   transport: adapter.kind,
 })
 const events = ref<SecurityEvent[]>([])
+const intel = ref<ThreatIntelSummary>({
+  totalEventsAnalyzed: 0,
+  honeyLootHits: 0,
+  byMitreTechnique: {},
+  byOwaspLlm: {},
+})
 const bundlePath = ref('bundles/default')
+const isolateId = ref('')
 const feedback = ref<{ kind: 'reloaded' | 'failed' | 'sync' | 'raw'; text: string } | null>(null)
 const chartEl = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -141,13 +149,27 @@ function handleResize() {
 
 async function refresh() {
   try {
-    const [s, e] = await Promise.all([adapter.getStatus(), adapter.listEvents(30)])
+    const [s, e, ti] = await Promise.all([
+      adapter.getStatus(),
+      adapter.listEvents(30),
+      adapter.getThreatIntel().catch(() => intel.value),
+    ])
     status.value = s
     events.value = e
+    intel.value = ti
     renderChart()
   } catch (err) {
     feedback.value = { kind: 'sync', text: String(err) }
   }
+}
+
+async function isolateTarget() {
+  const sid = isolateId.value.trim()
+  if (!sid) return
+  const res = await adapter.isolateSession(sid)
+  feedback.value = { kind: res.ok ? 'raw' : 'failed', text: res.message }
+  isolateId.value = ''
+  await refresh()
 }
 
 async function reloadBundle() {
@@ -352,6 +374,57 @@ onUnmounted(() => {
         <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('kpiLatency') }}</div>
         <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ status.avgDecisionUs }}µs</div>
         <div class="text-[11px] text-slate-500">{{ t('kpiMaxLatency', { value: status.maxDecisionUs }) }}</div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ t('threatIntelTitle') }}</h2>
+          <a
+            href="/api/v1/report/markdown"
+            target="_blank"
+            rel="noopener"
+            class="px-2 py-1 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          >
+            {{ t('exportReport') }}
+          </a>
+        </div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">
+          {{ t('kpiMcpGuard') }}: <span class="font-mono font-bold text-rose-600 dark:text-rose-400">{{ status.mcpPoisoningBlocked }}</span>
+        </div>
+        <div class="space-y-1.5 text-xs font-mono">
+          <div
+            v-for="(count, tech) in intel.byMitreTechnique"
+            :key="tech"
+            class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-slate-50 dark:bg-slate-800/60"
+          >
+            <span class="text-sky-700 dark:text-sky-300 truncate">{{ tech }}</span>
+            <span class="font-bold text-slate-700 dark:text-slate-200">{{ count }}</span>
+          </div>
+          <div
+            v-if="!Object.keys(intel.byMitreTechnique).length"
+            class="text-slate-400 dark:text-slate-500 py-2"
+          >
+            {{ t('threatIntelEmpty') }}
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none lg:col-span-2 flex flex-col justify-center gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            v-model="isolateId"
+            class="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-md px-3 py-1.5 text-xs font-mono w-56 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            :placeholder="t('isolatePlaceholder')"
+          />
+          <button
+            @click="isolateTarget"
+            class="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium transition-colors"
+          >
+            {{ t('isolateButton') }}
+          </button>
+        </div>
       </div>
     </section>
 

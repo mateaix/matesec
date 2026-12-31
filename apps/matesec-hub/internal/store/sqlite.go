@@ -24,6 +24,16 @@ type AgentRecord struct {
 	LastHeartbeatMs     int64  `json:"last_heartbeat_ms"`
 }
 
+type BundleHistoryRecord struct {
+	ETag         string `json:"etag"`
+	BundleID     string `json:"bundle_id"`
+	Version      string `json:"version"`
+	SHA256       string `json:"sha256"`
+	RuleCount    int    `json:"rule_count"`
+	SignatureHex string `json:"signature_hex"`
+	CreatedAtMs  int64  `json:"created_at_ms"`
+}
+
 type Store struct {
 	db *sql.DB
 }
@@ -62,6 +72,15 @@ func Open(dbPath string) (*Store, error) {
 			payload_json TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_hub_ocsf_time ON ocsf_events(time_ms DESC);`,
+		`CREATE TABLE IF NOT EXISTS bundle_history (
+			etag TEXT PRIMARY KEY,
+			bundle_id TEXT NOT NULL,
+			version TEXT NOT NULL,
+			sha256 TEXT NOT NULL,
+			rule_count INTEGER NOT NULL,
+			signature_hex TEXT NOT NULL,
+			created_at_ms INTEGER NOT NULL
+		);`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -141,6 +160,42 @@ func (s *Store) RecentEvents(limit int) ([]json.RawMessage, error) {
 			return nil, err
 		}
 		out = append(out, json.RawMessage(payload))
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RecordBundle(rec BundleHistoryRecord) error {
+	if rec.CreatedAtMs == 0 {
+		rec.CreatedAtMs = time.Now().UnixMilli()
+	}
+	_, err := s.db.Exec(
+		`INSERT OR REPLACE INTO bundle_history (etag, bundle_id, version, sha256, rule_count, signature_hex, created_at_ms)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		rec.ETag, rec.BundleID, rec.Version, rec.SHA256, rec.RuleCount, rec.SignatureHex, rec.CreatedAtMs,
+	)
+	return err
+}
+
+func (s *Store) ListBundleHistory(limit int) ([]BundleHistoryRecord, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.db.Query(
+		`SELECT etag, bundle_id, version, sha256, rule_count, signature_hex, created_at_ms
+		 FROM bundle_history ORDER BY created_at_ms DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]BundleHistoryRecord, 0)
+	for rows.Next() {
+		var r BundleHistoryRecord
+		if err := rows.Scan(&r.ETag, &r.BundleID, &r.Version, &r.SHA256, &r.RuleCount, &r.SignatureHex, &r.CreatedAtMs); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }

@@ -46,6 +46,7 @@ type AgentMetricsSnapshot struct {
 	PolicyReloads          uint64 `json:"policy_reloads"`
 	ActiveIsolatedSessions uint64 `json:"active_isolated_sessions"`
 	DlpRedactionsTotal     uint64 `json:"dlp_redactions_total"`
+	McpPoisoningBlocked    uint64 `json:"mcp_poisoning_blocked"`
 }
 
 type ControlCommand struct {
@@ -132,6 +133,16 @@ type HubServer struct {
 }
 
 func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitter *siem.Emitter, initial *compiler.CompiledBundle) *HubServer {
+	if initial != nil {
+		_ = st.RecordBundle(store.BundleHistoryRecord{
+			ETag:         initial.ETag,
+			BundleID:     initial.Manifest.BundleID,
+			Version:      initial.Manifest.Version,
+			SHA256:       initial.Manifest.SHA256,
+			RuleCount:    initial.RuleCount,
+			SignatureHex: initial.Manifest.Signature,
+		})
+	}
 	return &HubServer{
 		hubID:        hubID,
 		store:        st,
@@ -165,6 +176,7 @@ func (h *HubServer) aggregatedMetrics() AgentMetricsSnapshot {
 		agg.PolicyReloads += m.PolicyReloads
 		agg.ActiveIsolatedSessions += m.ActiveIsolatedSessions
 		agg.DlpRedactionsTotal += m.DlpRedactionsTotal
+		agg.McpPoisoningBlocked += m.McpPoisoningBlocked
 		weightedUs += m.AvgDecisionUs * m.RequestsTotal
 		if m.MaxDecisionUs > agg.MaxDecisionUs {
 			agg.MaxDecisionUs = m.MaxDecisionUs
@@ -544,6 +556,14 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			IssuedAtMs:    time.Now().UnixMilli(),
 		})
 		h.mu.Unlock()
+		_ = h.store.RecordBundle(store.BundleHistoryRecord{
+			ETag:         compiled.ETag,
+			BundleID:     compiled.Manifest.BundleID,
+			Version:      compiled.Manifest.Version,
+			SHA256:       compiled.Manifest.SHA256,
+			RuleCount:    compiled.RuleCount,
+			SignatureHex: compiled.Manifest.Signature,
+		})
 		writeJSON(w, http.StatusOK, map[string]any{
 			"bundle_id":         compiled.Manifest.BundleID,
 			"version":           compiled.Manifest.Version,
@@ -584,6 +604,78 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			limit = 300
 		}
 		writeJSON(w, http.StatusOK, h.buildThreatIntel(limit))
+	})
+
+	mux.HandleFunc("/api/v1/bundles/history", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		history, err := h.store.ListBundleHistory(limit)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"bundles": history})
+	})
+
+	mux.HandleFunc("/api/v1/report/markdown", func(w http.ResponseWriter, r *http.Request) {
+		b := h.ActiveBundle()
+		agents, _ := h.store.ListAgents()
+		agg := h.aggregatedMetrics()
+		intel := h.buildThreatIntel(300)
+		history, _ := h.store.ListBundleHistory(10)
+
+		var md strings.Builder
+		md.WriteString("# MateSec Hub Security Posture Report\n\n")
+		md.WriteString(fmt.Sprintf("- **Hub ID**: `%s`\n", h.hubID))
+		md.WriteString(fmt.Sprintf("- **Generated**: `%s`\n", time.Now().UTC().Format(time.RFC3339)))
+		md.WriteString(fmt.Sprintf("- **Active Bundle**: `%s` v`%s` (`%s`)\n", b.Manifest.BundleID, b.Manifest.Version, b.ETag))
+		md.WriteString(fmt.Sprintf("- **Verifying Key (Ed25519)**: `%s`\n", b.VerifyingKeyHex))
+		md.WriteString(fmt.Sprintf("- **Connected Agents**: `%d`\n\n", len(agents)))
+
+		md.WriteString("## Fleet Defense Metrics\n\n")
+		md.WriteString(fmt.Sprintf("| Metric | Value |\n|---|---|\n"))
+		md.WriteString(fmt.Sprintf("| Requests Total | %d |\n", agg.RequestsTotal))
+		md.WriteString(fmt.Sprintf("| Allowed | %d |\n", agg.AllowedTotal))
+		md.WriteString(fmt.Sprintf("| Tarpitted | %d |\n", agg.TarpittedTotal))
+		md.WriteString(fmt.Sprintf("| Blocked | %d |\n", agg.BlockedTotal))
+		md.WriteString(fmt.Sprintf("| Honey-LOOT Hits | %d |\n", agg.HoneyLootHits))
+		md.WriteString(fmt.Sprintf("| DLP Redactions | %d |\n", agg.DlpRedactionsTotal))
+		md.WriteString(fmt.Sprintf("| MCP Poisoning / Rug-Pull Blocked | %d |\n", agg.McpPoisoningBlocked))
+		md.WriteString(fmt.Sprintf("| Avg / Max Decision Latency | %dµs / %dµs |\n\n", agg.AvgDecisionUs, agg.MaxDecisionUs))
+
+		md.WriteString("## MITRE ATT&CK Techniques\n\n")
+		if techs, ok := intel["by_mitre_technique"].(map[string]int); ok && len(techs) > 0 {
+			for k, v := range techs {
+				md.WriteString(fmt.Sprintf("- `%s`: %d\n", k, v))
+			}
+		} else {
+			md.WriteString("- No threats observed yet.\n")
+		}
+		md.WriteString("\n## Bundle Release History\n\n")
+		for _, rec := range history {
+			md.WriteString(fmt.Sprintf("- `%s` v`%s` (`%d` rules, sha256=`%s`)\n", rec.BundleID, rec.Version, rec.RuleCount, rec.SHA256[:min(16, len(rec.SHA256))]))
+		}
+
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(md.String()))
+	})
+
+	mux.HandleFunc("/api/v1/control/broadcast-reload", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		b := h.ActiveBundle()
+		h.mu.Lock()
+		h.commands["*"] = append(h.commands["*"], ControlCommand{
+			CommandID:     fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
+			TargetAgentID: "*",
+			Type:          "COMMAND_TYPE_RELOAD_BUNDLE",
+			PayloadJSON:   fmt.Sprintf(`{"etag":%q}`, b.ETag),
+			IssuedAtMs:    time.Now().UnixMilli(),
+		})
+		h.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "etag": b.ETag})
 	})
 
 	mux.HandleFunc("/api/v1/control/commands", func(w http.ResponseWriter, r *http.Request) {

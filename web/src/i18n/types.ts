@@ -38,10 +38,16 @@ export interface Messages {
   kpiBlocked: string
   kpiHoneyLoot: string
   kpiDlp: string
+  kpiMcpGuard: string
   kpiLatency: string
   kpiMaxLatency: string
   chartTitle: string
   chartSeriesName: string
+  threatIntelTitle: string
+  threatIntelEmpty: string
+  exportReport: string
+  isolatePlaceholder: string
+  isolateButton: string
   actionAllow: string
   actionWarn: string
   actionTarpit: string

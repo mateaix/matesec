@@ -104,4 +104,17 @@ func TestHubLiveSynergyEndpoints(t *testing.T) {
 	if len(cmdResp.Commands) != 1 || cmdResp.Commands[0].Type != "COMMAND_TYPE_ISOLATE_SESSION" {
 		t.Fatalf("unexpected commands: %+v", cmdResp.Commands)
 	}
+
+	// 6. Verify bundle history and Markdown report export.
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/bundles/history", nil))
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("matesec-default")) {
+		t.Fatalf("bundle history unexpected: code=%d body=%s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/report/markdown", nil))
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("MateSec Hub Security Posture Report")) {
+		t.Fatalf("markdown report unexpected: code=%d body=%s", w.Code, w.Body.String())
+	}
 }
