@@ -988,7 +988,11 @@ dependencies = [
 name = "matesec-agent"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "matesec-core",
  "matesec-engine",
  "matesec-storage",
