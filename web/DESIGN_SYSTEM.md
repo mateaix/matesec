@@ -43,14 +43,15 @@ Always build UI units with Element Plus components instead of hand-rolling nativ
 | --- | --- | --- |
 | App Shell | `el-container`, `el-header`, `el-aside`, `el-main` | `components/layout/AppShell.vue` |
 | Top & Side Navigation | `el-menu`, `el-menu-item-group`, `el-menu-item` | `TopNavBar.vue`, `SidebarNav.vue` |
-| Sub-View Tabs | `el-tabs`, `el-tab-pane` | `EventInspectorPanel.vue`, `IncidentHeroHeader.vue` |
+| Sub-View Tabs | `el-tabs`, `el-tab-pane` | `EventInspectorPanel.vue` (inside `el-drawer`), `IncidentHeroHeader.vue` |
+| Slide-Over Drawer | `el-drawer` | `EventInspectorPanel.vue`, mobile navigation in `AppShell.vue` |
 | Breadcrumbs | `el-breadcrumb`, `el-breadcrumb-item` | `IncidentHeroHeader.vue` |
 | Content Cards | `el-card shadow="never"` | `SectionPanel.vue` and domain cards |
 | Data Tables & Paging | `el-table`, `el-table-column`, `el-pagination` | `EventsTableCard.vue`, `RecentEventsCard.vue`, `BundleHistoryCard.vue`, `FleetNodesCard.vue` |
 | Key-Value Details | `el-descriptions`, `el-descriptions-item` | `EventInspectorPanel.vue`, `IncidentSummaryCard.vue` |
 | Chronology / Audit | `el-timeline`, `el-timeline-item` | `EventTimelineCard.vue`, `AuditTrailCard.vue` |
 | Severity & Status | `el-tag` | `SeverityTag.vue`, action tags |
-| Empty States | `el-empty` | Empty inspector & empty incident views |
+| Empty States | `el-empty` | Empty `el-drawer` inspector & empty incident views |
 | Progress / Health | `el-progress` | `OverviewAnalyticsRow.vue` |
 | Toolbar Controls | `el-button`, `el-dropdown`, `el-segmented`, `el-tooltip` | `components/controls/*` |
 | Form Inputs & Filters | `el-input`, `el-select`, `el-checkbox-group`, `el-checkbox` | `EventFilterBar.vue`, `ResponsePlaybookCard.vue`, `PolicyReloadCard.vue`, `ContainmentCard.vue` |

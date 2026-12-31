@@ -22,6 +22,7 @@ const action = ref('all')
 const stage = ref('all')
 const query = ref('')
 const selected = ref<SecurityEvent | null>(null)
+const inspectorOpen = ref(false)
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -41,15 +42,14 @@ const filtered = computed(() => {
   })
 })
 
-watch(
-  filtered,
-  (list) => {
-    if (!selected.value && list.length) {
-      selected.value = list[0]
-    }
-  },
-  { immediate: true },
-)
+watch(inspectorOpen, (val) => {
+  if (!val) selected.value = null
+})
+
+function openInspector(ev: SecurityEvent) {
+  selected.value = ev
+  inspectorOpen.value = true
+}
 
 function resetFilters() {
   severity.value = 'all'
@@ -70,22 +70,19 @@ function resetFilters() {
       @reset="resetFilters"
     />
 
-    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-      <div class="xl:col-span-8 min-w-0">
-        <EventsTableCard
-          :events="filtered"
-          :selected-id="selected?.id"
-          @select="(ev) => (selected = ev)"
-          @batch-isolate="(sids) => emit('batchIsolate', sids)"
-        />
-      </div>
-      <div class="xl:col-span-4 min-w-0">
-        <EventInspectorPanel
-          :event="selected"
-          @investigate="(ev) => emit('investigate', ev)"
-          @isolate="(sid) => emit('isolate', sid)"
-        />
-      </div>
-    </section>
+    <EventsTableCard
+      :events="filtered"
+      :selected-id="selected?.id"
+      @select="openInspector"
+      @investigate="(ev) => emit('investigate', ev)"
+      @batch-isolate="(sids) => emit('batchIsolate', sids)"
+    />
+
+    <EventInspectorPanel
+      v-model="inspectorOpen"
+      :event="selected"
+      @investigate="(ev) => emit('investigate', ev)"
+      @isolate="(sid) => emit('isolate', sid)"
+    />
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Aim, View } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import SeverityTag from '../common/SeverityTag.vue'
 import BatchActionBar from './BatchActionBar.vue'
@@ -15,10 +16,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [event: SecurityEvent]
+  investigate: [event: SecurityEvent]
   batchIsolate: [sessionIds: string[]]
 }>()
 
-const { t, formatTime, localizeAction } = useI18n()
+const { t, formatNumber, formatTime, localizeAction, localizeStage } = useI18n()
 const { getStatus } = useIncidentStore()
 
 const page = ref(1)
@@ -69,6 +71,11 @@ function handleExportJson() {
 function rowClassName({ row }: { row: SecurityEvent }) {
   return row.id === props.selectedId ? 'cursor-pointer current-row' : 'cursor-pointer'
 }
+
+function onRowClick(row: SecurityEvent, column: { type?: string } | undefined) {
+  if (column?.type === 'selection') return
+  emit('select', row)
+}
 </script>
 
 <template>
@@ -87,16 +94,16 @@ function rowClassName({ row }: { row: SecurityEvent }) {
       :empty-text="t('eventsEmpty')"
       :row-class-name="rowClassName"
       style="width: 100%"
-      @row-click="(row: SecurityEvent) => emit('select', row)"
+      @row-click="onRowClick"
       @selection-change="(rows: SecurityEvent[]) => (selectedRows = rows)"
     >
       <el-table-column type="selection" width="38" />
-      <el-table-column :label="t('colSeverity')" width="76">
+      <el-table-column :label="t('colSeverity')" width="80">
         <template #default="{ row }">
           <SeverityTag :level="computeEventSeverity(row)" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('colRiskScore')" width="58" align="center">
+      <el-table-column :label="t('colRiskScore')" width="62" align="center">
         <template #default="{ row }">
           <span
             class="font-semibold tabular-nums"
@@ -106,7 +113,7 @@ function rowClassName({ row }: { row: SecurityEvent }) {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colPathMcp')" min-width="140" show-overflow-tooltip>
+      <el-table-column :label="t('colPathMcp')" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="font-mono-tech" style="color: var(--text-primary)">
             {{ row.path }}
@@ -114,25 +121,66 @@ function rowClassName({ row }: { row: SecurityEvent }) {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colAction')" width="84">
+      <el-table-column :label="t('colStage')" width="130" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span class="text-[12px]" style="color: var(--text-secondary)">
+            {{ localizeStage(row.stage) }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('colAction')" width="96">
         <template #default="{ row }">
           <el-tag size="small" effect="light" :type="actionTagType(row.action)">
             {{ localizeAction(row.action) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colStatus')" width="80" show-overflow-tooltip>
+      <el-table-column :label="t('colStatus')" width="84" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-[11.5px]" style="color: var(--text-secondary)">
             {{ statusLabel(row.id) }}
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colTime')" width="86" align="right">
+      <el-table-column :label="t('colLatency')" width="74" align="right">
+        <template #default="{ row }">
+          <span class="font-mono-tech tabular-nums whitespace-nowrap" style="color: var(--status-allow)">
+            {{ formatNumber(row.latencyUs) }}µs
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('colTime')" width="92" align="right">
         <template #default="{ row }">
           <span class="font-mono-tech tabular-nums whitespace-nowrap" style="color: var(--text-muted)">
             {{ formatTime(row.timeMs) }}
           </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('colActions')" width="84" align="right">
+        <template #default="{ row }">
+          <div class="inline-flex items-center gap-1">
+            <el-tooltip :content="t('eventDetailTitle')" placement="top" :show-after="200">
+              <el-button
+                text
+                size="small"
+                class="!px-1.5"
+                :icon="View"
+                :aria-label="t('eventDetailTitle')"
+                @click.stop="emit('select', row)"
+              />
+            </el-tooltip>
+            <el-tooltip :content="t('btnInvestigate')" placement="top" :show-after="200">
+              <el-button
+                text
+                size="small"
+                type="primary"
+                class="!px-1.5"
+                :icon="Aim"
+                :aria-label="t('btnInvestigate')"
+                @click.stop="emit('investigate', row)"
+              />
+            </el-tooltip>
+          </div>
         </template>
       </el-table-column>
     </el-table>

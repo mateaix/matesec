@@ -491,9 +491,32 @@ body {
   --el-pagination-button-disabled-bg-color: transparent;
 }
 
+.el-overlay .el-drawer,
 .el-drawer {
   --el-drawer-bg-color: var(--bg-surface);
+  background: var(--bg-surface) !important;
   background-color: var(--bg-surface) !important;
+}
+
+.soc-inspector-drawer.el-drawer {
+  max-width: 92vw !important;
+  border-inline-start: 1px solid var(--border-strong);
+  box-shadow: -16px 0 48px -12px rgba(0, 0, 0, 0.45);
+}
+
+.soc-inspector-drawer .el-drawer__header {
+  margin-bottom: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.soc-inspector-drawer .el-drawer__body {
+  padding: 16px 20px;
+}
+
+.soc-inspector-drawer .el-drawer__footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-hairline);
 }
 
 .el-overlay .el-dialog,
