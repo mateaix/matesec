@@ -8,6 +8,7 @@
 
 pub mod alerts;
 pub mod experts;
+pub mod harness;
 pub mod memory;
 pub mod patrol;
 pub mod skills;
@@ -15,6 +16,11 @@ pub mod team;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
 pub use experts::{builtin_experts, find_expert, SecurityExpert};
+pub use harness::{
+    bundled_tool_guard_rules, CompactionConfig, HarnessConfig, HarnessDryRunInput, HarnessRunner,
+    HarnessStore, HarnessTrace, HarnessTraceStep, RetryBudget, RuntimeLimitsConfig,
+    ToolGuardAction, ToolGuardRule,
+};
 pub use memory::{ThreatMemoryEntry, ThreatMemoryStore};
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
