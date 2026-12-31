@@ -74,6 +74,183 @@ export interface SecurityEvent {
   reason?: string
 }
 
+export interface SecurityExpertItem {
+  id: string
+  name: string
+  role: string
+  defense_mode: string
+  hitl_policy: string
+  dlp_enabled: boolean
+  description: string
+  enabled_skills: string[]
+  builtin: boolean
+  enabled: boolean
+  avatar_color: string
+  system_prompt: string
+  model_profile: string
+  reasoning_effort: string
+  temperature?: number
+  max_iters?: number
+  tool_call_run_limit?: number
+  allowed_tools: string[]
+  mcp_servers: string[]
+  tags: string[]
+  updated_at_ms: number
+}
+
+export interface SecurityTeamItem {
+  id: string
+  name: string
+  description: string
+  lead_expert_id: string
+  member_expert_ids: string[]
+  routing_strategy: string
+  builtin: boolean
+  enabled: boolean
+  updated_at_ms: number
+}
+
+export interface TeamRunResult {
+  ok: boolean
+  team_id: string
+  team_name: string
+  strategy: string
+  members: string[]
+  threat_level: string
+  posture_score: number
+  summary: string
+  generated_at: string
+}
+
+export interface ModelSpecItem {
+  id: string
+  display_name: string
+  capabilities: string[]
+  context_window: number
+  max_output_tokens: number
+  supports_reasoning: boolean
+  reasoning_efforts: string[]
+  default_effort?: string
+}
+
+export interface ProviderPresetItem {
+  id: string
+  name: string
+  protocol: string
+  default_base_url: string
+  requires_api_key: boolean
+  description: string
+  category: string
+  models: ModelSpecItem[]
+}
+
+export interface ModelProviderItem {
+  id: string
+  preset_id: string
+  name: string
+  protocol: string
+  base_url: string
+  api_key: string
+  enabled: boolean
+  timeout_ms: number
+  models: ModelSpecItem[]
+  health_status: string
+  last_latency_ms: number
+  last_checked_ms: number
+}
+
+export interface ProbeResultItem {
+  ok: boolean
+  status: string
+  latency_ms: number
+  message: string
+}
+
+export interface ModelRefItem {
+  provider_id: string
+  model_id: string
+}
+
+export interface ActiveModelPoolItem {
+  primary: ModelRefItem
+  fast: ModelRefItem
+  embedding?: ModelRefItem
+  fallback_chain: ModelRefItem[]
+}
+
+export interface RetryBudgetItem {
+  enabled: boolean
+  max_retries: number
+  initial_delay_ms: number
+  max_delay_ms: number
+}
+
+export interface RuntimeLimitsItem {
+  max_iters: number
+  max_input_tokens: number
+  temperature: number
+  top_p: number
+  max_tokens: number
+  tool_call_limit_enabled: boolean
+  tool_call_run_limit: number
+  turn_resume_max_attempts: number
+  model_retry: RetryBudgetItem
+  tool_retry: RetryBudgetItem
+}
+
+export interface CompactionConfigItem {
+  enabled: boolean
+  threshold_ratio: number
+  keep_recent_turns: number
+  auto_summarize: boolean
+}
+
+export interface ToolGuardRuleItem {
+  id: string
+  name: string
+  pattern: string
+  action: 'allow' | 'confirm' | 'block'
+  severity: string
+  category: string
+  reason: string
+  enabled: boolean
+}
+
+export interface HarnessConfigItem {
+  runtime_limits: RuntimeLimitsItem
+  compaction: CompactionConfigItem
+  hitl_mode: string
+  sandbox_mode: string
+  checkpoint_enabled: boolean
+  telemetry_enabled: boolean
+  tool_guard_rules: ToolGuardRuleItem[]
+}
+
+export interface HarnessTraceStepItem {
+  middleware: string
+  status: string
+  detail: string
+  latency_us: number
+}
+
+export interface HarnessTraceItem {
+  trace_id: string
+  created_at_ms: number
+  outcome: string
+  blocked_by_rule?: string
+  compacted: boolean
+  total_duration_us: number
+  steps: HarnessTraceStepItem[]
+}
+
+export interface HarnessDryRunInput {
+  tool_name: string
+  command_or_args: string
+  consecutive_calls: number
+  estimated_input_tokens: number
+  expert_id?: string
+}
+
 export interface TransportAdapter {
   readonly kind: 'tauri-ipc' | 'http-ws'
   getStatus(): Promise<NodeStatus>
@@ -86,6 +263,30 @@ export interface TransportAdapter {
   isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }>
   simulateAttack(): Promise<{ ok: boolean; message: string }>
   setPanic(enabled: boolean, mode?: 'block_all' | 'passthrough'): Promise<{ ok: boolean; message: string }>
+  // Agent Studio: Experts & Teams
+  listExperts(): Promise<SecurityExpertItem[]>
+  saveExpert(expert: SecurityExpertItem, isNew?: boolean): Promise<SecurityExpertItem>
+  cloneExpert(id: string, newId?: string, newName?: string): Promise<SecurityExpertItem>
+  toggleExpert(id: string, enabled: boolean): Promise<SecurityExpertItem>
+  deleteExpert(id: string): Promise<{ ok: boolean; message?: string }>
+  listTeams(): Promise<SecurityTeamItem[]>
+  saveTeam(team: SecurityTeamItem, isNew?: boolean): Promise<SecurityTeamItem>
+  deleteTeam(id: string): Promise<{ ok: boolean; message?: string }>
+  runTeam(id: string): Promise<TeamRunResult>
+  // Agent Studio: Models & Providers
+  listProviderPresets(): Promise<ProviderPresetItem[]>
+  listModelProviders(): Promise<ModelProviderItem[]>
+  saveModelProvider(provider: ModelProviderItem, isNew?: boolean): Promise<ModelProviderItem>
+  deleteModelProvider(id: string): Promise<{ ok: boolean; message?: string }>
+  probeModelProvider(id: string): Promise<ProbeResultItem>
+  getActiveModelPool(): Promise<ActiveModelPoolItem>
+  saveActiveModelPool(pool: ActiveModelPoolItem): Promise<ActiveModelPoolItem>
+  // Agent Studio: Harness
+  getHarnessConfig(): Promise<HarnessConfigItem>
+  saveHarnessConfig(cfg: HarnessConfigItem): Promise<HarnessConfigItem>
+  resetToolGuardRules(): Promise<HarnessConfigItem>
+  runHarnessDryRun(input: HarnessDryRunInput): Promise<HarnessTraceItem>
+  listHarnessTraces(limit?: number): Promise<HarnessTraceItem[]>
 }
 
 interface TauriWindow extends Window {
@@ -176,6 +377,36 @@ export class TauriIpcAdapter implements TransportAdapter {
     const raw = await this.invoke<Record<string, any>>('set_panic', { enabled, mode })
     return { ok: Boolean(raw?.ok), message: String(raw?.message ?? '') }
   }
+
+  async listExperts(): Promise<SecurityExpertItem[]> { return [] }
+  async saveExpert(expert: SecurityExpertItem): Promise<SecurityExpertItem> { return expert }
+  async cloneExpert(): Promise<SecurityExpertItem> { throw new Error('hub-only') }
+  async toggleExpert(): Promise<SecurityExpertItem> { throw new Error('hub-only') }
+  async deleteExpert() { return { ok: false, message: 'hub-only' } }
+  async listTeams(): Promise<SecurityTeamItem[]> { return [] }
+  async saveTeam(team: SecurityTeamItem): Promise<SecurityTeamItem> { return team }
+  async deleteTeam() { return { ok: false, message: 'hub-only' } }
+  async runTeam(): Promise<TeamRunResult> { throw new Error('hub-only') }
+  async listProviderPresets(): Promise<ProviderPresetItem[]> { return [] }
+  async listModelProviders(): Promise<ModelProviderItem[]> { return [] }
+  async saveModelProvider(provider: ModelProviderItem): Promise<ModelProviderItem> { return provider }
+  async deleteModelProvider() { return { ok: false, message: 'hub-only' } }
+  async probeModelProvider(): Promise<ProbeResultItem> {
+    return { ok: true, status: 'healthy', latency_ms: 0, message: 'offline-local' }
+  }
+  async getActiveModelPool(): Promise<ActiveModelPoolItem> {
+    return {
+      primary: { provider_id: 'offline-heuristic', model_id: 'matesec-l3-guard' },
+      fast: { provider_id: 'offline-heuristic', model_id: 'matesec-l3-guard' },
+      fallback_chain: [],
+    }
+  }
+  async saveActiveModelPool(pool: ActiveModelPoolItem): Promise<ActiveModelPoolItem> { return pool }
+  async getHarnessConfig(): Promise<HarnessConfigItem> { throw new Error('hub-only') }
+  async saveHarnessConfig(cfg: HarnessConfigItem): Promise<HarnessConfigItem> { return cfg }
+  async resetToolGuardRules(): Promise<HarnessConfigItem> { throw new Error('hub-only') }
+  async runHarnessDryRun(): Promise<HarnessTraceItem> { throw new Error('hub-only') }
+  async listHarnessTraces(): Promise<HarnessTraceItem[]> { return [] }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -306,6 +537,145 @@ export class HttpWsAdapter implements TransportAdapter {
     })
     const data = await res.json()
     return { ok: res.ok, message: String(data.message ?? '') }
+  }
+
+  private async requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${this.baseUrl}${url}`, init)
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(String((data as any)?.error ?? `HTTP ${res.status}`))
+    return data as T
+  }
+
+  async listExperts(): Promise<SecurityExpertItem[]> {
+    const data = await this.requestJson<{ experts?: SecurityExpertItem[] }>('/api/v1/experts')
+    return Array.isArray(data.experts) ? data.experts : []
+  }
+
+  async saveExpert(expert: SecurityExpertItem, isNew = false): Promise<SecurityExpertItem> {
+    const url = isNew ? '/api/v1/experts' : `/api/v1/experts/${encodeURIComponent(expert.id)}`
+    return this.requestJson<SecurityExpertItem>(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(expert),
+    })
+  }
+
+  async cloneExpert(id: string, newId?: string, newName?: string): Promise<SecurityExpertItem> {
+    return this.requestJson<SecurityExpertItem>(`/api/v1/experts/${encodeURIComponent(id)}/clone`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ new_id: newId ?? '', new_name: newName ?? '' }),
+    })
+  }
+
+  async toggleExpert(id: string, enabled: boolean): Promise<SecurityExpertItem> {
+    return this.requestJson<SecurityExpertItem>(`/api/v1/experts/${encodeURIComponent(id)}/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    })
+  }
+
+  async deleteExpert(id: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/experts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    return { ok: res.ok, message: data.error ? String(data.error) : undefined }
+  }
+
+  async listTeams(): Promise<SecurityTeamItem[]> {
+    const data = await this.requestJson<{ teams?: SecurityTeamItem[] }>('/api/v1/teams')
+    return Array.isArray(data.teams) ? data.teams : []
+  }
+
+  async saveTeam(team: SecurityTeamItem, isNew = false): Promise<SecurityTeamItem> {
+    const url = isNew ? '/api/v1/teams' : `/api/v1/teams/${encodeURIComponent(team.id)}`
+    return this.requestJson<SecurityTeamItem>(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(team),
+    })
+  }
+
+  async deleteTeam(id: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    return { ok: res.ok, message: data.error ? String(data.error) : undefined }
+  }
+
+  async runTeam(id: string): Promise<TeamRunResult> {
+    return this.requestJson<TeamRunResult>(`/api/v1/teams/${encodeURIComponent(id)}/run`, { method: 'POST' })
+  }
+
+  async listProviderPresets(): Promise<ProviderPresetItem[]> {
+    const data = await this.requestJson<{ presets?: ProviderPresetItem[] }>('/api/v1/models/presets')
+    return Array.isArray(data.presets) ? data.presets : []
+  }
+
+  async listModelProviders(): Promise<ModelProviderItem[]> {
+    const data = await this.requestJson<{ providers?: ModelProviderItem[] }>('/api/v1/models/providers')
+    return Array.isArray(data.providers) ? data.providers : []
+  }
+
+  async saveModelProvider(provider: ModelProviderItem, isNew = false): Promise<ModelProviderItem> {
+    const url = isNew ? '/api/v1/models/providers' : `/api/v1/models/providers/${encodeURIComponent(provider.id)}`
+    return this.requestJson<ModelProviderItem>(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(provider),
+    })
+  }
+
+  async deleteModelProvider(id: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/models/providers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    return { ok: res.ok, message: data.error ? String(data.error) : undefined }
+  }
+
+  async probeModelProvider(id: string): Promise<ProbeResultItem> {
+    return this.requestJson<ProbeResultItem>(`/api/v1/models/providers/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    })
+  }
+
+  async getActiveModelPool(): Promise<ActiveModelPoolItem> {
+    return this.requestJson<ActiveModelPoolItem>('/api/v1/models/pool')
+  }
+
+  async saveActiveModelPool(pool: ActiveModelPoolItem): Promise<ActiveModelPoolItem> {
+    return this.requestJson<ActiveModelPoolItem>('/api/v1/models/pool', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pool),
+    })
+  }
+
+  async getHarnessConfig(): Promise<HarnessConfigItem> {
+    return this.requestJson<HarnessConfigItem>('/api/v1/harness/config')
+  }
+
+  async saveHarnessConfig(cfg: HarnessConfigItem): Promise<HarnessConfigItem> {
+    return this.requestJson<HarnessConfigItem>('/api/v1/harness/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    })
+  }
+
+  async resetToolGuardRules(): Promise<HarnessConfigItem> {
+    return this.requestJson<HarnessConfigItem>('/api/v1/harness/guard/reset', { method: 'POST' })
+  }
+
+  async runHarnessDryRun(input: HarnessDryRunInput): Promise<HarnessTraceItem> {
+    return this.requestJson<HarnessTraceItem>('/api/v1/harness/dry-run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  }
+
+  async listHarnessTraces(limit = 10): Promise<HarnessTraceItem[]> {
+    const data = await this.requestJson<{ traces?: HarnessTraceItem[] }>(`/api/v1/harness/traces?limit=${limit}`)
+    return Array.isArray(data.traces) ? data.traces : []
   }
 }
 
