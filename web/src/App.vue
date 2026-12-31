@@ -21,6 +21,7 @@ import { computeEventSeverity } from './utils/security'
 
 const EventsView = defineAsyncComponent(() => import('./views/EventsView.vue'))
 const IncidentDetailView = defineAsyncComponent(() => import('./views/IncidentDetailView.vue'))
+const AgentStudioView = defineAsyncComponent(() => import('./views/AgentStudioView.vue'))
 const PolicyView = defineAsyncComponent(() => import('./views/PolicyView.vue'))
 
 const adapter = createTransportAdapter()
@@ -305,6 +306,10 @@ onUnmounted(() => {
         @back="selectView('events')"
         @simulate="handleSimulate"
         @execute-playbook="handleExecutePlaybook"
+      />
+      <AgentStudioView
+        v-else-if="activeView === 'agents'"
+        :adapter="adapter"
       />
       <PolicyView
         v-else

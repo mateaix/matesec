@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Aim, Document, Expand, Fold, Odometer, Setting } from '@element-plus/icons-vue'
+import { Aim, Cpu, Document, Expand, Fold, Odometer, Setting } from '@element-plus/icons-vue'
 import SidebarStatus from './SidebarStatus.vue'
 import type { ConsoleView } from './types'
 import { useI18n } from '../../../i18n'
@@ -102,6 +102,12 @@ function onSelect(index: string) {
         </el-menu-item-group>
 
         <el-menu-item-group :title="props.collapsed && !props.inDrawer ? '' : t('navGroupDefense')">
+          <el-menu-item index="agents">
+            <el-icon :size="16"><Cpu /></el-icon>
+            <template #title>
+              <span class="truncate">{{ t('navAgents') }}</span>
+            </template>
+          </el-menu-item>
           <el-menu-item index="policy">
             <el-icon :size="16"><Setting /></el-icon>
             <template #title>

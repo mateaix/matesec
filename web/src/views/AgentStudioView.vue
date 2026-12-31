@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
+import ModelsPanel from '../components/agents/ModelsPanel.vue'
+import HarnessPanel from '../components/agents/HarnessPanel.vue'
+import { useI18n } from '../i18n'
+import type {
+  ActiveModelPoolItem,
+  HarnessConfigItem,
+  HarnessDryRunInput,
+  HarnessTraceItem,
+  ModelProviderItem,
+  ProviderPresetItem,
+  SecurityExpertItem,
+  SecurityTeamItem,
+  TeamRunResult,
+  TransportAdapter,
+} from '../transport/adapter'
+
+const props = defineProps<{
+  adapter: TransportAdapter
+}>()
+
+const { t } = useI18n()
+
+const activeTab = ref<'experts' | 'models' | 'harness'>('experts')
+const experts = ref<SecurityExpertItem[]>([])
+const teams = ref<SecurityTeamItem[]>([])
+const lastTeamRun = ref<TeamRunResult | null>(null)
+const presets = ref<ProviderPresetItem[]>([])
+const providers = ref<ModelProviderItem[]>([])
+const pool = ref<ActiveModelPoolItem>({
+  primary: { provider_id: 'offline-heuristic', model_id: 'matesec-l3-guard' },
+  fast: { provider_id: 'offline-heuristic', model_id: 'matesec-l3-guard' },
+  fallback_chain: [],
+})
+
+const harnessConfig = ref<HarnessConfigItem>({
+  runtime_limits: {
+    max_iters: 32,
+    max_input_tokens: 128000,
+    temperature: 0.2,
+    top_p: 0.9,
+    max_tokens: 4096,
+    tool_call_limit_enabled: true,
+    tool_call_run_limit: 40,
+    turn_resume_max_attempts: 2,
+    model_retry: { enabled: true, max_retries: 2, initial_delay_ms: 1000, max_delay_ms: 60000 },
+    tool_retry: { enabled: true, max_retries: 5, initial_delay_ms: 1000, max_delay_ms: 60000 },
+  },
+  compaction: {
+    enabled: true,
+    threshold_ratio: 0.78,
+    keep_recent_turns: 6,
+    auto_summarize: true,
+  },
+  hitl_mode: 'smart',
+  sandbox_mode: 'workspace-write',
+  checkpoint_enabled: true,
+  telemetry_enabled: true,
+  tool_guard_rules: [],
+})
+const harnessTraces = ref<HarnessTraceItem[]>([])
+const lastTrace = ref<HarnessTraceItem | null>(null)
+
+async function loadAll() {
+  const [ex, tm, pr, pv, pl, hc, tr] = await Promise.all([
+    props.adapter.listExperts().catch(() => experts.value),
+    props.adapter.listTeams().catch(() => teams.value),
+    props.adapter.listProviderPresets().catch(() => presets.value),
+    props.adapter.listModelProviders().catch(() => providers.value),
+    props.adapter.getActiveModelPool().catch(() => pool.value),
+    props.adapter.getHarnessConfig().catch(() => harnessConfig.value),
+    props.adapter.listHarnessTraces(12).catch(() => harnessTraces.value),
+  ])
+  experts.value = ex
+  teams.value = tm
+  presets.value = pr
+  providers.value = pv
+  pool.value = pl
+  harnessConfig.value = hc
+  harnessTraces.value = tr
+  if (!lastTrace.value && tr.length) {
+    lastTrace.value = tr[0]
+  }
+}
+
+async function handleSaveExpert(exp: SecurityExpertItem, isNew: boolean) {
+  try {
+    await props.adapter.saveExpert(exp, isNew)
+    ElMessage.success(t('expertsSavedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleCloneExpert(exp: SecurityExpertItem) {
+  try {
+    await props.adapter.cloneExpert(exp.id, `${exp.id}-copy-${Date.now() % 1000}`, `${exp.name} (Copy)`)
+    ElMessage.success(t('expertsClonedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleToggleExpert(exp: SecurityExpertItem, enabled: boolean) {
+  try {
+    await props.adapter.toggleExpert(exp.id, enabled)
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDeleteExpert(id: string) {
+  const res = await props.adapter.deleteExpert(id)
+  if (res.ok) {
+    ElMessage.success(t('expertsDeletedMsg'))
+    await loadAll()
+  } else {
+    ElMessage.error(res.message || t('notAvailable'))
+  }
+}
+
+async function handleSaveTeam(tm: SecurityTeamItem, isNew: boolean) {
+  try {
+    await props.adapter.saveTeam(tm, isNew)
+    ElMessage.success(t('teamsSavedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDeleteTeam(id: string) {
+  const res = await props.adapter.deleteTeam(id)
+  if (res.ok) await loadAll()
+  else ElMessage.error(res.message || t('notAvailable'))
+}
+
+async function handleRunTeam(id: string) {
+  try {
+    lastTeamRun.value = await props.adapter.runTeam(id)
+    ElMessage.success(t('teamsRunOkMsg', { summary: lastTeamRun.value.threat_level }))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSaveProvider(p: ModelProviderItem, isNew: boolean) {
+  try {
+    await props.adapter.saveModelProvider(p, isNew)
+    ElMessage.success(t('providerSavedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDeleteProvider(id: string) {
+  const res = await props.adapter.deleteModelProvider(id)
+  if (res.ok) {
+    ElMessage.success(t('providerDeletedMsg'))
+    await loadAll()
+  } else {
+    ElMessage.error(res.message || t('notAvailable'))
+  }
+}
+
+async function handleProbeProvider(id: string) {
+  try {
+    const res = await props.adapter.probeModelProvider(id)
+    if (res.ok) ElMessage.success(`${id}: ${res.status} (${res.latency_ms}ms)`)
+    else ElMessage.warning(`${id}: ${res.message}`)
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSavePool(nextPool: ActiveModelPoolItem) {
+  try {
+    pool.value = await props.adapter.saveActiveModelPool(nextPool)
+    ElMessage.success(t('poolSavedMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSaveHarness(cfg: HarnessConfigItem) {
+  try {
+    harnessConfig.value = await props.adapter.saveHarnessConfig(cfg)
+    ElMessage.success(t('harnessSavedMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleResetGuards() {
+  try {
+    harnessConfig.value = await props.adapter.resetToolGuardRules()
+    ElMessage.success(t('harnessSavedMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDryRun(input: HarnessDryRunInput) {
+  try {
+    const tr = await props.adapter.runHarnessDryRun(input)
+    lastTrace.value = tr
+    harnessTraces.value = await props.adapter.listHarnessTraces(12)
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+onMounted(loadAll)
+</script>
+
+<template>
+  <div class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="text-[18px] font-semibold tracking-tight" style="color: var(--text-primary)">
+        {{ t('agentsViewTitle') }}
+      </h1>
+    </div>
+
+    <el-tabs v-model="activeTab">
+      <el-tab-pane :label="t('tabExpertsTeams')" name="experts">
+        <ExpertsPanel
+          :experts="experts"
+          :teams="teams"
+          :providers="providers"
+          :last-team-run="lastTeamRun"
+          @save-expert="handleSaveExpert"
+          @clone-expert="handleCloneExpert"
+          @toggle-expert="handleToggleExpert"
+          @delete-expert="handleDeleteExpert"
+          @save-team="handleSaveTeam"
+          @delete-team="handleDeleteTeam"
+          @run-team="handleRunTeam"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabModelsProviders')" name="models">
+        <ModelsPanel
+          :presets="presets"
+          :providers="providers"
+          :pool="pool"
+          @save-provider="handleSaveProvider"
+          @delete-provider="handleDeleteProvider"
+          @probe-provider="handleProbeProvider"
+          @save-pool="handleSavePool"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabAgentHarness')" name="harness">
+        <HarnessPanel
+          :config="harnessConfig"
+          :traces="harnessTraces"
+          :last-trace="lastTrace"
+          @save="handleSaveHarness"
+          @reset-guards="handleResetGuards"
+          @dry-run="handleDryRun"
+        />
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</template>

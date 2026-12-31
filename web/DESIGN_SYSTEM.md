@@ -77,7 +77,8 @@ web/src/
 │   ├── incident/                 # IncidentHeroHeader, IncidentSummaryCard, AttackRelationshipGraph,
 │   │                             # ResponsePlaybookCard, AnalystNotesCard, EventTimelineCard, AuditTrailCard
 │   └── policy/                   # PolicyReloadCard, ContainmentCard, BundleHistoryCard, FleetNodesCard
-└── views/                        # OverviewView, EventsView, IncidentDetailView, PolicyView
+│   └── agents/                   # ExpertsPanel, ExpertEditorDrawer, ModelsPanel, ProviderEditorDrawer, HarnessPanel
+└── views/                        # OverviewView, EventsView, IncidentDetailView, AgentStudioView, PolicyView
 ```
 
 ## 5. Internationalization & Scenario Copy Rules

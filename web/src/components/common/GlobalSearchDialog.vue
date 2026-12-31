@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Aim, Document, Moon, Odometer, Search, Setting, VideoPlay } from '@element-plus/icons-vue'
+import { Aim, Cpu, Document, Moon, Odometer, Search, Setting, VideoPlay } from '@element-plus/icons-vue'
 import SeverityTag from './SeverityTag.vue'
 import { useI18n } from '../../i18n'
 import { computeEventSeverity } from '../../utils/security'
@@ -35,6 +35,7 @@ const views = computed(() => [
   { id: 'overview' as ConsoleView, label: t('navOverview'), icon: Odometer },
   { id: 'events' as ConsoleView, label: t('navForensics'), icon: Document },
   { id: 'incident' as ConsoleView, label: t('navIncident'), icon: Aim },
+  { id: 'agents' as ConsoleView, label: t('navAgents'), icon: Cpu },
   { id: 'policy' as ConsoleView, label: t('navPolicy'), icon: Setting },
 ])
 
