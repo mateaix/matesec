@@ -10,6 +10,7 @@ pub mod alerts;
 pub mod experts;
 pub mod harness;
 pub mod memory;
+pub mod models;
 pub mod patrol;
 pub mod skills;
 pub mod team;
@@ -22,6 +23,11 @@ pub use harness::{
     ToolGuardAction, ToolGuardRule,
 };
 pub use memory::{ThreatMemoryEntry, ThreatMemoryStore};
+pub use models::{
+    builtin_provider_presets, mask_secret, probe_provider, ActiveModelPool, ModelConfigStore,
+    ModelRef, ModelSpec, ProbeResult, ProviderConfig, ProviderPreset, OFFLINE_MODEL_ID,
+    OFFLINE_PROVIDER_ID,
+};
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
 pub use team::{IncidentPlaybookReport, SecurityTeamCoordinator};
