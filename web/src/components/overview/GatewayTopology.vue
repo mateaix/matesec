@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useI18n } from '../i18n'
-import type { NodeStatus } from '../transport/adapter'
+import SectionPanel from '../common/SectionPanel.vue'
+import { useI18n } from '../../i18n'
+import type { NodeStatus } from '../../transport/adapter'
 
 defineProps<{
   status: NodeStatus
@@ -10,23 +11,15 @@ const { t, formatNumber } = useI18n()
 </script>
 
 <template>
-  <section class="surface-panel rounded-lg overflow-hidden">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3.5 hairline-b">
-      <div>
-        <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-          {{ t('topologyTitle') }}
-        </h2>
-        <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-          {{ t('topologyCaption') }}
-        </p>
-      </div>
-      <div class="flex items-center gap-2 text-xs tabular-nums" style="color: var(--text-muted)">
+  <SectionPanel :title="t('topologyTitle')" :subtitle="t('topologyCaption')">
+    <template #actions>
+      <div class="flex items-center gap-2 text-[12px] tabular-nums" style="color: var(--text-muted)">
         <span>{{ t('topoAvgLatencyLabel') }}</span>
         <span class="font-semibold font-mono-tech" style="color: var(--accent-text)">
           {{ formatNumber(status.avgDecisionUs) }}µs
         </span>
       </div>
-    </div>
+    </template>
 
     <div class="px-3 py-4 md:px-5 md:py-5">
       <div class="w-full overflow-x-auto" dir="ltr">
@@ -53,7 +46,7 @@ const { t, formatNumber } = useI18n()
             </marker>
           </defs>
 
-          <!-- Connecting Flow Lines -->
+          <!-- Flow lines -->
           <path
             d="M 218 118 L 306 118"
             fill="none"
@@ -111,7 +104,7 @@ const { t, formatNumber } = useI18n()
             </text>
           </g>
 
-          <!-- Node 2: L0-L3 Funnel -->
+          <!-- Node 2: Smart Security Check -->
           <g transform="translate(314, 58)">
             <rect
               width="280"
@@ -129,11 +122,11 @@ const { t, formatNumber } = useI18n()
               {{ t('topoPipelineSub') }}
             </text>
 
-            <!-- 4 Stage Bars representing L0..L3 funnel -->
+            <!-- 4-layer live meter bars -->
             <rect x="18" y="68" width="56" height="8" rx="3" fill="var(--accent)" fill-opacity="0.95" />
             <rect x="80" y="68" width="56" height="8" rx="3" fill="var(--accent)" fill-opacity="0.72" />
-            <rect x="142" y="68" width="56" height="8" rx="3" fill="var(--accent)" fill-opacity="0.48" />
-            <rect x="204" y="68" width="56" height="8" rx="3" fill="var(--accent)" fill-opacity="0.28" />
+            <rect x="142" y="68" width="56" height="8" rx="3" fill="var(--accent-cyan)" fill-opacity="0.62" />
+            <rect x="204" y="68" width="56" height="8" rx="3" fill="var(--accent-cyan)" fill-opacity="0.34" />
 
             <text x="18" y="99" text-anchor="start" unicode-bidi="plaintext" font-size="11.5" font-weight="600" fill="var(--accent-text)" class="tabular-nums">
               {{ t('topoPipelineLatency', { value: formatNumber(status.avgDecisionUs) }) }}
@@ -143,7 +136,7 @@ const { t, formatNumber } = useI18n()
             </text>
           </g>
 
-          <!-- Branch 1: Upstream + DLP / MCP Guard -->
+          <!-- Branch 1: Allowed -->
           <g transform="translate(696, 10)">
             <rect
               width="266"
@@ -165,7 +158,7 @@ const { t, formatNumber } = useI18n()
             </text>
           </g>
 
-          <!-- Branch 2: AI Tarpit + Honey-LOOT -->
+          <!-- Branch 2: Decoy slowdown -->
           <g transform="translate(696, 86)">
             <rect
               width="266"
@@ -187,7 +180,7 @@ const { t, formatNumber } = useI18n()
             </text>
           </g>
 
-          <!-- Branch 3: Hard Block + Micro-Isolation -->
+          <!-- Branch 3: Blocked -->
           <g transform="translate(696, 162)">
             <rect
               width="266"
@@ -211,5 +204,5 @@ const { t, formatNumber } = useI18n()
         </svg>
       </div>
     </div>
-  </section>
+  </SectionPanel>
 </template>

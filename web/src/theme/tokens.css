@@ -1,0 +1,215 @@
+/* MateSec Design System — Sentinel Porcelain (Light) & Deep Marine (Dark) */
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #f4f6f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eceff4;
+  --bg-hover: #e7ecf3;
+  --border-hairline: #dce2eb;
+  --border-strong: #c5cedb;
+  --text-primary: #0b1220;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+
+  /* Cobalt Signal Accent */
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: rgba(29, 78, 216, 0.08);
+  --accent-text: #1d4ed8;
+  --accent-cyan: #0284c7;
+
+  /* Semantic Security States */
+  --status-allow: #059669;
+  --status-allow-bg: rgba(5, 150, 105, 0.09);
+  --status-tarpit: #d97706;
+  --status-tarpit-bg: rgba(217, 119, 6, 0.1);
+  --status-block: #dc2626;
+  --status-block-bg: rgba(220, 38, 38, 0.09);
+  --status-honey: #6d28d9;
+  --status-honey-bg: rgba(109, 40, 217, 0.09);
+  --status-dlp: #0284c7;
+  --status-dlp-bg: rgba(2, 132, 199, 0.09);
+
+  /* Geometry & Motion */
+  --radius-panel: 10px;
+  --radius-control: 6px;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Element Plus Variable Mapping (Light) */
+  --el-color-primary: #1d4ed8;
+  --el-color-primary-light-3: #3b82f6;
+  --el-color-primary-light-5: #60a5fa;
+  --el-color-primary-light-7: #93c5fd;
+  --el-color-primary-light-8: #bfdbfe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1e40af;
+  --el-border-radius-base: var(--radius-control);
+  --el-bg-color: var(--bg-surface);
+  --el-bg-color-page: var(--bg-canvas);
+  --el-bg-color-overlay: var(--bg-surface);
+  --el-border-color: var(--border-hairline);
+  --el-border-color-light: var(--border-hairline);
+  --el-border-color-lighter: var(--border-hairline);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-fill-color-light: var(--bg-subtle);
+  --el-fill-color-blank: var(--bg-surface);
+  --el-table-header-bg-color: var(--bg-subtle);
+  --el-table-header-text-color: var(--text-muted);
+  --el-table-tr-bg-color: var(--bg-surface);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  --el-table-border-color: var(--border-hairline);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg-canvas: #080d16;
+  --bg-surface: #0f1725;
+  --bg-subtle: #152033;
+  --bg-hover: #1b2840;
+  --border-hairline: #1e2c42;
+  --border-strong: #2e415e;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8699b5;
+
+  /* Cobalt Signal Accent (Dark) */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-text: #60a5fa;
+  --accent-cyan: #38bdf8;
+
+  /* Semantic Security States (Dark) */
+  --status-allow: #10b981;
+  --status-allow-bg: rgba(16, 185, 129, 0.12);
+  --status-tarpit: #f59e0b;
+  --status-tarpit-bg: rgba(245, 158, 11, 0.12);
+  --status-block: #ef4444;
+  --status-block-bg: rgba(239, 68, 68, 0.12);
+  --status-honey: #a78bfa;
+  --status-honey-bg: rgba(167, 139, 250, 0.12);
+  --status-dlp: #38bdf8;
+  --status-dlp-bg: rgba(56, 189, 248, 0.12);
+
+  /* Element Plus Variable Mapping (Dark) */
+  --el-color-primary: #3b82f6;
+  --el-color-primary-light-3: #2563eb;
+  --el-color-primary-light-5: #1d4ed8;
+  --el-color-primary-light-7: #1e40af;
+  --el-color-primary-light-8: #1e3a8a;
+  --el-color-primary-light-9: #10203a;
+  --el-color-primary-dark-2: #60a5fa;
+  --el-bg-color: var(--bg-surface);
+  --el-bg-color-page: var(--bg-canvas);
+  --el-bg-color-overlay: var(--bg-surface);
+  --el-border-color: var(--border-hairline);
+  --el-border-color-light: var(--border-hairline);
+  --el-border-color-lighter: var(--border-hairline);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-fill-color-light: var(--bg-subtle);
+  --el-fill-color-blank: var(--bg-surface);
+  --el-table-header-bg-color: var(--bg-subtle);
+  --el-table-header-text-color: var(--text-muted);
+  --el-table-tr-bg-color: var(--bg-surface);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  --el-table-border-color: var(--border-hairline);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans Arabic", "Noto Sans Devanagari", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.font-mono-tech {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hairline-e {
+  border-inline-end: 1px solid var(--border-hairline);
+}
+
+.gateway-link {
+  transition:
+    color 160ms var(--ease-out-quint),
+    background-color 160ms var(--ease-out-quint),
+    border-color 160ms var(--ease-out-quint);
+}
+
+/* Element Plus Alignment & Density Polish */
+.el-table {
+  --el-table-bg-color: var(--bg-surface);
+  font-size: 12.5px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 500;
+  color: var(--text-muted);
+  background-color: var(--bg-subtle);
+}
+
+.el-table td.el-table__cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.el-segmented {
+  --el-segmented-bg-color: var(--bg-subtle);
+  --el-segmented-item-selected-bg-color: var(--bg-surface);
+  --el-segmented-item-selected-color: var(--text-primary);
+  --el-segmented-color: var(--text-muted);
+}
+
+.el-drawer {
+  --el-drawer-bg-color: var(--bg-surface);
+}
+
+.el-descriptions__label.el-descriptions__cell.is-bordered-label {
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  width: 128px;
+}
+
+/* Fix Element Plus alert close button overlap in RTL locales (e.g. Arabic) */
+[dir="rtl"] .el-alert .el-alert__close-btn {
+  right: auto;
+  left: 16px;
+}
+
+[dir="rtl"] .el-alert .el-alert__content {
+  padding: 0 8px 0 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { Document, Odometer, Setting } from '@element-plus/icons-vue'
-import { useI18n } from '../../i18n'
+import { useI18n } from '../../../i18n'
 import type { ConsoleView } from './types'
 
 const props = defineProps<{
@@ -31,7 +31,7 @@ const navItems = computed<{ id: ConsoleView; label: string; icon: Component }[]>
       :key="item.id"
       type="button"
       @click="emit('select', item.id)"
-      class="gateway-link flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium whitespace-nowrap text-start shrink-0 lg:w-full"
+      class="gateway-link relative flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium whitespace-nowrap text-start shrink-0 lg:w-full"
       :style="
         props.activeView === item.id
           ? {
@@ -44,6 +44,12 @@ const navItems = computed<{ id: ConsoleView; label: string; icon: Component }[]>
       "
       :aria-current="props.activeView === item.id ? 'page' : undefined"
     >
+      <span
+        v-if="props.activeView === item.id"
+        class="hidden lg:block absolute start-0 top-1.5 bottom-1.5 w-[3px] rounded-e"
+        style="background-color: var(--accent)"
+        aria-hidden="true"
+      />
       <el-icon :size="16" class="shrink-0">
         <component :is="item.icon" />
       </el-icon>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useI18n } from '../../i18n'
-import type { NodeStatus } from '../../transport/adapter'
+import { useI18n } from '../../../i18n'
+import type { NodeStatus } from '../../../transport/adapter'
 
 defineProps<{
   status: NodeStatus
@@ -12,8 +12,8 @@ const { t, formatNumber } = useI18n()
 </script>
 
 <template>
-  <div class="hidden lg:block shrink-0 px-5 py-4 hairline-t space-y-2.5 text-xs">
-    <div class="font-medium" style="color: var(--text-primary)">
+  <div class="hidden lg:block shrink-0 px-5 py-4 hairline-t space-y-2.5 text-[12px]">
+    <div class="font-semibold" style="color: var(--text-primary)">
       {{ t('sidebarStatusTitle') }}
     </div>
     <div class="space-y-1.5" style="color: var(--text-muted)">

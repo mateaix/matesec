@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import SidebarBrand from './sidebar/SidebarBrand.vue'
-import SidebarMenu from './sidebar/SidebarMenu.vue'
-import SidebarStatus from './sidebar/SidebarStatus.vue'
-import type { ConsoleView } from './sidebar/types'
-import type { NodeStatus } from '../transport/adapter'
+import SidebarBrand from './SidebarBrand.vue'
+import SidebarMenu from './SidebarMenu.vue'
+import SidebarStatus from './SidebarStatus.vue'
+import type { ConsoleView } from './types'
+import type { NodeStatus } from '../../../transport/adapter'
 
 export type { ConsoleView }
 
