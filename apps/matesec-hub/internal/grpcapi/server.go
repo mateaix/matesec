@@ -856,6 +856,8 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		})
 	})
 
+	h.registerAgentStudioRoutes(mux)
+
 	mux.Handle("/", webui.Handler())
 	return mux
 }

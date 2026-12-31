@@ -88,6 +88,10 @@ func Open(dbPath string) (*Store, error) {
 			return nil, fmt.Errorf("init schema: %w", err)
 		}
 	}
+	if err := initAgentStudioSchema(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return &Store{db: db}, nil
 }
 
