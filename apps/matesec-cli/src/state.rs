@@ -18,6 +18,8 @@ pub struct CliState {
     pub locale: String,
     #[serde(default = "default_theme")]
     pub theme: String,
+    #[serde(default = "default_expert")]
+    pub active_expert: String,
 }
 
 fn default_locale() -> String {
@@ -28,6 +30,10 @@ fn default_theme() -> String {
     "dark".to_string()
 }
 
+fn default_expert() -> String {
+    "sentinel-zero-trust".to_string()
+}
+
 impl Default for CliState {
     fn default() -> Self {
         Self {
@@ -36,6 +42,7 @@ impl Default for CliState {
             default_hub: None,
             locale: default_locale(),
             theme: default_theme(),
+            active_expert: default_expert(),
         }
     }
 }
@@ -97,6 +104,7 @@ mod tests {
             default_hub: Some("http://127.0.0.1:9443".into()),
             locale: "en".into(),
             theme: "light".into(),
+            active_expert: "deception-hunter".into(),
         };
         save_state_atomic(&file, &updated).expect("atomic save succeeds");
 

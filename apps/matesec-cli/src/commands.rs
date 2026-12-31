@@ -3,6 +3,7 @@
 
 use crate::i18n::{normalize_locale, SUPPORTED_LOCALES};
 use crate::state::{default_state_path, load_state, save_state_atomic, CliState};
+use matesec_agent::{builtin_experts, find_expert, SkillContext, SkillRegistry, ThreatMemoryStore};
 use matesec_core::bundle::generate_keypair_hex;
 use matesec_core::{load_bundle_auto, MateSecError, OcsfSecurityEvent, PathLayout, Result};
 use matesec_engine::{HotReloadEngine, RequestContext};
@@ -381,8 +382,8 @@ pub async fn cmd_events(
         return Ok(());
     }
     println!(
-        "  {:<8} {:<16} {:<24} {:<14} {:>8}  {}",
-        "ACTION", "STAGE", "PATH/MCP", "SESSION", "LATENCY", "RULES"
+        "  {:<8} {:<16} {:<24} {:<14} {:>8}  RULES",
+        "ACTION", "STAGE", "PATH/MCP", "SESSION", "LATENCY"
     );
     for ev in &events {
         let ext = &ev.matesec_ext;
@@ -430,7 +431,7 @@ pub async fn cmd_session_list(socket_path: PathBuf, json_out: bool) -> Result<()
         println!("  (no active sessions)");
         return Ok(());
     }
-    println!("  {:<20} {:<10} {:>6} {:>6}  {}", "SESSION", "MODE", "RPM", "RISK", "TOOLS");
+    println!("  {:<20} {:<10} {:>6} {:>6}  TOOLS", "SESSION", "MODE", "RPM", "RISK");
     for s in &sessions {
         let id = s.get("session_id").and_then(|v| v.as_str()).unwrap_or("-");
         let mode = s.get("mode").and_then(|v| v.as_str()).unwrap_or("-");
@@ -481,4 +482,138 @@ fn truncate(s: &str, max_chars: usize) -> String {
     } else {
         collected
     }
+}
+
+/// List built-in security experts (highlighting the active expert).
+pub fn cmd_expert_list(json_out: bool) -> Result<()> {
+    let state = load_state(&default_state_path()).unwrap_or_default();
+    let experts = builtin_experts();
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "active_expert": state.active_expert,
+                "experts": experts,
+            }))
+            .unwrap_or_default()
+        );
+        return Ok(());
+    }
+    println!("MateSec Security Experts (active={}):", state.active_expert);
+    for e in &experts {
+        let mark = if e.id == state.active_expert { "*" } else { " " };
+        println!(
+            "  {mark} {:<22} [{} / {} / dlp={}] {}",
+            e.id, e.defense_mode, e.hitl_policy, e.dlp_enabled, e.role
+        );
+    }
+    Ok(())
+}
+
+/// Pin an active security expert in `cli_state.json`.
+pub fn cmd_expert_use(id: &str) -> Result<()> {
+    let expert = find_expert(id)
+        .ok_or_else(|| MateSecError::Config(format!("unknown expert '{id}'")))?;
+    let path = default_state_path();
+    let mut state = load_state(&path).unwrap_or_default();
+    state.active_expert = expert.id.clone();
+    save_state_atomic(&path, &state)?;
+    println!(
+        "Active expert switched to {} ({}) — skills: {}",
+        expert.id,
+        expert.role,
+        expert.enabled_skills.join(", ")
+    );
+    Ok(())
+}
+
+/// List executable defense skills.
+pub fn cmd_skill_list(json_out: bool) -> Result<()> {
+    let reg = SkillRegistry::default_registry();
+    let items: Vec<serde_json::Value> = reg
+        .list()
+        .into_iter()
+        .map(|(id, name, desc)| serde_json::json!({ "id": id, "name": name, "description": desc }))
+        .collect();
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&items).unwrap_or_default());
+        return Ok(());
+    }
+    println!("MateSec Autonomous Defense Skills:");
+    for (id, name, desc) in reg.list() {
+        println!("  {id:<16} {name:<16} {desc}");
+    }
+    Ok(())
+}
+
+/// Run a defense skill against local SQLite WAL audit events and ThreatMemory.
+pub fn cmd_skill_run(
+    skill_id: &str,
+    bundle_path: PathBuf,
+    db_path: PathBuf,
+    json_out: bool,
+) -> Result<()> {
+    let store = AuditStore::open(&db_path)?;
+    let memory = ThreatMemoryStore::open(&db_path)?;
+    let bundle = load_bundle_auto(&bundle_path, None, true).ok();
+    let reg = SkillRegistry::default_registry();
+    let ctx = SkillContext {
+        store: &store,
+        memory: &memory,
+        bundle: bundle.as_ref(),
+    };
+    let report = reg.run(skill_id, &ctx)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        return Ok(());
+    }
+    println!(
+        "Skill Report: {} ({}) — score={}/100",
+        report.title, report.skill_id, report.score
+    );
+    println!("  Summary: {}", report.summary);
+    for f in &report.findings {
+        println!("  - {f}");
+    }
+    Ok(())
+}
+
+/// List recent entries stored in persistent SQLite WAL ThreatMemory.
+pub fn cmd_memory_list(db_path: PathBuf, limit: usize, json_out: bool) -> Result<()> {
+    let memory = ThreatMemoryStore::open(&db_path)?;
+    let items = memory.list_recent(limit)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&items).unwrap_or_default());
+        return Ok(());
+    }
+    println!("ThreatMemory ({} entries):", items.len());
+    if items.is_empty() {
+        println!("  (no remembered threats yet — run `matesec-cli skill run threat-hunt`)");
+        return Ok(());
+    }
+    for e in &items {
+        println!(
+            "  [{:>3}% x{:<3}] {:<28} {:<24} {}",
+            e.confidence, e.seen_count, truncate(&e.key, 28), truncate(&e.mitre_tag, 24), e.summary
+        );
+    }
+    Ok(())
+}
+
+/// Recall threat memory entries matching a keyword.
+pub fn cmd_memory_recall(db_path: PathBuf, query: &str, limit: usize, json_out: bool) -> Result<()> {
+    let memory = ThreatMemoryStore::open(&db_path)?;
+    let items = memory.recall(query, limit)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&items).unwrap_or_default());
+        return Ok(());
+    }
+    println!("ThreatMemory recall '{}' ({} hits):", query, items.len());
+    for e in &items {
+        println!(
+            "  [{:>3}% x{:<3}] {:<28} {:<24} {}",
+            e.confidence, e.seen_count, truncate(&e.key, 28), truncate(&e.mitre_tag, 24), e.summary
+        );
+    }
+    Ok(())
 }

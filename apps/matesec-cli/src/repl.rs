@@ -5,6 +5,7 @@
 use crate::commands::cmd_doctor;
 use crate::i18n::{normalize_locale, tr, SUPPORTED_LOCALES};
 use crate::state::{default_state_path, load_state, save_state_atomic};
+use matesec_agent::{builtin_experts, SkillContext, SkillRegistry, ThreatMemoryStore};
 use matesec_core::{load_bundle_auto, OcsfSecurityEvent, Result};
 use matesec_engine::{HotReloadEngine, RequestContext};
 use matesec_ipc::{send_request, IpcRequest};
@@ -72,6 +73,9 @@ impl ReplSession {
                 let _ = writeln!(out, "  /reload [bundle_path]           Hot-reload bundle in live daemon & local REPL engine");
                 let _ = writeln!(out, "  /panic on|off [block_all|passthrough]");
                 let _ = writeln!(out, "  /doctor                         Run local health diagnostics");
+                let _ = writeln!(out, "  /expert [id]                    List experts or switch active security expert");
+                let _ = writeln!(out, "  /skill [run <id>]               List or run autonomous defense skills");
+                let _ = writeln!(out, "  /memory [query]                 List or recall ThreatMemory entries");
                 let _ = writeln!(out, "  /lang <code>                    Switch language ({})", SUPPORTED_LOCALES.join(", "));
                 let _ = writeln!(out, "  /theme dark|light               Switch theme preference");
                 let _ = writeln!(out, "  /quit                           Exit REPL");
@@ -305,6 +309,87 @@ impl ReplSession {
                     false,
                 )
                 .await;
+            }
+            "/expert" => {
+                let experts = builtin_experts();
+                if rest.is_empty() {
+                    let _ = writeln!(out, "Security Experts:");
+                    for e in &experts {
+                        let _ = writeln!(out, "  {:<22} [{}] {}", e.id, e.defense_mode, e.role);
+                    }
+                } else if let Some(found) = experts.iter().find(|e| e.id == rest) {
+                    let sp = default_state_path();
+                    if let Ok(mut st) = load_state(&sp) {
+                        st.active_expert = found.id.clone();
+                        let _ = save_state_atomic(&sp, &st);
+                    }
+                    let _ = writeln!(out, "Active expert -> {} ({})", found.id, found.role);
+                } else {
+                    let _ = writeln!(out, "Unknown expert '{rest}'");
+                }
+            }
+            "/skill" => {
+                let reg = SkillRegistry::default_registry();
+                if rest.is_empty() || rest == "list" {
+                    for (id, name, desc) in reg.list() {
+                        let _ = writeln!(out, "  {id:<16} {name:<16} {desc}");
+                    }
+                } else {
+                    let skill_id = rest.strip_prefix("run ").unwrap_or(rest).trim();
+                    match (
+                        AuditStore::open(&self.db_path),
+                        ThreatMemoryStore::open(&self.db_path),
+                    ) {
+                        (Ok(store), Ok(memory)) => {
+                            let bundle = load_bundle_auto(&self.bundle_path, None, true).ok();
+                            let ctx = SkillContext {
+                                store: &store,
+                                memory: &memory,
+                                bundle: bundle.as_ref(),
+                            };
+                            match reg.run(skill_id, &ctx) {
+                                Ok(rep) => {
+                                    let _ = writeln!(
+                                        out,
+                                        "[SKILL {}] score={}/100 — {}",
+                                        rep.skill_id, rep.score, rep.summary
+                                    );
+                                    for f in &rep.findings {
+                                        let _ = writeln!(out, "  - {f}");
+                                    }
+                                }
+                                Err(e) => {
+                                    let _ = writeln!(out, "Skill error: {e}");
+                                }
+                            }
+                        }
+                        _ => {
+                            let _ = writeln!(out, "Failed opening SQLite DB at {}", self.db_path.display());
+                        }
+                    }
+                }
+            }
+            "/memory" => {
+                match ThreatMemoryStore::open(&self.db_path) {
+                    Ok(mem) => {
+                        let items = if rest.is_empty() {
+                            mem.list_recent(10).unwrap_or_default()
+                        } else {
+                            mem.recall(rest, 10).unwrap_or_default()
+                        };
+                        let _ = writeln!(out, "ThreatMemory ({}):", items.len());
+                        for e in &items {
+                            let _ = writeln!(
+                                out,
+                                "  [{}% x{}] {} ({}) {}",
+                                e.confidence, e.seen_count, e.key, e.mitre_tag, e.summary
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        let _ = writeln!(out, "ThreatMemory open error: {e}");
+                    }
+                }
             }
             "/lang" => {
                 if rest.is_empty() {

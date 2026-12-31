@@ -23,7 +23,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table};
 use ratatui::{Frame, Terminal};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -100,9 +100,9 @@ impl Default for DashboardSnapshot {
 }
 
 pub async fn fetch_snapshot(
-    socket_path: &PathBuf,
-    db_path: &PathBuf,
-    bundle_path: &PathBuf,
+    socket_path: &Path,
+    db_path: &Path,
+    bundle_path: &Path,
 ) -> DashboardSnapshot {
     if let Ok(resp) = send_request(socket_path, &IpcRequest::Status).await {
         if resp.ok {
@@ -193,9 +193,7 @@ pub async fn fetch_snapshot(
             _ => {}
         }
     }
-    if metrics.requests_total > 0 {
-        metrics.avg_decision_us = sum_us / metrics.requests_total;
-    }
+    metrics.avg_decision_us = sum_us.checked_div(metrics.requests_total).unwrap_or(0);
 
     DashboardSnapshot {
         live: false,
@@ -334,10 +332,25 @@ pub fn draw_dashboard(
     ])
     .style(Style::default().fg(pal.muted).add_modifier(Modifier::BOLD));
 
-    let ev_rows: Vec<Row<'_>> = if snap.events.is_empty() {
-        vec![Row::new(vec![Cell::from(tr(locale, "no_events"))]).style(Style::default().fg(pal.muted))]
+    let events_block = Block::default()
+        .title(Span::styled(
+            format!(" {} ", tr(locale, "events_title")),
+            Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(pal.border))
+        .style(Style::default().bg(pal.surface));
+
+    if snap.events.is_empty() {
+        let empty = Paragraph::new(Line::from(Span::styled(
+            tr(locale, "no_events"),
+            Style::default().fg(pal.muted),
+        )))
+        .block(events_block);
+        frame.render_widget(empty, body_cols[0]);
     } else {
-        snap.events
+        let ev_rows: Vec<Row<'_>> = snap
+            .events
             .iter()
             .take(12)
             .map(|ev| {
@@ -357,35 +370,27 @@ pub fn draw_dashboard(
                     Cell::from(ext.action.to_uppercase()).style(Style::default().fg(action_color)),
                     Cell::from(ext.engine_stage.clone()).style(Style::default().fg(pal.fg)),
                     Cell::from(path_mcp).style(Style::default().fg(pal.fg)),
-                    Cell::from(format!("{}µs", ext.decision_latency_us)).style(Style::default().fg(pal.ok)),
+                    Cell::from(format!("{}µs", ext.decision_latency_us))
+                        .style(Style::default().fg(pal.ok)),
                     Cell::from(ext.matched_rules.join(",")).style(Style::default().fg(pal.loot)),
                 ])
             })
-            .collect()
-    };
+            .collect();
 
-    let events_table = Table::new(
-        ev_rows,
-        [
-            Constraint::Length(8),
-            Constraint::Length(14),
-            Constraint::Min(14),
-            Constraint::Length(9),
-            Constraint::Min(12),
-        ],
-    )
-    .header(ev_header)
-    .block(
-        Block::default()
-            .title(Span::styled(
-                format!(" {} ", tr(locale, "events_title")),
-                Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
-            ))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(pal.border))
-            .style(Style::default().bg(pal.surface)),
-    );
-    frame.render_widget(events_table, body_cols[0]);
+        let events_table = Table::new(
+            ev_rows,
+            [
+                Constraint::Length(8),
+                Constraint::Length(14),
+                Constraint::Min(14),
+                Constraint::Length(9),
+                Constraint::Min(12),
+            ],
+        )
+        .header(ev_header)
+        .block(events_block);
+        frame.render_widget(events_table, body_cols[0]);
+    }
 
     let sess_header = Row::new(vec![
         Cell::from(tr(locale, "col_session")),
@@ -395,10 +400,25 @@ pub fn draw_dashboard(
     ])
     .style(Style::default().fg(pal.muted).add_modifier(Modifier::BOLD));
 
-    let sess_rows: Vec<Row<'_>> = if snap.sessions.is_empty() {
-        vec![Row::new(vec![Cell::from(tr(locale, "no_sessions"))]).style(Style::default().fg(pal.muted))]
+    let sessions_block = Block::default()
+        .title(Span::styled(
+            format!(" {} ", tr(locale, "sessions_title")),
+            Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(pal.border))
+        .style(Style::default().bg(pal.surface));
+
+    if snap.sessions.is_empty() {
+        let empty = Paragraph::new(Line::from(Span::styled(
+            tr(locale, "no_sessions"),
+            Style::default().fg(pal.muted),
+        )))
+        .block(sessions_block);
+        frame.render_widget(empty, body_cols[1]);
     } else {
-        snap.sessions
+        let sess_rows: Vec<Row<'_>> = snap
+            .sessions
             .iter()
             .take(12)
             .map(|s| {
@@ -414,36 +434,32 @@ pub fn draw_dashboard(
                     Cell::from(s.recent_tools.join(",")).style(Style::default().fg(pal.muted)),
                 ])
             })
-            .collect()
-    };
+            .collect();
 
-    let sessions_table = Table::new(
-        sess_rows,
-        [
-            Constraint::Min(10),
-            Constraint::Length(10),
-            Constraint::Length(6),
-            Constraint::Min(8),
-        ],
-    )
-    .header(sess_header)
-    .block(
-        Block::default()
-            .title(Span::styled(
-                format!(" {} ", tr(locale, "sessions_title")),
-                Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
-            ))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(pal.border))
-            .style(Style::default().bg(pal.surface)),
-    );
-    frame.render_widget(sessions_table, body_cols[1]);
+        let sessions_table = Table::new(
+            sess_rows,
+            [
+                Constraint::Min(10),
+                Constraint::Length(10),
+                Constraint::Length(6),
+                Constraint::Min(8),
+            ],
+        )
+        .header(sess_header)
+        .block(sessions_block);
+        frame.render_widget(sessions_table, body_cols[1]);
+    }
 
-    // 4. Footer keybinding bar
-    let footer_text = if snap.status_line.is_empty() {
-        tr(locale, "footer_keys").to_string()
+    // 4. Footer keybinding bar (shows DLP redaction count when active)
+    let dlp_tag = if m.dlp_redactions_total > 0 {
+        format!("  │  DLP={}", m.dlp_redactions_total)
     } else {
-        format!("{}   │   {}", tr(locale, "footer_keys"), snap.status_line)
+        String::new()
+    };
+    let footer_text = if snap.status_line.is_empty() {
+        format!("{}{}", tr(locale, "footer_keys"), dlp_tag)
+    } else {
+        format!("{}   │   {}{}", tr(locale, "footer_keys"), snap.status_line, dlp_tag)
     };
     let footer = Paragraph::new(Line::from(Span::styled(
         footer_text,

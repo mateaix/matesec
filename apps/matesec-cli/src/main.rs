@@ -14,12 +14,14 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod commands;
+mod hub_sync;
 mod i18n;
 mod repl;
 mod state;
 mod tui;
 
 use clap::{Parser, Subcommand};
+use matesec_agent::{spawn_patrol_loop, ThreatMemoryStore};
 use matesec_core::bundle::{generate_keypair_hex, parse_signing_key_hex, parse_verifying_key_hex};
 use matesec_core::{
     load_bundle_auto, pack_bundle_tar_zst, DefenseMode, MateSecError, PathLayout, Result,
@@ -105,6 +107,21 @@ enum Commands {
         #[command(subcommand)]
         action: SessionCommands,
     },
+    /// Manage built-in autonomous security experts (Octop experts parity)
+    Expert {
+        #[command(subcommand)]
+        action: ExpertCommands,
+    },
+    /// List or execute autonomous defense skills (threat-hunt, ioc-extract, posture-audit, auto-harden)
+    Skill {
+        #[command(subcommand)]
+        action: SkillCommands,
+    },
+    /// Inspect or search persistent SQLite WAL ThreatMemory
+    Memory {
+        #[command(subcommand)]
+        action: MemoryCommands,
+    },
     /// Launch interactive slash-command Agent Defense REPL
     Repl {
         #[arg(long)]
@@ -152,6 +169,15 @@ enum Commands {
         allow_unsigned: bool,
         #[arg(long, default_value_t = false)]
         demo_headers: bool,
+        /// Optional Go Hub URL to register, send heartbeats, sync OCSF events, and poll remote commands
+        #[arg(long)]
+        hub: Option<String>,
+        /// Optional interval (seconds) for Hub sync loop
+        #[arg(long, default_value_t = 3)]
+        sync_secs: u64,
+        /// Optional interval (seconds) for autonomous ThreatMemory patrol (0 = disabled)
+        #[arg(long, default_value_t = 0)]
+        patrol_secs: u64,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -231,6 +257,59 @@ enum SessionCommands {
         session_id: String,
         #[arg(long)]
         socket: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ExpertCommands {
+    /// List built-in security experts
+    List {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Pin an active security expert in ~/.matesec/cli_state.json
+    Use { id: String },
+}
+
+#[derive(Debug, Subcommand)]
+enum SkillCommands {
+    /// List built-in executable defense skills
+    List {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Run a defense skill against local SQLite WAL audit events
+    Run {
+        id: String,
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum MemoryCommands {
+    /// List recent ThreatMemory entries
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Search ThreatMemory by keyword or MITRE technique
+    Recall {
+        query: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long, default_value_t = false)]
+        json: bool,
     },
 }
 
@@ -368,6 +447,30 @@ async fn run(cli: Cli) -> Result<()> {
                 commands::cmd_session_reset(resolve_socket(socket), session_id).await
             }
         },
+        Commands::Expert { action } => match action {
+            ExpertCommands::List { json } => commands::cmd_expert_list(json),
+            ExpertCommands::Use { id } => commands::cmd_expert_use(&id),
+        },
+        Commands::Skill { action } => match action {
+            SkillCommands::List { json } => commands::cmd_skill_list(json),
+            SkillCommands::Run {
+                id,
+                bundle,
+                db,
+                json,
+            } => commands::cmd_skill_run(&id, resolve_bundle(bundle), resolve_db(db), json),
+        },
+        Commands::Memory { action } => match action {
+            MemoryCommands::List { db, limit, json } => {
+                commands::cmd_memory_list(resolve_db(db), limit, json)
+            }
+            MemoryCommands::Recall {
+                query,
+                db,
+                limit,
+                json,
+            } => commands::cmd_memory_recall(resolve_db(db), &query, limit, json),
+        },
         Commands::Repl {
             bundle,
             socket,
@@ -411,6 +514,9 @@ async fn run(cli: Cli) -> Result<()> {
             verifying_key,
             allow_unsigned,
             demo_headers,
+            hub,
+            sync_secs,
+            patrol_secs,
         } => {
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -465,6 +571,47 @@ async fn run(cli: Cli) -> Result<()> {
                 }
             });
 
+            let hub_task = hub.map(|hub_url| {
+                let cfg = hub_sync::HubSyncConfig {
+                    hub_url,
+                    agent_id: agent_id.clone(),
+                    agent_name: std::env::var("HOSTNAME").unwrap_or_else(|_| "matesec-local".to_string()),
+                    bundle_cache_dir: layout.bundles_dir(),
+                    allow_unsigned,
+                    interval_secs: sync_secs,
+                };
+                let eng = Arc::clone(&engine);
+                let st = store.clone();
+                let sn = Arc::clone(&shutdown_notify);
+                tokio::spawn(async move {
+                    hub_sync::spawn_hub_sync_loop(cfg, eng, st, async move {
+                        sn.notified().await;
+                    })
+                    .await;
+                })
+            });
+
+            let patrol_task = if patrol_secs > 0 {
+                match ThreatMemoryStore::open(&db_path) {
+                    Ok(memory) => {
+                        let st = store.clone();
+                        let sn = Arc::clone(&shutdown_notify);
+                        Some(tokio::spawn(async move {
+                            spawn_patrol_loop(st, memory, patrol_secs, async move {
+                                sn.notified().await;
+                            })
+                            .await;
+                        }))
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "Failed opening ThreatMemory; patrol disabled");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
             let proxy = ProxyServer::new(engine, store, upstream, agent_id, demo_headers);
             let proxy_res = proxy
                 .run_until(&listen, async move {
@@ -472,6 +619,12 @@ async fn run(cli: Cli) -> Result<()> {
                 })
                 .await;
             let _ = ipc_task.await;
+            if let Some(t) = hub_task {
+                let _ = t.await;
+            }
+            if let Some(t) = patrol_task {
+                let _ = t.await;
+            }
             proxy_res
         }
         Commands::Join {
@@ -483,9 +636,29 @@ async fn run(cli: Cli) -> Result<()> {
             let layout = PathLayout::default_layout();
             layout.ensure_dirs()?;
             let out_path = bundle_out.unwrap_or_else(|| layout.bundles_dir().join("hub-active.tar.zst"));
+            let agent_id = format!("agent-{}", &uuid::Uuid::new_v4().to_string()[..8]);
+            let mut reg_status = "offline".to_string();
+            let mut verifying_key_hex = String::new();
+            match hub_sync::register_with_hub(&hub, &agent_id, &name, "1.0.0", "", &token).await {
+                Ok(resp) => {
+                    reg_status = "registered".to_string();
+                    verifying_key_hex = resp
+                        .get("bundle_verifying_key_hex")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    println!("Successfully enrolled agent '{name}' ({agent_id}) with Hub {hub}.");
+                }
+                Err(err) => {
+                    println!("Hub unreachable ({err}); saved offline enrollment metadata.");
+                }
+            }
             let node_info = serde_json::json!({
+                "agent_id": agent_id,
                 "hub_url": hub,
                 "agent_name": name,
+                "status": reg_status,
+                "verifying_key_hex": verifying_key_hex,
                 "join_token_configured": !token.is_empty(),
                 "bundle_path": out_path.display().to_string(),
                 "joined_at": std::time::SystemTime::now()
@@ -499,12 +672,9 @@ async fn run(cli: Cli) -> Result<()> {
                     .map_err(|e| MateSecError::Config(e.to_string()))?,
             )?;
             println!(
-                "Saved Hub enrollment metadata to {} (target hub: {}).",
-                layout.node_file().display(),
-                hub
+                "Saved enrollment metadata to {}.",
+                layout.node_file().display()
             );
-            println!("To download the signed bundle from Hub REST endpoint:");
-            println!("  curl -fsSL {}/api/v1/bundles/current -o {}", hub.trim_end_matches('/'), out_path.display());
             Ok(())
         }
         Commands::Policy { action } => match action {
