@@ -1,0 +1,34 @@
+//! MateSec L0–L3 millisecond funnel decision engine.
+//!
+//! Pipeline order:
+//! 1. Global panic circuit breaker check (`PanicBlockAll` / `PanicPassthrough`).
+//! 2. Session micro-isolation fast path.
+//! 3. **L0 Fast Filter** (`l0_fast`): Aho-Corasick multi-pattern scan (incl. Octop
+//!    Tool Guard & Shared-Asset exfiltration tokens), Honey-LOOT decoy token
+//!    detection, and sliding-window request rate limiter.
+//! 4. **L1 Policy Engine** (`l1_policy`): Cross-language CEL rules evaluating
+//!    14 flat variables shared with Go `cel-go`.
+//! 5. **L2 Behavior / L3 Semantic Micro-Models** (`ml`): `ort` ONNX Runtime trait
+//!    interfaces with fast zero-weight heuristic defaults.
+//! 6. **Hot Reload** (`hot_reload`): Lock-free atomic swap via `ArcSwap`.
+
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod hot_reload;
+pub mod l0_fast;
+pub mod l1_policy;
+pub mod ml;
+pub mod normalize;
+pub mod pipeline;
+pub mod session;
+
+pub use hot_reload::{BundleReloadInfo, HotReloadEngine};
+pub use l0_fast::{L0FastFilter, L0Outcome};
+pub use l1_policy::{L1Match, L1PolicyEngine};
+pub use ml::{
+    BehaviorFeatures, BehaviorModelL2, HeuristicBehaviorModelL2, HeuristicSemanticModelL3, L2Score,
+    L3Score, SemanticInput, SemanticModelL3,
+};
+pub use normalize::{normalize_for_inspection, NormalizedPayload};
+pub use pipeline::{Action, CompiledPolicyState, Decision, EngineStage, RequestContext};
+pub use session::{SessionInfo, SessionMode, SessionSnapshot, SessionTracker};

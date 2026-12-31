@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MSG_FILE="${1:-}"
+if [[ -z "$MSG_FILE" || ! -f "$MSG_FILE" ]]; then
+  echo "[.harness/commit-msg] ERROR: missing commit message file" >&2
+  exit 1
+fi
+
+SUBJECT="$(head -n 1 "$MSG_FILE")"
+PATTERN='^(feat|fix|chore|docs|refactor|test|ci|perf|security)(\([a-z0-9_-]+\))?: .+'
+if ! [[ "$SUBJECT" =~ $PATTERN ]]; then
+  echo "[.harness/commit-msg] ERROR: commit subject must follow Conventional Commits:" >&2
+  echo "  Expected: <type>[(scope)]: <summary>" >&2
+  echo "  Got:      $SUBJECT" >&2
+  exit 1
+fi
+
+AUTHOR_NAME="$(git config user.name || true)"
+AUTHOR_EMAIL="$(git config user.email || true)"
+if [[ "$AUTHOR_NAME" != "rex" || "$AUTHOR_EMAIL" != "rex@easeos.com" ]]; then
+  echo "[.harness/commit-msg] ERROR: git author must be 'rex <rex@easeos.com>'" >&2
+  echo "  Got: '$AUTHOR_NAME <$AUTHOR_EMAIL>'" >&2
+  exit 1
+fi
+
+echo "[.harness/commit-msg] OK ($AUTHOR_NAME <$AUTHOR_EMAIL>)"

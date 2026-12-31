@@ -1,0 +1,16 @@
+[package]
+name = "matesec-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "L0-L3 millisecond funnel decision pipeline with Aho-Corasick, CEL, ArcSwap hot reload, and ONNX trait hooks"
+
+[dependencies]
+matesec-core.workspace = true
+aho-corasick.workspace = true
+cel-interpreter.workspace = true
+arc-swap.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

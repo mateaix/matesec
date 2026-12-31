@@ -1,0 +1,29 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Go
+apps/matesec-hub/matesec-hub
+apps/matesec-hub/bin/
+apps/matesec-hub/data/
+
+# Node / Web
+web/node_modules/
+web/dist/
+apps/matesec-desktop/node_modules/
+apps/matesec-desktop/dist/
+
+# Runtime state & artifacts
+*.db
+*.db-wal
+*.db-shm
+*.sock
+*.log
+*.tar.zst
+demo/.tmp/
+.matesec/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/

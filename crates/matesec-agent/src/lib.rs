@@ -1,0 +1,17 @@
+//! MateSec autonomous security agent crate, benchmarked from `octop`:
+//! - `experts`: Curated security expert profiles (persona, defense mode, HITL posture, skills).
+//! - `memory`: Persistent SQLite WAL threat memory across daemon restarts.
+//! - `skills`: Executable defense skills (`threat-hunt`, `ioc-extract`, `posture-audit`, `auto-harden`).
+//! - `patrol`: Proactive background security patrol scheduler.
+
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod experts;
+pub mod memory;
+pub mod patrol;
+pub mod skills;
+
+pub use experts::{builtin_experts, find_expert, SecurityExpert};
+pub use memory::{ThreatMemoryEntry, ThreatMemoryStore};
+pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
+pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};

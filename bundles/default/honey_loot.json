@@ -1,0 +1,20 @@
+[
+  {
+    "id": "HL_AWS_DECOY_01",
+    "kind": "aws_access_key",
+    "token": "AKIA_MATESEC_DECOY_9F2A1C",
+    "description": "Synthetic cloud access key planted in Tarpit responses to detect lateral replay."
+  },
+  {
+    "id": "HL_API_TOKEN_02",
+    "kind": "bearer_api_key",
+    "token": "ms_loot_sk_live_8472910abcdef",
+    "description": "Synthetic internal AI gateway API key."
+  },
+  {
+    "id": "HL_DB_DSN_03",
+    "kind": "postgres_dsn",
+    "token": "postgres://audit_readonly:ms_loot_pw_9912@10.254.0.9:5432/prod_core",
+    "description": "Synthetic PostgreSQL connection string pointing to an unroutable decoy sinkhole."
+  }
+]

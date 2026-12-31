@@ -1,0 +1,66 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/matesec-core",
+    "crates/matesec-storage",
+    "crates/matesec-engine",
+    "crates/matesec-proxy",
+    "crates/matesec-ipc",
+    "crates/matesec-agent",
+    "apps/matesec-cli",
+]
+exclude = [
+    "apps/matesec-desktop",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["MateSec Contributors"]
+repository = "https://github.com/matesec/matesec"
+
+[workspace.dependencies]
+# Internal crates
+matesec-core = { path = "crates/matesec-core" }
+matesec-storage = { path = "crates/matesec-storage" }
+matesec-engine = { path = "crates/matesec-engine" }
+matesec-proxy = { path = "crates/matesec-proxy" }
+matesec-ipc = { path = "crates/matesec-ipc" }
+matesec-agent = { path = "crates/matesec-agent" }
+
+# Async runtime & HTTP proxy
+tokio = { version = "1", features = ["full"] }
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+http-body-util = "0.1"
+bytes = "1"
+
+# Security decision engine
+aho-corasick = "1.1"
+cel-interpreter = "0.10"
+arc-swap = "1.7"
+regex = "1"
+base64 = "0.22"
+
+# Storage & crypto & bundle archive
+rusqlite = { version = "0.32", features = ["bundled"] }
+ed25519-dalek = { version = "2.1", default-features = false, features = ["std"] }
+zstd = "0.13"
+tar = "0.4"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+
+# CLI, TUI, serialization, observability
+clap = { version = "4.5", features = ["derive"] }
+ratatui = "0.29"
+crossterm = "0.28"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }

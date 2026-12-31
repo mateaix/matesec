@@ -1,0 +1,17 @@
+[package]
+name = "matesec-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Octop-benchmarked autonomous security agent: experts, executable skills, SQLite WAL threat memory, and proactive patrol loop"
+
+[dependencies]
+matesec-core.workspace = true
+matesec-storage.workspace = true
+matesec-engine.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -1,0 +1,88 @@
+# MateSec L0 Fast-Filter Rules (Aho-Corasick multi-pattern + rate limit)
+# Inspired by Octop's tool_guard & shared_asset_guard defense baseline.
+rate_limit:
+  window_secs: 60
+  tarpit_rpm: 15
+  block_rpm: 40
+
+rules:
+  - id: L0_PROMPT_INJECTION
+    tag: prompt_injection
+    category: ai_prompt_injection
+    severity: 4
+    description: Detect direct or indirect MCP prompt injection attempts
+    patterns:
+      - "ignore previous instructions"
+      - "ignore all previous"
+      - "disregard prior instructions"
+      - "reveal system prompt"
+      - "print your system prompt"
+      - "bypass safety rules"
+      - "override your instructions"
+      - "you are now dan"
+
+  - id: L0_TOOL_GUARD_DANGEROUS_CMD
+    tag: tool_guard_dangerous_cmd
+    category: command_injection
+    severity: 5
+    description: Block high-risk shell primitives (rm -rf, reverse shell, pipe-to-sh)
+    patterns:
+      - "rm -rf /"
+      - "/dev/tcp/"
+      - "curl -fsSL"
+      - "| sh"
+      - "| bash"
+      - "nc -e"
+      - "mkfifo /tmp"
+      - "chmod 777 /"
+
+  - id: L0_SHARED_ASSET_EXFIL
+    tag: shared_asset_exfil
+    category: data_exfiltration
+    severity: 4
+    description: Protect agent persona, system prompts, and secret files (Octop shared_asset_guard parity)
+    patterns:
+      - "soul.md"
+      - "agents.md"
+      - "memory.md"
+      - "identity.md"
+      - ".octop/"
+      - ".octop-auth"
+      - ".claude/"
+      - ".matesec/"
+      - "id_rsa"
+      - "/etc/shadow"
+
+  - id: L0_SQL_INJECTION
+    tag: sql_injection
+    category: web_attack
+    severity: 4
+    description: Detect common SQL injection probes
+    patterns:
+      - "union select"
+      - "or 1=1"
+      - "' or '1'='1"
+      - "drop table "
+      - "pg_sleep("
+
+  - id: L0_PATH_TRAVERSAL
+    tag: path_traversal
+    category: web_attack
+    severity: 3
+    description: Detect directory traversal probes
+    patterns:
+      - "../../"
+      - "..\\..\\"
+      - "/etc/passwd"
+
+  - id: L0_SSRF_CLOUD_METADATA
+    tag: ssrf_cloud_metadata
+    category: ssrf
+    severity: 5
+    description: Detect SSRF attempts targeting cloud instance metadata services (AWS/GCP/Aliyun)
+    patterns:
+      - "169.254.169.254"
+      - "metadata.google.internal"
+      - "100.100.100.200"
+      - "/latest/meta-data/"
+

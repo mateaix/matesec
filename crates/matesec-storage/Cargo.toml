@@ -1,0 +1,15 @@
+[package]
+name = "matesec-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SQLite WAL audit log storage, offline event sync queue, and session policy state"
+
+[dependencies]
+matesec-core.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true

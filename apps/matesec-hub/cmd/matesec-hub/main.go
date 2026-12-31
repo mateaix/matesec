@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/matesec/matesec-hub/internal/compiler"
+	"github.com/matesec/matesec-hub/internal/grpcapi"
+	"github.com/matesec/matesec-hub/internal/siem"
+	"github.com/matesec/matesec-hub/internal/store"
+	"google.golang.org/grpc"
+)
+
+func main() {
+	grpcAddr := flag.String("grpc-addr", "127.0.0.1:9090", "gRPC listen address")
+	httpAddr := flag.String("http-addr", "127.0.0.1:9443", "HTTP REST & Web UI listen address")
+	dbPath := flag.String("db", "data/matesec-hub.db", "SQLite WAL database path")
+	bundleDir := flag.String("bundle-dir", "../../bundles/default", "Directory of default rule bundle to compile on boot")
+	ocsfLog := flag.String("ocsf-log", "data/ocsf-events.jsonl", "OCSF JSON Lines output log path")
+	signKeyHex := flag.String("sign-key", "", "Optional Ed25519 signing seed hex (64 chars)")
+	exportBundle := flag.String("export-bundle", "", "Optional path to write compiled .tar.zst and exit (for CI/cross-lang checks)")
+	exportPubKey := flag.String("export-pubkey", "", "Optional path to write verifying public key hex when using --export-bundle")
+	flag.Parse()
+
+	comp, err := compiler.NewCompiler(*signKeyHex)
+	if err != nil {
+		log.Fatalf("init compiler failed: %v", err)
+	}
+
+	compiled, err := comp.CompileAndPack(*bundleDir)
+	if err != nil {
+		log.Fatalf("compile default bundle failed: %v", err)
+	}
+	log.Printf("Compiled & signed bundle %s v%s etag=%s rules=%d pubkey=%s",
+		compiled.Manifest.BundleID, compiled.Manifest.Version, compiled.ETag, compiled.RuleCount, compiled.VerifyingKeyHex)
+	for _, line := range compiled.DryRunSummary {
+		log.Printf("  cel-go dry-run: %s", line)
+	}
+
+	if *exportBundle != "" {
+		if err := os.MkdirAll(filepath.Dir(*exportBundle), 0o755); err != nil {
+			log.Fatalf("mkdir export dir: %v", err)
+		}
+		if err := os.WriteFile(*exportBundle, compiled.ArchiveBytes, 0o644); err != nil {
+			log.Fatalf("write export bundle: %v", err)
+		}
+		if *exportPubKey != "" {
+			if err := os.WriteFile(*exportPubKey, []byte(compiled.VerifyingKeyHex), 0o644); err != nil {
+				log.Fatalf("write export pubkey: %v", err)
+			}
+		}
+		fmt.Printf("Exported signed bundle to %s (etag=%s)\n", *exportBundle, compiled.ETag)
+		return
+	}
+
+	st, err := store.Open(*dbPath)
+	if err != nil {
+		log.Fatalf("open sqlite failed: %v", err)
+	}
+	defer st.Close()
+
+	emitter, err := siem.NewEmitter(*ocsfLog)
+	if err != nil {
+		log.Fatalf("init SIEM emitter failed: %v", err)
+	}
+	defer emitter.Close()
+
+	hub := grpcapi.NewHubServer("hub-local-01", st, comp, emitter, compiled)
+
+	grpcLis, err := net.Listen("tcp", *grpcAddr)
+	if err != nil {
+		log.Fatalf("listen gRPC %s: %v", *grpcAddr, err)
+	}
+	grpcSrv := grpc.NewServer()
+	hub.RegisterGRPC(grpcSrv)
+
+	httpSrv := &http.Server{
+		Addr:    *httpAddr,
+		Handler: hub.HTTPHandler(),
+	}
+
+	go func() {
+		log.Printf("MateSec Hub gRPC listening on %s", *grpcAddr)
+		if err := grpcSrv.Serve(grpcLis); err != nil {
+			log.Printf("gRPC server stopped: %v", err)
+		}
+	}()
+
+	go func() {
+		log.Printf("MateSec Hub HTTP/REST/UI listening on http://%s", *httpAddr)
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("HTTP server failed: %v", err)
+		}
+	}()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+	log.Printf("Shutting down MateSec Hub...")
+
+	grpcSrv.GracefulStop()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = httpSrv.Shutdown(ctx)
+}

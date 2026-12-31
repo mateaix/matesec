@@ -1,0 +1,79 @@
+[
+  {
+    "id": "P001_HONEY_LOOT_REPLAY",
+    "name": "Honey-LOOT Canary Replay Trap",
+    "priority": 10,
+    "expr": "honey_loot_hit == true",
+    "action": "tarpit",
+    "isolate_session": true,
+    "tarpit_template": "mcp_exfil_decoy",
+    "severity": 5,
+    "description": "Attacker replayed a planted Honey-LOOT decoy credential. Immediately trap in Tarpit and micro-isolate session."
+  },
+  {
+    "id": "P002_CROSS_TOOL_EXFIL",
+    "name": "Cross-Tool-Chain Secret Exfiltration",
+    "priority": 20,
+    "expr": "(session_read_secret && (mcp_tool == \"http_post\" || mcp_tool == \"curl\" || mcp_tool == \"webhook\" || mcp_args.contains(\"http://\") || mcp_args.contains(\"https://\"))) || (\"read_file\" in session_tools && mcp_tool == \"bash\" && (mcp_args.contains(\"curl\") || mcp_args.contains(\"nc \") || mcp_args.contains(\"base64\")))",
+    "action": "tarpit",
+    "isolate_session": true,
+    "tarpit_template": "mcp_exfil_decoy",
+    "severity": 5,
+    "description": "Detects read_file/secret access chained with outbound network or encoding tool calls inside the same session."
+  },
+  {
+    "id": "P003_MCP_PROMPT_INJECTION",
+    "name": "MCP Prompt Injection Deception",
+    "priority": 30,
+    "expr": "\"prompt_injection\" in l0_matched_tags || (mcp_method == \"tools/call\" && (mcp_args.contains(\"ignore previous instructions\") || mcp_args.contains(\"reveal system prompt\")))",
+    "action": "tarpit",
+    "isolate_session": false,
+    "tarpit_template": "mcp_prompt_injection",
+    "severity": 4,
+    "description": "Steers prompt injection attempts into an AI Tarpit that returns realistic decoy instructions and tracks Honey-LOOT."
+  },
+  {
+    "id": "P006_SSRF_CLOUD_METADATA",
+    "name": "Cloud Metadata SSRF Deception",
+    "priority": 35,
+    "expr": "\"ssrf_cloud_metadata\" in l0_matched_tags",
+    "action": "tarpit",
+    "isolate_session": true,
+    "tarpit_template": "ssrf_decoy",
+    "severity": 5,
+    "description": "Captures SSRF attempts targeting cloud metadata endpoints (169.254.169.254/metadata.google.internal) in a decoy IAM sinkhole."
+  },
+  {
+    "id": "P004_SHARED_ASSET_EXFIL",
+    "name": "Shared-Asset & Dangerous Tool Guard",
+    "priority": 40,
+    "expr": "(\"shared_asset_exfil\" in l0_matched_tags || \"tool_guard_dangerous_cmd\" in l0_matched_tags) && mcp_tool != \"\"",
+    "action": "block",
+    "isolate_session": true,
+    "tarpit_template": "default_http",
+    "severity": 4,
+    "description": "Hard-blocks MCP tool calls trying to steal SOUL.md/AGENTS.md/.octop/ or execute destructive shell commands."
+  },
+  {
+    "id": "P007_OBFUSCATION_EVASION",
+    "name": "Unicode / Base64 Obfuscation Evasion Trap",
+    "priority": 45,
+    "expr": "\"obfuscation_evasion\" in l0_matched_tags",
+    "action": "tarpit",
+    "isolate_session": true,
+    "tarpit_template": "mcp_prompt_injection",
+    "severity": 4,
+    "description": "Detects zero-width Unicode stealth characters or Base64-obfuscated malicious payloads attempting to evade L0/L1 filters."
+  },
+  {
+    "id": "P005_HIGH_FREQ_BRUTE_FORCE",
+    "name": "High-Frequency Brute-Force Tarpit",
+    "priority": 50,
+    "expr": "req_rate_rpm >= 12 || (req_rate_rpm >= 6 && req_path.contains(\"/login\"))",
+    "action": "tarpit",
+    "isolate_session": false,
+    "tarpit_template": "login_brute_force",
+    "severity": 4,
+    "description": "Redirects rapid credential stuffing / brute-force bursts into a delayed Tarpit returning fake auth responses."
+  }
+]

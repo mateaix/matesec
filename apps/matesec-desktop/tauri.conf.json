@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MateSec",
+  "version": "0.1.0",
+  "identifier": "io.matesec.desktop",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../../web run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix ../../web run build",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MateSec Active Defense Console",
+        "width": 1220,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 620,
+        "resizable": true
+      }
+    ],
+    "trayIcon": {
+      "id": "matesec-tray",
+      "tooltip": "MateSec Active Defense"
+    },
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": "all",
+    "externalBin": [
+      "binaries/matesec-cli"
+    ]
+  }
+}

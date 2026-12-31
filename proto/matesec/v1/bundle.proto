@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package matesec.v1;
+
+option go_package = "github.com/matesec/matesec-hub/pkg/pb/matesec/v1;matesecv1";
+
+// BundleService distributes Ed25519-signed .tar.zst policy bundles with
+// ETag conditional fetching to minimize bandwidth on intranet links.
+service BundleService {
+  rpc GetBundleMetadata(GetBundleMetadataRequest) returns (BundleManifest);
+  rpc FetchBundle(FetchBundleRequest) returns (FetchBundleResponse);
+}
+
+message BundleManifest {
+  string bundle_id = 1;
+  string version = 2;
+  string schema_version = 3;
+  string etag = 4;
+  string created_at = 5;
+  string author = 6;
+  string description = 7;
+  string signing_key_id = 8;
+  string sha256 = 9;
+  string signature_hex = 10;
+  map<string, string> files = 11;
+}
+
+message GetBundleMetadataRequest {
+  string bundle_id = 1;
+}
+
+message FetchBundleRequest {
+  string agent_id = 1;
+  string bundle_id = 2;
+  // Conditional fetch ETag (matches HTTP If-None-Match semantics).
+  string if_none_match = 3;
+}
+
+message FetchBundleResponse {
+  bool not_modified = 1;
+  string etag = 2;
+  BundleManifest manifest = 3;
+  string verifying_key_hex = 4;
+  bytes payload_tar_zst = 5;
+}

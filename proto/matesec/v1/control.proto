@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package matesec.v1;
+
+option go_package = "github.com/matesec/matesec-hub/pkg/pb/matesec/v1;matesecv1";
+
+// ControlService dispatches remote circuit-breaker (Panic), session
+// micro-isolation, and policy hot-reload commands to connected agents.
+service ControlService {
+  rpc PollCommands(PollCommandsRequest) returns (PollCommandsResponse);
+  rpc AckCommand(AckCommandRequest) returns (AckCommandResponse);
+  rpc PushCommand(PushCommandRequest) returns (PushCommandResponse);
+}
+
+enum CommandType {
+  COMMAND_TYPE_UNSPECIFIED = 0;
+  COMMAND_TYPE_PANIC_TOGGLE = 1;
+  COMMAND_TYPE_ISOLATE_SESSION = 2;
+  COMMAND_TYPE_RELOAD_BUNDLE = 3;
+  COMMAND_TYPE_RESET_SESSION = 4;
+}
+
+message ControlCommand {
+  string command_id = 1;
+  string target_agent_id = 2; // "*" broadcasts to all agents
+  CommandType type = 3;
+  string payload_json = 4;
+  int64 issued_at_ms = 5;
+  string issued_by = 6;
+}
+
+message PollCommandsRequest {
+  string agent_id = 1;
+  int32 max_commands = 2;
+}
+
+message PollCommandsResponse {
+  repeated ControlCommand commands = 1;
+}
+
+message AckCommandRequest {
+  string agent_id = 1;
+  string command_id = 2;
+  bool ok = 3;
+  string message = 4;
+  int64 completed_at_ms = 5;
+}
+
+message AckCommandResponse {
+  bool acknowledged = 1;
+}
+
+message PushCommandRequest {
+  ControlCommand command = 1;
+}
+
+message PushCommandResponse {
+  bool queued = 1;
+  string command_id = 2;
+}
