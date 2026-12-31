@@ -1,8 +1,8 @@
 // Package grpcapi exposes both:
 //   - Real google.golang.org/grpc services registered via ServiceDesc with a
 //     JSON gRPC codec (zero protoc dependency), mirroring proto/matesec/v1/*.proto.
-//   - HTTP/JSON REST endpoints (/api/v1/*) consumed by the Vue 3 console and
-//     `matesec-cli join`.
+//   - HTTP/JSON REST endpoints (/api/v1/*) consumed by the Vue 3 console,
+//     `matesec-cli join`, and `matesec-cli up --hub` live sync loop.
 package grpcapi
 
 import (
@@ -34,6 +34,20 @@ func (jsonCodec) Marshal(v any) ([]byte, error)   { return json.Marshal(v) }
 func (jsonCodec) Unmarshal(d []byte, v any) error { return json.Unmarshal(d, v) }
 func (jsonCodec) Name() string                    { return "json" }
 
+type AgentMetricsSnapshot struct {
+	RequestsTotal          uint64 `json:"requests_total"`
+	AllowedTotal           uint64 `json:"allowed_total"`
+	WarnedTotal            uint64 `json:"warned_total"`
+	BlockedTotal           uint64 `json:"blocked_total"`
+	TarpittedTotal         uint64 `json:"tarpitted_total"`
+	HoneyLootHits          uint64 `json:"honey_loot_hits"`
+	AvgDecisionUs          uint64 `json:"avg_decision_us"`
+	MaxDecisionUs          uint64 `json:"max_decision_us"`
+	PolicyReloads          uint64 `json:"policy_reloads"`
+	ActiveIsolatedSessions uint64 `json:"active_isolated_sessions"`
+	DlpRedactionsTotal     uint64 `json:"dlp_redactions_total"`
+}
+
 type ControlCommand struct {
 	CommandID     string `json:"command_id"`
 	TargetAgentID string `json:"target_agent_id"`
@@ -56,10 +70,10 @@ type RegisterResponse struct {
 }
 
 type HeartbeatRequest struct {
-	AgentID     string            `json:"agent_id"`
-	Agent       store.AgentRecord `json:"agent"`
-	Metrics     map[string]any    `json:"metrics"`
-	TimestampMs int64             `json:"timestamp_ms"`
+	AgentID     string               `json:"agent_id"`
+	Agent       store.AgentRecord    `json:"agent"`
+	Metrics     AgentMetricsSnapshot `json:"metrics"`
+	TimestampMs int64                `json:"timestamp_ms"`
 }
 
 type HeartbeatResponse struct {
@@ -77,11 +91,11 @@ type FetchBundleRequest struct {
 }
 
 type FetchBundleResponse struct {
-	NotModified     bool                    `json:"not_modified"`
-	ETag            string                  `json:"etag"`
+	NotModified     bool                     `json:"not_modified"`
+	ETag            string                   `json:"etag"`
 	Manifest        *compiler.BundleManifest `json:"manifest,omitempty"`
-	VerifyingKeyHex string                  `json:"verifying_key_hex"`
-	PayloadTarZst   []byte                  `json:"payload_tar_zst,omitempty"`
+	VerifyingKeyHex string                   `json:"verifying_key_hex"`
+	PayloadTarZst   []byte                   `json:"payload_tar_zst,omitempty"`
 }
 
 type ReportEventsRequest struct {
@@ -112,6 +126,7 @@ type HubServer struct {
 	siem         *siem.Emitter
 	activeBundle *compiler.CompiledBundle
 	commands     map[string][]ControlCommand
+	agentMetrics map[string]AgentMetricsSnapshot
 	panicEnabled bool
 	panicMode    string
 }
@@ -124,7 +139,8 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 		siem:         emitter,
 		activeBundle: initial,
 		commands:     make(map[string][]ControlCommand),
-		panicMode:    "block_all",
+		agentMetrics: make(map[string]AgentMetricsSnapshot),
+		panicMode:    "active",
 	}
 }
 
@@ -132,6 +148,32 @@ func (h *HubServer) ActiveBundle() *compiler.CompiledBundle {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.activeBundle
+}
+
+func (h *HubServer) aggregatedMetrics() AgentMetricsSnapshot {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	var agg AgentMetricsSnapshot
+	var weightedUs uint64
+	for _, m := range h.agentMetrics {
+		agg.RequestsTotal += m.RequestsTotal
+		agg.AllowedTotal += m.AllowedTotal
+		agg.WarnedTotal += m.WarnedTotal
+		agg.BlockedTotal += m.BlockedTotal
+		agg.TarpittedTotal += m.TarpittedTotal
+		agg.HoneyLootHits += m.HoneyLootHits
+		agg.PolicyReloads += m.PolicyReloads
+		agg.ActiveIsolatedSessions += m.ActiveIsolatedSessions
+		agg.DlpRedactionsTotal += m.DlpRedactionsTotal
+		weightedUs += m.AvgDecisionUs * m.RequestsTotal
+		if m.MaxDecisionUs > agg.MaxDecisionUs {
+			agg.MaxDecisionUs = m.MaxDecisionUs
+		}
+	}
+	if agg.RequestsTotal > 0 {
+		agg.AvgDecisionUs = weightedUs / agg.RequestsTotal
+	}
+	return agg
 }
 
 func (h *HubServer) Register(ctx context.Context, req *RegisterRequest) (*RegisterResponse, error) {
@@ -152,7 +194,7 @@ func (h *HubServer) Register(ctx context.Context, req *RegisterRequest) (*Regist
 		HubID:                 h.hubID,
 		BundleVerifyingKeyHex: b.VerifyingKeyHex,
 		LatestBundleETag:      b.ETag,
-		HeartbeatIntervalSecs: 15,
+		HeartbeatIntervalSecs: 5,
 	}, nil
 }
 
@@ -162,7 +204,12 @@ func (h *HubServer) Heartbeat(ctx context.Context, req *HeartbeatRequest) (*Hear
 		rec.AgentID = req.AgentID
 	}
 	rec.LastHeartbeatMs = time.Now().UnixMilli()
-	_ = h.store.UpsertAgent(rec)
+	if rec.AgentID != "" {
+		_ = h.store.UpsertAgent(rec)
+		h.mu.Lock()
+		h.agentMetrics[rec.AgentID] = req.Metrics
+		h.mu.Unlock()
+	}
 
 	b := h.ActiveBundle()
 	h.mu.RLock()
@@ -241,6 +288,66 @@ func (h *HubServer) PollCommands(ctx context.Context, req *PollCommandsRequest) 
 	delete(h.commands, req.AgentID)
 	delete(h.commands, "*")
 	return &PollCommandsResponse{Commands: cmds}, nil
+}
+
+func (h *HubServer) buildThreatIntel(limit int) map[string]any {
+	events, err := h.store.RecentEvents(limit)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	byTactic := make(map[string]int)
+	byTechnique := make(map[string]int)
+	byOwasp := make(map[string]int)
+	byAction := make(map[string]int)
+	byRule := make(map[string]int)
+	var honeyHits int
+
+	for _, raw := range events {
+		var parsed struct {
+			MateSecExt struct {
+				Action             string   `json:"action"`
+				MatchedRules       []string `json:"matched_rules"`
+				HoneyLootTriggered bool     `json:"honey_loot_triggered"`
+				MitreTactic        string   `json:"mitre_tactic"`
+				MitreTechnique     string   `json:"mitre_technique"`
+				OwaspLLM           string   `json:"owasp_llm"`
+			} `json:"matesec_ext"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			continue
+		}
+		ext := parsed.MateSecExt
+		if ext.Action != "" {
+			byAction[ext.Action]++
+		}
+		if ext.HoneyLootTriggered {
+			honeyHits++
+		}
+		if ext.MitreTactic != "" {
+			byTactic[ext.MitreTactic]++
+		}
+		if ext.MitreTechnique != "" {
+			byTechnique[ext.MitreTechnique]++
+		}
+		if ext.OwaspLLM != "" {
+			byOwasp[ext.OwaspLLM]++
+		}
+		for _, r := range ext.MatchedRules {
+			if r != "" {
+				byRule[r]++
+			}
+		}
+	}
+
+	return map[string]any{
+		"total_events_analyzed": len(events),
+		"honey_loot_hits":       honeyHits,
+		"by_action":             byAction,
+		"by_mitre_tactic":       byTactic,
+		"by_mitre_technique":    byTechnique,
+		"by_owasp_llm":          byOwasp,
+		"by_rule":               byRule,
+	}
 }
 
 // RegisterGRPC attaches the MateSec v1 service descriptors (using JSON codec).
@@ -343,6 +450,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			"active_bundle_etag":    b.ETag,
 			"verifying_key_hex":     b.VerifyingKeyHex,
 			"agent_count":           len(agents),
+			"metrics":               h.aggregatedMetrics(),
 			"dry_run_summary":       b.DryRunSummary,
 		})
 	})
@@ -367,6 +475,24 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			return
 		}
 		resp, err := h.Register(r.Context(), &req)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+	})
+
+	mux.HandleFunc("/api/v1/agents/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var req HeartbeatRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		resp, err := h.Heartbeat(r.Context(), &req)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
@@ -452,6 +578,24 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"events": events})
 	})
 
+	mux.HandleFunc("/api/v1/threat-intel", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 {
+			limit = 300
+		}
+		writeJSON(w, http.StatusOK, h.buildThreatIntel(limit))
+	})
+
+	mux.HandleFunc("/api/v1/control/commands", func(w http.ResponseWriter, r *http.Request) {
+		agentID := r.URL.Query().Get("agent_id")
+		resp, err := h.PollCommands(r.Context(), &PollCommandsRequest{AgentID: agentID})
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+	})
+
 	mux.HandleFunc("/api/v1/control/panic", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
@@ -470,7 +614,11 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		}
 		h.mu.Lock()
 		h.panicEnabled = body.Enabled
-		h.panicMode = body.Mode
+		if body.Enabled {
+			h.panicMode = body.Mode
+		} else {
+			h.panicMode = "active"
+		}
 		h.commands["*"] = append(h.commands["*"], ControlCommand{
 			CommandID:     fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
 			TargetAgentID: "*",
@@ -482,6 +630,42 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"message": fmt.Sprintf("Broadcast panic enabled=%t mode=%s", body.Enabled, body.Mode),
+		})
+	})
+
+	mux.HandleFunc("/api/v1/control/isolate", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var body struct {
+			AgentID   string `json:"agent_id"`
+			SessionID string `json:"session_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if strings.TrimSpace(body.SessionID) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "session_id required"})
+			return
+		}
+		target := body.AgentID
+		if target == "" {
+			target = "*"
+		}
+		h.mu.Lock()
+		h.commands[target] = append(h.commands[target], ControlCommand{
+			CommandID:     fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
+			TargetAgentID: target,
+			Type:          "COMMAND_TYPE_ISOLATE_SESSION",
+			PayloadJSON:   fmt.Sprintf(`{"session_id":%q}`, body.SessionID),
+			IssuedAtMs:    time.Now().UnixMilli(),
+		})
+		h.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("Queued micro-isolation for session %s on %s", body.SessionID, target),
 		})
 	})
 
