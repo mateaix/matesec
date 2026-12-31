@@ -12,6 +12,7 @@ use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
+use matesec_agent::{ExpertStore, HarnessStore, ModelConfigStore};
 use matesec_core::{load_bundle_auto, MetricsSnapshot, OcsfSecurityEvent, Result};
 use matesec_engine::SessionInfo;
 use matesec_ipc::{send_request, IpcRequest};
@@ -81,6 +82,9 @@ pub struct DashboardSnapshot {
     pub metrics: MetricsSnapshot,
     pub events: Vec<OcsfSecurityEvent>,
     pub sessions: Vec<SessionInfo>,
+    pub active_model: String,
+    pub experts_enabled: usize,
+    pub guard_rules_enabled: usize,
     pub status_line: String,
 }
 
@@ -94,9 +98,35 @@ impl Default for DashboardSnapshot {
             metrics: MetricsSnapshot::default(),
             events: Vec::new(),
             sessions: Vec::new(),
+            active_model: "offline-heuristic/matesec-l3-guard".to_string(),
+            experts_enabled: 4,
+            guard_rules_enabled: 8,
             status_line: String::new(),
         }
     }
+}
+
+fn load_agent_studio_summary(db_path: &Path) -> (String, usize, usize) {
+    let active_model = ModelConfigStore::open(db_path)
+        .and_then(|s| s.get_pool())
+        .map(|p| {
+            let prov = if p.primary.provider_id == "offline-heuristic" {
+                "offline"
+            } else {
+                &p.primary.provider_id
+            };
+            format!("{prov}/{}", p.primary.model_id)
+        })
+        .unwrap_or_else(|_| "offline/matesec-l3-guard".to_string());
+    let experts_enabled = ExpertStore::open(db_path)
+        .and_then(|s| s.list())
+        .map(|list| list.iter().filter(|e| e.enabled).count())
+        .unwrap_or(4);
+    let guard_rules_enabled = HarnessStore::open(db_path)
+        .and_then(|s| s.get_config())
+        .map(|c| c.tool_guard_rules.iter().filter(|r| r.enabled).count())
+        .unwrap_or(8);
+    (active_model, experts_enabled, guard_rules_enabled)
 }
 
 pub async fn fetch_snapshot(
@@ -151,6 +181,8 @@ pub async fn fetch_snapshot(
                     _ => Vec::new(),
                 };
 
+            let (active_model, experts_enabled, guard_rules_enabled) =
+                load_agent_studio_summary(db_path);
             return DashboardSnapshot {
                 live: true,
                 defense_mode,
@@ -159,6 +191,9 @@ pub async fn fetch_snapshot(
                 metrics,
                 events,
                 sessions,
+                active_model,
+                experts_enabled,
+                guard_rules_enabled,
                 status_line: format!("IPC {}", socket_path.display()),
             };
         }
@@ -195,6 +230,8 @@ pub async fn fetch_snapshot(
     }
     metrics.avg_decision_us = sum_us.checked_div(metrics.requests_total).unwrap_or(0);
 
+    let (active_model, experts_enabled, guard_rules_enabled) =
+        load_agent_studio_summary(db_path);
     DashboardSnapshot {
         live: false,
         defense_mode: "offline".to_string(),
@@ -203,6 +240,9 @@ pub async fn fetch_snapshot(
         metrics,
         events,
         sessions: Vec::new(),
+        active_model,
+        experts_enabled,
+        guard_rules_enabled,
         status_line: format!("SQLite {}", db_path.display()),
     }
 }
@@ -264,6 +304,13 @@ pub fn draw_dashboard(
         Span::styled(
             format!("[{}] ", snap.defense_mode),
             Style::default().fg(if snap.panic_enabled { pal.danger } else { pal.ok }),
+        ),
+        Span::styled(
+            format!(
+                "│ model:{} │ exp:{} │ guard:{} │ ",
+                snap.active_model, snap.experts_enabled, snap.guard_rules_enabled
+            ),
+            Style::default().fg(pal.muted),
         ),
         Span::styled(
             format!("{} / {}", normalize_locale(locale), theme_label),
@@ -619,6 +666,9 @@ mod tests {
             },
             events: Vec::new(),
             sessions: Vec::new(),
+            active_model: "offline/matesec-l3-guard".into(),
+            experts_enabled: 4,
+            guard_rules_enabled: 8,
             status_line: "test".into(),
         };
 

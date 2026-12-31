@@ -18,6 +18,7 @@ mod hub_sync;
 mod i18n;
 mod repl;
 mod state;
+mod studio_commands;
 mod tui;
 
 use clap::{Parser, Subcommand};
@@ -107,10 +108,25 @@ enum Commands {
         #[command(subcommand)]
         action: SessionCommands,
     },
-    /// Manage built-in autonomous security experts (Octop experts parity)
+    /// Manage built-in and custom autonomous security experts (Octop experts parity)
     Expert {
         #[command(subcommand)]
         action: ExpertCommands,
+    },
+    /// Manage multi-provider LLM models and active routing pool (Octop models parity)
+    Model {
+        #[command(subcommand)]
+        action: ModelCommands,
+    },
+    /// Manage multi-expert security response squads (Octop teams parity)
+    Team {
+        #[command(subcommand)]
+        action: TeamCommands,
+    },
+    /// Configure and dry-run Agent Harness limits, compaction, and tool guards
+    Harness {
+        #[command(subcommand)]
+        action: HarnessCommands,
     },
     /// List or execute autonomous defense skills (threat-hunt, ioc-extract, posture-audit, auto-harden)
     Skill {
@@ -267,13 +283,242 @@ enum SessionCommands {
 
 #[derive(Debug, Subcommand)]
 enum ExpertCommands {
-    /// List built-in security experts
+    /// List built-in and custom security experts
     List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Show full configuration for an expert
+    Show {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
         #[arg(long, default_value_t = false)]
         json: bool,
     },
     /// Pin an active security expert in ~/.matesec/cli_state.json
-    Use { id: String },
+    Use {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Create a new custom security expert
+    Create {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "Custom AI Security Expert")]
+        role: String,
+        #[arg(long, default_value = "active")]
+        defense_mode: String,
+        #[arg(long, default_value = "smart")]
+        hitl_policy: String,
+        #[arg(long, default_value = "slot:primary")]
+        model_profile: String,
+        #[arg(long, default_value = "Protect enterprise AI gateways with least privilege.")]
+        system_prompt: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Clone an existing expert into a new editable custom expert
+    Clone {
+        source_id: String,
+        new_id: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Enable an expert
+    Enable {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Disable an expert
+    Disable {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Bind a model slot or provider/model pair to an expert
+    BindModel {
+        id: String,
+        #[arg(long)]
+        model_profile: String,
+        #[arg(long, default_value = "medium")]
+        reasoning_effort: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Delete a custom expert (built-ins are protected)
+    Delete {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelCommands {
+    /// List curated provider presets (offline-heuristic, ollama, openai, anthropic, ...)
+    Presets {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// List configured providers and active model pool
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Add or update a model provider from a built-in preset
+    Add {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        preset: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        base_url: Option<String>,
+        #[arg(long)]
+        api_key: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Remove a configured provider (offline-heuristic is protected)
+    Remove {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Assign a provider/model pair to an active routing slot
+    SetActive {
+        #[arg(long)]
+        slot: String,
+        #[arg(long)]
+        provider: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Probe reachability of a configured provider
+    Probe {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum TeamCommands {
+    /// List built-in and custom security response squads
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Create or update a security squad
+    Create {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "sentinel-zero-trust")]
+        lead: String,
+        #[arg(long, default_value = "sentinel-zero-trust,intranet-waf")]
+        members: String,
+        #[arg(long, default_value = "supervisor")]
+        strategy: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Delete a custom squad (built-ins are protected)
+    Delete {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Run a squad's incident-response playbook against local audit events
+    Run {
+        id: String,
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum HarnessCommands {
+    /// Display runtime limits, compaction, tool-guard summary, and recent traces
+    Status {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Update Agent Harness runtime configuration
+    Config {
+        #[arg(long)]
+        max_iters: Option<u32>,
+        #[arg(long)]
+        tool_call_limit: Option<u32>,
+        #[arg(long)]
+        hitl_mode: Option<String>,
+        #[arg(long)]
+        sandbox_mode: Option<String>,
+        #[arg(long)]
+        compaction: Option<bool>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// List active tool-guard security rules
+    GuardList {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Check a single tool call against guard rules (alias for dry-run)
+    GuardCheck {
+        #[arg(long)]
+        tool: String,
+        #[arg(long)]
+        cmd: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Dry-run a tool call through all ordered Agent Harness middleware stages
+    DryRun {
+        #[arg(long)]
+        tool: String,
+        #[arg(long)]
+        cmd: String,
+        #[arg(long, default_value_t = 1)]
+        repeats: u32,
+        #[arg(long, default_value_t = 4000)]
+        tokens: u32,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -475,8 +720,161 @@ async fn run(cli: Cli) -> Result<()> {
             }
         },
         Commands::Expert { action } => match action {
-            ExpertCommands::List { json } => commands::cmd_expert_list(json),
-            ExpertCommands::Use { id } => commands::cmd_expert_use(&id),
+            ExpertCommands::List { db, json } => {
+                studio_commands::cmd_expert_list_store(resolve_db(db), json)
+            }
+            ExpertCommands::Show { id, db, json } => {
+                studio_commands::cmd_expert_show(resolve_db(db), id, json)
+            }
+            ExpertCommands::Use { id, db } => {
+                studio_commands::cmd_expert_use_store(resolve_db(db), &id)
+            }
+            ExpertCommands::Create {
+                id,
+                name,
+                role,
+                defense_mode,
+                hitl_policy,
+                model_profile,
+                system_prompt,
+                db,
+            } => studio_commands::cmd_expert_create(
+                resolve_db(db),
+                id,
+                name,
+                role,
+                defense_mode,
+                hitl_policy,
+                model_profile,
+                system_prompt,
+            ),
+            ExpertCommands::Clone {
+                source_id,
+                new_id,
+                name,
+                db,
+            } => studio_commands::cmd_expert_clone(resolve_db(db), source_id, new_id, name),
+            ExpertCommands::Enable { id, db } => {
+                studio_commands::cmd_expert_toggle(resolve_db(db), id, true)
+            }
+            ExpertCommands::Disable { id, db } => {
+                studio_commands::cmd_expert_toggle(resolve_db(db), id, false)
+            }
+            ExpertCommands::BindModel {
+                id,
+                model_profile,
+                reasoning_effort,
+                db,
+            } => studio_commands::cmd_expert_bind_model(
+                resolve_db(db),
+                id,
+                model_profile,
+                reasoning_effort,
+            ),
+            ExpertCommands::Delete { id, db } => {
+                studio_commands::cmd_expert_delete(resolve_db(db), id)
+            }
+        },
+        Commands::Model { action } => match action {
+            ModelCommands::Presets { json } => studio_commands::cmd_model_presets(json),
+            ModelCommands::List { db, json } => {
+                studio_commands::cmd_model_list(resolve_db(db), json)
+            }
+            ModelCommands::Add {
+                id,
+                preset,
+                name,
+                base_url,
+                api_key,
+                model,
+                db,
+            } => studio_commands::cmd_model_add(
+                resolve_db(db),
+                id,
+                preset,
+                name,
+                base_url,
+                api_key,
+                model,
+            ),
+            ModelCommands::Remove { id, db } => {
+                studio_commands::cmd_model_remove(resolve_db(db), id)
+            }
+            ModelCommands::SetActive {
+                slot,
+                provider,
+                model,
+                db,
+            } => studio_commands::cmd_model_set_active(resolve_db(db), slot, provider, model),
+            ModelCommands::Probe { id, db, json } => {
+                studio_commands::cmd_model_probe(resolve_db(db), id, json).await
+            }
+        },
+        Commands::Team { action } => match action {
+            TeamCommands::List { db, json } => {
+                studio_commands::cmd_team_list(resolve_db(db), json)
+            }
+            TeamCommands::Create {
+                id,
+                name,
+                lead,
+                members,
+                strategy,
+                db,
+            } => studio_commands::cmd_team_create(resolve_db(db), id, name, lead, members, strategy),
+            TeamCommands::Delete { id, db } => {
+                studio_commands::cmd_team_delete(resolve_db(db), id)
+            }
+            TeamCommands::Run {
+                id,
+                bundle,
+                db,
+                json,
+            } => studio_commands::cmd_team_run(resolve_db(db), resolve_bundle(bundle), id, json),
+        },
+        Commands::Harness { action } => match action {
+            HarnessCommands::Status { db, json } => {
+                studio_commands::cmd_harness_status(resolve_db(db), json)
+            }
+            HarnessCommands::Config {
+                max_iters,
+                tool_call_limit,
+                hitl_mode,
+                sandbox_mode,
+                compaction,
+                db,
+            } => studio_commands::cmd_harness_config(
+                resolve_db(db),
+                max_iters,
+                tool_call_limit,
+                hitl_mode,
+                sandbox_mode,
+                compaction,
+            ),
+            HarnessCommands::GuardList { db, json } => {
+                studio_commands::cmd_harness_guard_list(resolve_db(db), json)
+            }
+            HarnessCommands::GuardCheck {
+                tool,
+                cmd,
+                db,
+                json,
+            } => studio_commands::cmd_harness_dry_run(resolve_db(db), tool, cmd, 1, 4000, json),
+            HarnessCommands::DryRun {
+                tool,
+                cmd,
+                repeats,
+                tokens,
+                db,
+                json,
+            } => studio_commands::cmd_harness_dry_run(
+                resolve_db(db),
+                tool,
+                cmd,
+                repeats,
+                tokens,
+                json,
+            ),
         },
         Commands::Skill { action } => match action {
             SkillCommands::List { json } => commands::cmd_skill_list(json),

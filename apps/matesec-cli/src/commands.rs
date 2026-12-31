@@ -4,8 +4,7 @@
 use crate::i18n::{normalize_locale, SUPPORTED_LOCALES};
 use crate::state::{default_state_path, load_state, save_state_atomic, CliState};
 use matesec_agent::{
-    builtin_experts, find_expert, SecurityTeamCoordinator, SkillContext, SkillRegistry,
-    ThreatMemoryStore,
+    SecurityTeamCoordinator, SkillContext, SkillRegistry, ThreatMemoryStore,
 };
 use matesec_core::bundle::{diff_bundles, generate_keypair_hex};
 use matesec_core::{load_bundle_auto, MateSecError, OcsfSecurityEvent, PathLayout, Result};
@@ -485,49 +484,6 @@ fn truncate(s: &str, max_chars: usize) -> String {
     } else {
         collected
     }
-}
-
-/// List built-in security experts (highlighting the active expert).
-pub fn cmd_expert_list(json_out: bool) -> Result<()> {
-    let state = load_state(&default_state_path()).unwrap_or_default();
-    let experts = builtin_experts();
-    if json_out {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "active_expert": state.active_expert,
-                "experts": experts,
-            }))
-            .unwrap_or_default()
-        );
-        return Ok(());
-    }
-    println!("MateSec Security Experts (active={}):", state.active_expert);
-    for e in &experts {
-        let mark = if e.id == state.active_expert { "*" } else { " " };
-        println!(
-            "  {mark} {:<22} [{} / {} / dlp={}] {}",
-            e.id, e.defense_mode, e.hitl_policy, e.dlp_enabled, e.role
-        );
-    }
-    Ok(())
-}
-
-/// Pin an active security expert in `cli_state.json`.
-pub fn cmd_expert_use(id: &str) -> Result<()> {
-    let expert = find_expert(id)
-        .ok_or_else(|| MateSecError::Config(format!("unknown expert '{id}'")))?;
-    let path = default_state_path();
-    let mut state = load_state(&path).unwrap_or_default();
-    state.active_expert = expert.id.clone();
-    save_state_atomic(&path, &state)?;
-    println!(
-        "Active expert switched to {} ({}) — skills: {}",
-        expert.id,
-        expert.role,
-        expert.enabled_skills.join(", ")
-    );
-    Ok(())
 }
 
 /// List executable defense skills.
