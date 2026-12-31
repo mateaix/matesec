@@ -1003,10 +1003,15 @@ dependencies = [
 name = "matesec-cli"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
  "clap",
  "crossterm",
  "ed25519-dalek",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "matesec-agent",
  "matesec-core",
  "matesec-engine",
  "matesec-ipc",
