@@ -19,6 +19,8 @@ pub struct MetricsSnapshot {
     pub active_isolated_sessions: u64,
     #[serde(default)]
     pub dlp_redactions_total: u64,
+    #[serde(default)]
+    pub mcp_poisoning_blocked: u64,
 }
 
 /// Atomic metrics collector safe to share across all Tokio worker threads.
@@ -35,6 +37,7 @@ pub struct RuntimeMetrics {
     pub policy_reloads: AtomicU64,
     pub active_isolated_sessions: AtomicU64,
     pub dlp_redactions_total: AtomicU64,
+    pub mcp_poisoning_blocked: AtomicU64,
 }
 
 impl RuntimeMetrics {
@@ -76,6 +79,7 @@ impl RuntimeMetrics {
             policy_reloads: self.policy_reloads.load(Ordering::Relaxed),
             active_isolated_sessions: self.active_isolated_sessions.load(Ordering::Relaxed),
             dlp_redactions_total: self.dlp_redactions_total.load(Ordering::Relaxed),
+            mcp_poisoning_blocked: self.mcp_poisoning_blocked.load(Ordering::Relaxed),
         }
     }
 }

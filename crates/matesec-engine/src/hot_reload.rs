@@ -4,7 +4,8 @@
 //! pointer. If compilation fails, the previous policy state stays live with zero
 //! dropped requests.
 
-use crate::ml::{BehaviorModelL2, HeuristicBehaviorModelL2, HeuristicSemanticModelL3, SemanticModelL3};
+use crate::anomaly::BehavioralAnomalyModelL2;
+use crate::ml::{BehaviorModelL2, HeuristicSemanticModelL3, SemanticModelL3};
 use crate::pipeline::{CompiledPolicyState, Decision, RequestContext};
 use crate::session::SessionTracker;
 use arc_swap::ArcSwap;
@@ -60,7 +61,7 @@ impl HotReloadEngine {
             defense_mode: AtomicU8::new(encode_mode(DefenseMode::Active)),
             sessions: SessionTracker::default(),
             metrics: RuntimeMetrics::new(),
-            l2_model: Arc::new(HeuristicBehaviorModelL2),
+            l2_model: Arc::new(BehavioralAnomalyModelL2),
             l3_model: Arc::new(HeuristicSemanticModelL3),
         })
     }

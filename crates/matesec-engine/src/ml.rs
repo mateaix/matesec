@@ -15,6 +15,8 @@ pub struct BehaviorFeatures {
     pub session_risk_score: i64,
     pub l0_tag_count: usize,
     pub body_len: usize,
+    pub payload_entropy: f32,
+    pub unique_paths_count: usize,
 }
 
 /// Output from an L2 behavioral scoring model (`0.0..=1.0`).

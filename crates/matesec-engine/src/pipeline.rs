@@ -1,5 +1,6 @@
 //! Core L0–L3 decision pipeline types and immutable compiled policy state.
 
+use crate::anomaly::shannon_entropy;
 use crate::l0_fast::L0FastFilter;
 use crate::l1_policy::{CelInput, L1PolicyEngine};
 use crate::ml::{BehaviorFeatures, BehaviorModelL2, SemanticInput, SemanticModelL3};
@@ -212,6 +213,7 @@ impl CompiledPolicyState {
         let session_snap = sessions.record_request(
             &req.session_id,
             self.l0.window_secs,
+            &req.path,
             &req.mcp_tool,
             l0_out.read_secret_detected,
         );
@@ -356,13 +358,20 @@ impl CompiledPolicyState {
         }
 
         // 6. L2 Behavior & L3 Semantic micro-model escalation (gray-zone scoring).
+        let payload_entropy = if req.mcp_args.is_empty() {
+            shannon_entropy(req.body.as_bytes())
+        } else {
+            shannon_entropy(req.mcp_args.as_bytes())
+        };
         let l2 = l2_model.score(&BehaviorFeatures {
             rate_rpm: session_snap.rate_rpm,
             session_tool_count: session_snap.recent_tools.len(),
             session_read_secret: session_snap.read_secret,
             session_risk_score: session_snap.risk_score,
             l0_tag_count: l0_out.matched_tags.len(),
-            body_len: req.body.len(),
+            body_len: req.body.len().max(req.mcp_args.len()),
+            payload_entropy,
+            unique_paths_count: session_snap.unique_paths_count,
         });
         if l2.escalate_to_l3 {
             let l3 = l3_model.analyze(&SemanticInput {
@@ -401,7 +410,16 @@ impl CompiledPolicyState {
                     },
                 );
             }
-            if !l0_out.matched_tags.is_empty() {
+            let mut tags = l0_out.matched_tags.clone();
+            let anomaly_flag = l2.reason.contains("scanner_sweep") || l2.reason.contains("high_entropy_exfil");
+            if anomaly_flag {
+                for r in l2.reason.split(',') {
+                    if !tags.iter().any(|t| t == r) {
+                        tags.push(r.to_string());
+                    }
+                }
+            }
+            if !tags.is_empty() {
                 return self.finalize_with_mode(
                     started,
                     defense_mode,
@@ -409,9 +427,9 @@ impl CompiledPolicyState {
                     Decision {
                         action: Action::Warn,
                         stage: EngineStage::L2Behavior,
-                        severity_id: l0_out.max_severity.max(2),
+                        severity_id: l0_out.max_severity.max(3),
                         matched_rules: l0_out.matched_rule_ids,
-                        matched_tags: l0_out.matched_tags,
+                        matched_tags: tags,
                         reason: format!("L2 behavioral warning ({:.2}): {}", l2.anomaly_score, l2.reason),
                         tarpit_template: "default_http".to_string(),
                         isolate_session: false,

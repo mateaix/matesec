@@ -3,6 +3,7 @@
 
 use crate::dlp::DlpScanner;
 use crate::mcp::McpInspection;
+use crate::mcp_guard::McpResponseGuard;
 use crate::tarpit::{attach_demo_headers, TarpitResponder};
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
@@ -41,6 +42,7 @@ struct ProxyState {
     store: AuditStore,
     tarpit: TarpitResponder,
     dlp: DlpScanner,
+    mcp_guard: McpResponseGuard,
     client: Client<HttpConnector, Full<Bytes>>,
     upstream_base: String,
     upstream_host: String,
@@ -78,6 +80,7 @@ impl ProxyServer {
                 store,
                 tarpit: TarpitResponder::new(initial_loot, demo_headers),
                 dlp: DlpScanner::new(),
+                mcp_guard: McpResponseGuard::new(),
                 client,
                 upstream_base: trimmed,
                 upstream_host,
@@ -352,22 +355,76 @@ async fn forward_to_upstream(
                 if let Ok(collected) = Limited::new(body, MAX_DLP_BODY_BYTES).collect().await {
                     let raw_bytes = collected.to_bytes();
                     let raw_text = String::from_utf8_lossy(&raw_bytes);
-                    let (redacted, hits) = state.dlp.redact_text(&raw_text);
-                    if !hits.is_empty() {
+
+                    // 1. MCP Tool Poisoning & Rug-Pull response defense.
+                    let mcp_out = state.mcp_guard.inspect(&raw_text);
+                    if !mcp_out.findings.is_empty() {
+                        state
+                            .engine
+                            .metrics
+                            .mcp_poisoning_blocked
+                            .fetch_add(mcp_out.findings.len() as u64, Ordering::Relaxed);
+                        tracing::warn!(
+                            findings = %mcp_out.findings.join(","),
+                            "McpResponseGuard sanitized untrusted MCP response"
+                        );
+                        let class = matesec_core::classify_threat(&[], &mcp_out.findings, false);
+                        let ev = OcsfSecurityEvent::new(
+                            state.agent_id.clone(),
+                            "MateSec MCP Guard Sanitization".to_string(),
+                            format!("Sanitized MCP response ({})", mcp_out.findings.join(",")),
+                            5,
+                            state.upstream_host.clone(),
+                            state.upstream_host.clone(),
+                            "mcp-response-guard".to_string(),
+                            "matesec-proxy".to_string(),
+                            MateSecExtension {
+                                action: "block".to_string(),
+                                engine_stage: "mcp_response_guard".to_string(),
+                                decision_latency_us: decision.latency_us,
+                                matched_rules: mcp_out.findings.clone(),
+                                matched_tags: mcp_out.findings.clone(),
+                                request_method: "RESP".to_string(),
+                                request_path: "/mcp".to_string(),
+                                mcp_method: "tools/list".to_string(),
+                                mcp_tool: String::new(),
+                                honey_loot_triggered: false,
+                                session_isolated: false,
+                                req_rate_rpm: 0,
+                                bundle_version: decision.bundle_version.clone(),
+                                mitre_tactic: class.mitre_tactic,
+                                mitre_technique: class.mitre_technique,
+                                owasp_llm: class.owasp_llm,
+                            },
+                        );
+                        let _ = state.store.record_event(&ev);
+                        if state.demo_headers {
+                            if let Ok(hv) = HeaderValue::from_str(&mcp_out.findings.join(",")) {
+                                parts.headers.insert("x-matesec-mcp-guard", hv);
+                            }
+                        }
+                    }
+
+                    // 2. Egress DLP secret redaction (preserves Honey-LOOT decoys).
+                    let (redacted, dlp_hits) = state.dlp.redact_text(&mcp_out.body);
+                    if !dlp_hits.is_empty() {
                         state
                             .engine
                             .metrics
                             .dlp_redactions_total
-                            .fetch_add(hits.len() as u64, Ordering::Relaxed);
+                            .fetch_add(dlp_hits.len() as u64, Ordering::Relaxed);
                         tracing::warn!(
-                            categories = %hits.join(","),
+                            categories = %dlp_hits.join(","),
                             "Egress DLP redacted secrets from upstream response"
                         );
                         if state.demo_headers {
-                            if let Ok(hv) = HeaderValue::from_str(&hits.join(",")) {
+                            if let Ok(hv) = HeaderValue::from_str(&dlp_hits.join(",")) {
                                 parts.headers.insert("x-matesec-dlp-redacted", hv);
                             }
                         }
+                    }
+
+                    if mcp_out.mutated || !dlp_hits.is_empty() {
                         let out_bytes = Bytes::from(redacted);
                         if let Ok(cl) = HeaderValue::from_str(&out_bytes.len().to_string()) {
                             parts.headers.insert(CONTENT_LENGTH, cl);

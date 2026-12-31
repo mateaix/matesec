@@ -14,6 +14,7 @@
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod anomaly;
 pub mod hot_reload;
 pub mod l0_fast;
 pub mod l1_policy;
@@ -21,6 +22,8 @@ pub mod ml;
 pub mod normalize;
 pub mod pipeline;
 pub mod session;
+
+pub use anomaly::{shannon_entropy, BehavioralAnomalyModelL2};
 
 pub use hot_reload::{BundleReloadInfo, HotReloadEngine};
 pub use l0_fast::{L0FastFilter, L0Outcome};

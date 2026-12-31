@@ -33,6 +33,20 @@ pub fn classify_threat(
     let has_rule = |prefix: &str| rules.iter().any(|r| r.starts_with(prefix) || r == prefix);
     let has_tag = |tag: &str| tags.iter().any(|t| t == tag);
 
+    if has_tag("mcp_tool_poisoning") || has_tag("mcp_rug_pull") {
+        return ThreatClassification::new(
+            "TA0001 Initial Access",
+            "T1195.002 Supply Chain Compromise",
+            "LLM01 Prompt Injection",
+        );
+    }
+    if has_tag("high_entropy_exfil") || has_tag("scanner_sweep") {
+        return ThreatClassification::new(
+            "TA0010 Exfiltration",
+            "T1048 Exfiltration Over Alternative Protocol",
+            "LLM02 Sensitive Info Disclosure",
+        );
+    }
     if honey_loot || has_rule("P001") || has_tag("honey_loot_replay") {
         return ThreatClassification::new(
             "TA0006 Credential Access",

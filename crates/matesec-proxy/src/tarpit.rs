@@ -41,7 +41,10 @@ impl TarpitResponder {
             .get(&decision.tarpit_template)
             .or_else(|| templates.get("default_http"));
 
-        let delay_ms = tpl.map(|t| t.delay_ms).unwrap_or(200);
+        let base_delay_ms = tpl.map(|t| t.delay_ms).unwrap_or(200);
+        // Progressive jittered bonus proportional to severity (capped at +120ms for UX).
+        let severity_bonus_ms = (decision.severity_id.saturating_sub(3).max(0) as u64 * 40).min(120);
+        let delay_ms = base_delay_ms.saturating_add(severity_bonus_ms);
         let status_code = tpl.map(|t| t.status_code).unwrap_or(200);
         let content_type = tpl
             .map(|t| t.content_type.as_str())

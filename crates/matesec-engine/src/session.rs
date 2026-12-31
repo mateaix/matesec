@@ -4,11 +4,12 @@
 //! active defense with secret-read taint flags and automatic session micro-isolation.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 const MAX_RECENT_TOOLS: usize = 32;
+const MAX_UNIQUE_PATHS: usize = 64;
 const DEFAULT_ISOLATION_SECS: u64 = 300;
 
 /// Per-session trust / containment mode.
@@ -36,6 +37,7 @@ impl SessionMode {
 struct SessionState {
     timestamps: VecDeque<Instant>,
     recent_tools: VecDeque<String>,
+    unique_paths: HashSet<String>,
     read_secret: bool,
     risk_score: i64,
     mode: SessionMode,
@@ -47,6 +49,7 @@ impl Default for SessionState {
         Self {
             timestamps: VecDeque::new(),
             recent_tools: VecDeque::new(),
+            unique_paths: HashSet::new(),
             read_secret: false,
             risk_score: 0,
             mode: SessionMode::Normal,
@@ -60,6 +63,7 @@ impl Default for SessionState {
 pub struct SessionSnapshot {
     pub rate_rpm: u64,
     pub recent_tools: Vec<String>,
+    pub unique_paths_count: usize,
     pub read_secret: bool,
     pub risk_score: i64,
     pub mode: SessionMode,
@@ -102,6 +106,7 @@ impl SessionTracker {
         &self,
         session_id: &str,
         window_secs: u64,
+        path: &str,
         mcp_tool: &str,
         read_secret_hint: bool,
     ) -> SessionSnapshot {
@@ -136,6 +141,10 @@ impl SessionTracker {
         }
         state.timestamps.push_back(now);
 
+        if !path.is_empty() && state.unique_paths.len() < MAX_UNIQUE_PATHS {
+            state.unique_paths.insert(path.to_string());
+        }
+
         if !mcp_tool.is_empty() && !state.recent_tools.iter().any(|t| t == mcp_tool) {
             if state.recent_tools.len() >= MAX_RECENT_TOOLS {
                 state.recent_tools.pop_front();
@@ -159,6 +168,7 @@ impl SessionTracker {
         SessionSnapshot {
             rate_rpm,
             recent_tools: state.recent_tools.iter().cloned().collect(),
+            unique_paths_count: state.unique_paths.len(),
             read_secret: state.read_secret,
             risk_score: state.risk_score,
             mode: state.mode,

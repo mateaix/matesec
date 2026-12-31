@@ -521,6 +521,92 @@ pub fn load_bundle_auto(
     }
 }
 
+/// Structured diff between two policy bundles (for CI audits and `policy diff`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BundleDiff {
+    pub old_version: String,
+    pub new_version: String,
+    pub added_l0_rules: Vec<String>,
+    pub removed_l0_rules: Vec<String>,
+    pub added_policies: Vec<String>,
+    pub removed_policies: Vec<String>,
+    pub modified_policies: Vec<String>,
+    pub added_honey_loot: Vec<String>,
+    pub removed_honey_loot: Vec<String>,
+}
+
+/// Compare two [`RuleBundle`] instances by rule ID and policy expression/action.
+pub fn diff_bundles(old: &RuleBundle, new: &RuleBundle) -> BundleDiff {
+    let old_l0: BTreeMap<&str, &L0SignatureRule> =
+        old.l0_rules.rules.iter().map(|r| (r.id.as_str(), r)).collect();
+    let new_l0: BTreeMap<&str, &L0SignatureRule> =
+        new.l0_rules.rules.iter().map(|r| (r.id.as_str(), r)).collect();
+    let added_l0_rules = new_l0
+        .keys()
+        .filter(|id| !old_l0.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+    let removed_l0_rules = old_l0
+        .keys()
+        .filter(|id| !new_l0.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+
+    let old_pol: BTreeMap<&str, &CelPolicyRule> =
+        old.policies.iter().map(|p| (p.id.as_str(), p)).collect();
+    let new_pol: BTreeMap<&str, &CelPolicyRule> =
+        new.policies.iter().map(|p| (p.id.as_str(), p)).collect();
+    let added_policies = new_pol
+        .keys()
+        .filter(|id| !old_pol.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+    let removed_policies = old_pol
+        .keys()
+        .filter(|id| !new_pol.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+    let modified_policies = new_pol
+        .iter()
+        .filter_map(|(id, np)| {
+            old_pol.get(id).and_then(|op| {
+                if op.expr != np.expr || op.action != np.action || op.priority != np.priority {
+                    Some((*id).to_string())
+                } else {
+                    None
+                }
+            })
+        })
+        .collect();
+
+    let old_loot: BTreeMap<&str, &HoneyLootEntry> =
+        old.honey_loot.iter().map(|h| (h.id.as_str(), h)).collect();
+    let new_loot: BTreeMap<&str, &HoneyLootEntry> =
+        new.honey_loot.iter().map(|h| (h.id.as_str(), h)).collect();
+    let added_honey_loot = new_loot
+        .keys()
+        .filter(|id| !old_loot.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+    let removed_honey_loot = old_loot
+        .keys()
+        .filter(|id| !new_loot.contains_key(**id))
+        .map(|id| (*id).to_string())
+        .collect();
+
+    BundleDiff {
+        old_version: old.manifest.version.clone(),
+        new_version: new.manifest.version.clone(),
+        added_l0_rules,
+        removed_l0_rules,
+        added_policies,
+        removed_policies,
+        modified_policies,
+        added_honey_loot,
+        removed_honey_loot,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -573,5 +659,31 @@ mod tests {
         assert!(load_bundle_tar_zst(&archive, None, true).is_ok());
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn diff_bundles_detects_added_and_modified_policies() {
+        let old = load_bundle_from_dir(&default_bundle_dir()).expect("load old");
+        let mut new = old.clone();
+        new.manifest.version = "2.0.0".into();
+        if let Some(p) = new.policies.first_mut() {
+            p.action = "block".into();
+        }
+        new.policies.push(CelPolicyRule {
+            id: "P999_NEW".into(),
+            name: "New Rule".into(),
+            priority: 99,
+            expr: "req_path == \"/new\"".into(),
+            action: "tarpit".into(),
+            isolate_session: false,
+            tarpit_template: "default_http".into(),
+            severity: 3,
+            description: "added".into(),
+        });
+        let diff = diff_bundles(&old, &new);
+        assert_eq!(diff.old_version, "1.0.0");
+        assert_eq!(diff.new_version, "2.0.0");
+        assert_eq!(diff.added_policies, vec!["P999_NEW".to_string()]);
+        assert_eq!(diff.modified_policies.len(), 1);
     }
 }
