@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
+import { Monitor, Moon, Sunny } from '@element-plus/icons-vue'
 import { useTheme, type ThemePreference } from '../../composables/useTheme'
 import { useI18n } from '../../i18n'
 
 const { theme, setTheme } = useTheme()
 const { t } = useI18n()
 
-const options = computed<{ value: ThemePreference; label: string }[]>(() => [
-  { value: 'light', label: t('themeLight') },
-  { value: 'dark', label: t('themeDark') },
-  { value: 'system', label: t('themeSystem') },
+const options = computed<{ value: ThemePreference; label: string; icon: Component }[]>(() => [
+  { value: 'light', label: t('themeLight'), icon: Sunny },
+  { value: 'dark', label: t('themeDark'), icon: Moon },
+  { value: 'system', label: t('themeSystem'), icon: Monitor },
 ])
 
 function onChange(val: string | number) {
@@ -21,8 +22,25 @@ function onChange(val: string | number) {
   <el-segmented
     :model-value="theme"
     :options="options"
-    size="small"
+    class="toolbar-theme-segmented"
     :aria-label="t('themeGroupLabel')"
     @change="onChange"
-  />
+  >
+    <template #default="{ item }">
+      <el-tooltip
+        :content="item.label"
+        placement="bottom"
+        :show-after="250"
+      >
+        <span
+          class="inline-flex items-center justify-center w-full h-full"
+          :aria-label="item.label"
+        >
+          <el-icon :size="14">
+            <component :is="item.icon" />
+          </el-icon>
+        </span>
+      </el-tooltip>
+    </template>
+  </el-segmented>
 </template>

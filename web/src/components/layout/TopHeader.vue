@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import SimulateDrillButton from '../controls/SimulateDrillButton.vue'
-import LocaleSwitcher from '../controls/LocaleSwitcher.vue'
-import ThemeSwitcher from '../controls/ThemeSwitcher.vue'
+import HeaderToolbar from './HeaderToolbar.vue'
 
 defineProps<{
   title: string
@@ -22,10 +20,6 @@ const emit = defineEmits<{
       {{ title }}
     </h1>
 
-    <div class="flex flex-wrap items-center gap-2.5">
-      <SimulateDrillButton :loading="simulating" @trigger="emit('simulate')" />
-      <LocaleSwitcher />
-      <ThemeSwitcher />
-    </div>
+    <HeaderToolbar :simulating="simulating" @simulate="emit('simulate')" />
   </header>
 </template>
