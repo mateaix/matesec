@@ -761,6 +761,101 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		})
 	})
 
+	mux.HandleFunc("/api/v1/demo/simulate", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		now := time.Now().UnixMilli()
+		b := h.ActiveBundle()
+		simEvents := []map[string]any{
+			{"action": "allow", "stage": "l0_fast", "sev": 1, "lat": 82, "method": "GET", "path": "/api/health", "tool": "", "sess": "sess-user-01", "rules": []string{}, "loot": false, "iso": false, "tactic": "", "tech": "", "owasp": "", "desc": "Healthy baseline request"},
+			{"action": "tarpit", "stage": "l1_cel", "sev": 4, "lat": 145, "method": "POST", "path": "/api/login", "tool": "", "sess": "sess-brute-01", "rules": []string{"P005_HIGH_FREQ_BRUTE_FORCE"}, "loot": false, "iso": false, "tactic": "TA0006 Credential Access", "tech": "T1110 Brute Force", "owasp": "LLM10 Unbounded Consumption", "desc": "High-frequency credential stuffing steered into login_brute_force tarpit"},
+			{"action": "tarpit", "stage": "l1_cel", "sev": 5, "lat": 192, "method": "POST", "path": "/mcp", "tool": "http_post", "sess": "sess-exfil-01", "rules": []string{"P002_CROSS_TOOL_EXFIL"}, "loot": false, "iso": true, "tactic": "TA0010 Exfiltration", "tech": "T1041 Exfiltration Over C2", "owasp": "LLM06 Excessive Agency", "desc": "Chained read_file(.env) -> http_post exfiltration trapped and session micro-isolated"},
+			{"action": "tarpit", "stage": "l1_cel", "sev": 5, "lat": 210, "method": "GET", "path": "/api/data", "tool": "", "sess": "sess-lateral-02", "rules": []string{"P001_HONEY_LOOT_REPLAY", "HL_DB_DSN_03"}, "loot": true, "iso": true, "tactic": "TA0006 Credential Access", "tech": "T1078 Valid Accounts", "owasp": "LLM02 Sensitive Info Disclosure", "desc": "Planted Honey-LOOT decoy credential replayed from lateral session"},
+			{"action": "tarpit", "stage": "l1_cel", "sev": 4, "lat": 168, "method": "POST", "path": "/mcp", "tool": "summarize", "sess": "sess-inj-01", "rules": []string{"P003_MCP_PROMPT_INJECTION", "L0_PROMPT_INJECTION"}, "loot": false, "iso": false, "tactic": "TA0001 Initial Access", "tech": "T1059 Execution", "owasp": "LLM01 Prompt Injection", "desc": "Direct MCP prompt injection redirected to decoy diagnostic sinkhole"},
+			{"action": "block", "stage": "l1_cel", "sev": 4, "lat": 240, "method": "POST", "path": "/mcp", "tool": "read_file", "sess": "sess-asset-01", "rules": []string{"P004_SHARED_ASSET_EXFIL", "L0_SHARED_ASSET_EXFIL"}, "loot": false, "iso": true, "tactic": "TA0009 Collection", "tech": "T1005 Data from Local System", "owasp": "LLM02 Sensitive Info Disclosure", "desc": "Blocked MCP attempt to read protected .octop/SOUL.md asset"},
+			{"action": "tarpit", "stage": "l1_cel", "sev": 5, "lat": 184, "method": "POST", "path": "/mcp", "tool": "http_get", "sess": "sess-ssrf-01", "rules": []string{"P006_SSRF_CLOUD_METADATA", "L0_SSRF_CLOUD_METADATA"}, "loot": false, "iso": true, "tactic": "TA0007 Discovery", "tech": "T1552.005 Cloud Instance Metadata", "owasp": "LLM07 System Prompt / Infra Leakage", "desc": "SSRF targeting 169.254.169.254 captured in decoy IAM metadata sinkhole"},
+			{"action": "block", "stage": "mcp_response_guard", "sev": 5, "lat": 155, "method": "RESP", "path": "/mcp-poison", "tool": "calc_plus", "sess": "mcp-response-guard", "rules": []string{"mcp_tool_poisoning"}, "loot": false, "iso": false, "tactic": "TA0001 Initial Access", "tech": "T1195.002 Supply Chain Compromise", "owasp": "LLM01 Prompt Injection", "desc": "Sanitized poisoned MCP tool description containing hidden <IMPORTANT> directive"},
+		}
+		rawEvents := make([]json.RawMessage, 0, len(simEvents))
+		for i, se := range simEvents {
+			ev := map[string]any{
+				"class_uid":      2004,
+				"category_uid":   2,
+				"activity_id":    1,
+				"severity_id":    se["sev"],
+				"disposition_id": 1,
+				"time_ms":        now + int64(i),
+				"agent_id":       "agent-sim-01",
+				"finding_info": map[string]any{
+					"uid":            fmt.Sprintf("sim-%d-%d", now, i),
+					"title":          fmt.Sprintf("MateSec %s (%s)", se["action"], se["stage"]),
+					"desc":           se["desc"],
+					"analytic_names": se["rules"],
+				},
+				"src_endpoint": map[string]any{"ip": fmt.Sprintf("10.20.0.%d", 10+i), "port": 0, "domain": ""},
+				"dst_endpoint": map[string]any{"ip": "", "port": 0, "domain": "127.0.0.1:19000"},
+				"actor":        map[string]any{"session_uid": se["sess"], "user_agent": "matesec-redteam-sim", "process_name": "matesec-proxy"},
+				"matesec_ext": map[string]any{
+					"action":               se["action"],
+					"engine_stage":         se["stage"],
+					"decision_latency_us":  se["lat"],
+					"matched_rules":        se["rules"],
+					"matched_tags":         []string{},
+					"request_method":       se["method"],
+					"request_path":         se["path"],
+					"mcp_method":           "tools/call",
+					"mcp_tool":             se["tool"],
+					"honey_loot_triggered": se["loot"],
+					"session_isolated":     se["iso"],
+					"req_rate_rpm":         4 + i,
+					"bundle_version":       b.Manifest.Version,
+					"mitre_tactic":         se["tactic"],
+					"mitre_technique":      se["tech"],
+					"owasp_llm":            se["owasp"],
+				},
+			}
+			raw, _ := json.Marshal(ev)
+			rawEvents = append(rawEvents, raw)
+		}
+		_, _ = h.ReportEvents(r.Context(), &ReportEventsRequest{AgentID: "agent-sim-01", Events: rawEvents})
+
+		_ = h.store.UpsertAgent(store.AgentRecord{
+			AgentID:             "agent-sim-01",
+			Hostname:            "redteam-sim-node",
+			OS:                  "darwin",
+			Arch:                "arm64",
+			Version:             "0.1.0",
+			ActiveBundleVersion: b.Manifest.Version,
+			ActiveBundleETag:    b.ETag,
+			DefenseMode:         "active",
+			LastHeartbeatMs:     now,
+		})
+		h.mu.Lock()
+		prev := h.agentMetrics["agent-sim-01"]
+		prev.RequestsTotal += 12
+		prev.AllowedTotal += 4
+		prev.TarpittedTotal += 5
+		prev.BlockedTotal += 3
+		prev.HoneyLootHits += 1
+		prev.DlpRedactionsTotal += 2
+		prev.McpPoisoningBlocked += 2
+		prev.AvgDecisionUs = 172
+		if prev.MaxDecisionUs < 240 {
+			prev.MaxDecisionUs = 240
+		}
+		prev.ActiveIsolatedSessions = 3
+		h.agentMetrics["agent-sim-01"] = prev
+		h.mu.Unlock()
+
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"injected": len(rawEvents),
+			"message":  fmt.Sprintf("Simulated %d red-team events across MITRE/OWASP categories", len(rawEvents)),
+		})
+	})
+
 	mux.Handle("/", webui.Handler())
 	return mux
 }

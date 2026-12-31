@@ -48,6 +48,17 @@ export interface Messages {
   exportReport: string
   isolatePlaceholder: string
   isolateButton: string
+  simulateAttack: string
+  opsPanelTitle: string
+  connectedAgents: string
+  broadcastReload: string
+  bundleHistoryTitle: string
+  rulesCount: string
+  chartEmpty: string
+  filterAll: string
+  searchEventsPlaceholder: string
+  eventDetailTitle: string
+  isolateThisSession: string
   actionAllow: string
   actionWarn: string
   actionTarpit: string

@@ -29,6 +29,15 @@ export interface ThreatIntelSummary {
   byOwaspLlm: Record<string, number>
 }
 
+export interface BundleHistoryItem {
+  etag: string
+  bundleId: string
+  version: string
+  sha256: string
+  ruleCount: number
+  createdAtMs: number
+}
+
 export interface SecurityEvent {
   id: string
   timeMs: number
@@ -36,13 +45,17 @@ export interface SecurityEvent {
   action: string
   stage: string
   latencyUs: number
+  method: string
   path: string
   mcpTool?: string
   sessionId: string
+  sessionIsolated: boolean
   matchedRules: string[]
   honeyLoot: boolean
+  mitreTactic?: string
   mitreTechnique?: string
   owaspLlm?: string
+  reason?: string
 }
 
 export interface TransportAdapter {
@@ -50,8 +63,11 @@ export interface TransportAdapter {
   getStatus(): Promise<NodeStatus>
   listEvents(limit?: number): Promise<SecurityEvent[]>
   getThreatIntel(): Promise<ThreatIntelSummary>
+  listBundleHistory(limit?: number): Promise<BundleHistoryItem[]>
   loadPolicy(path: string): Promise<{ ok: boolean; message: string }>
+  broadcastReload(): Promise<{ ok: boolean; message: string }>
   isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }>
+  simulateAttack(): Promise<{ ok: boolean; message: string }>
   setPanic(enabled: boolean, mode?: 'block_all' | 'passthrough'): Promise<{ ok: boolean; message: string }>
 }
 
@@ -105,8 +121,20 @@ export class TauriIpcAdapter implements TransportAdapter {
     return { totalEventsAnalyzed: 0, honeyLootHits: 0, byMitreTechnique: {}, byOwaspLlm: {} }
   }
 
+  async listBundleHistory(): Promise<BundleHistoryItem[]> {
+    return []
+  }
+
+  async broadcastReload(): Promise<{ ok: boolean; message: string }> {
+    return { ok: true, message: 'Local daemon reload requested' }
+  }
+
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
     return { ok: true, message: `Session isolation requested: ${sessionId}` }
+  }
+
+  async simulateAttack(): Promise<{ ok: boolean; message: string }> {
+    return { ok: false, message: 'Simulator is available on Hub mode' }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -168,6 +196,26 @@ export class HttpWsAdapter implements TransportAdapter {
     }
   }
 
+  async listBundleHistory(limit = 6): Promise<BundleHistoryItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/bundles/history?limit=${limit}`)
+    const data = await res.json()
+    const items: any[] = Array.isArray(data.bundles) ? data.bundles : []
+    return items.map((b) => ({
+      etag: String(b.etag ?? ''),
+      bundleId: String(b.bundle_id ?? ''),
+      version: String(b.version ?? ''),
+      sha256: String(b.sha256 ?? ''),
+      ruleCount: Number(b.rule_count ?? 0),
+      createdAtMs: Number(b.created_at_ms ?? 0),
+    }))
+  }
+
+  async broadcastReload(): Promise<{ ok: boolean; message: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/control/broadcast-reload`, { method: 'POST' })
+    const data = await res.json()
+    return { ok: res.ok, message: data.etag ? `Broadcast reload ${data.etag}` : 'Broadcast sent' }
+  }
+
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
     const res = await fetch(`${this.baseUrl}/api/v1/control/isolate`, {
       method: 'POST',
@@ -176,6 +224,12 @@ export class HttpWsAdapter implements TransportAdapter {
     })
     const data = await res.json()
     return { ok: res.ok, message: data.message ?? `Isolated ${sessionId}` }
+  }
+
+  async simulateAttack(): Promise<{ ok: boolean; message: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/demo/simulate`, { method: 'POST' })
+    const data = await res.json()
+    return { ok: res.ok, message: String(data.message ?? 'Simulated attack wave') }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -208,13 +262,17 @@ function mapOcsfEvent(ev: any): SecurityEvent {
     action: String(ext.action ?? 'allow'),
     stage: String(ext.engine_stage ?? 'l0_fast'),
     latencyUs: Number(ext.decision_latency_us ?? 0),
+    method: String(ext.request_method ?? 'GET'),
     path: String(ext.request_path ?? '/'),
     mcpTool: ext.mcp_tool || undefined,
     sessionId: String(ev?.actor?.session_uid ?? '-'),
+    sessionIsolated: Boolean(ext.session_isolated),
     matchedRules: Array.isArray(ext.matched_rules) ? ext.matched_rules : [],
     honeyLoot: Boolean(ext.honey_loot_triggered),
+    mitreTactic: ext.mitre_tactic || undefined,
     mitreTechnique: ext.mitre_technique || undefined,
     owaspLlm: ext.owasp_llm || undefined,
+    reason: ev?.finding_info?.desc || undefined,
   }
 }
 

@@ -117,4 +117,21 @@ func TestHubLiveSynergyEndpoints(t *testing.T) {
 	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("MateSec Hub Security Posture Report")) {
 		t.Fatalf("markdown report unexpected: code=%d body=%s", w.Code, w.Body.String())
 	}
+
+	// 7. Verify demo attack simulator populates fleet metrics and threat-intel.
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/demo/simulate", nil))
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte(`"injected":8`)) {
+		t.Fatalf("demo simulate unexpected: code=%d body=%s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/status", nil))
+	var simStatus map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &simStatus); err != nil {
+		t.Fatalf("decode sim status: %v", err)
+	}
+	simMetrics := simStatus["metrics"].(map[string]any)
+	if uint64(simMetrics["mcp_poisoning_blocked"].(float64)) < 2 {
+		t.Fatalf("expected mcp_poisoning_blocked >= 2, got %v", simMetrics["mcp_poisoning_blocked"])
+	}
 }
