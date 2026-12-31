@@ -13,5 +13,17 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 1200,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-echarts', test: /node_modules[\\/]echarts|node_modules[\\/]zrender/ },
+            { name: 'vendor-element-plus', test: /node_modules[\\/]element-plus|node_modules[\\/]@element-plus/ },
+            { name: 'vendor-vue', test: /node_modules[\\/]vue|node_modules[\\/]@vue/ },
+          ],
+        },
+      },
+    },
   },
 })

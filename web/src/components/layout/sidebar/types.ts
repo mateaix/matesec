@@ -1,1 +1,1 @@
-export type ConsoleView = 'overview' | 'forensics' | 'policy'
+export type ConsoleView = 'overview' | 'events' | 'incident' | 'policy'

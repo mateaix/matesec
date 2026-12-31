@@ -199,4 +199,120 @@ export interface Messages {
   feedbackSyncPaused: string
   dismiss: string
   notAvailable: string
+
+  // Navigation & Groups
+  navIncident: string
+  navGroupOps: string
+  navGroupDefense: string
+
+  // Severity Labels
+  sevCritical: string
+  sevHigh: string
+  sevMedium: string
+  sevLow: string
+  sevAll: string
+
+  // Status Labels
+  statusOpen: string
+  statusInvestigating: string
+  statusContained: string
+  statusResolved: string
+
+  // Overview Command Center
+  kpiPostureScore: string
+  kpiHighRiskEvents: string
+  kpiDivertedTotal: string
+  kpiShieldCount: string
+  threatActivityTitle: string
+  topThreatsTitle: string
+  topThreatsUnit: string
+  aiCopilotTitle: string
+  aiCopilotTag: string
+  aiCopilotEmpty: string
+  aiCopilotSummary: string
+  aiCopilotStep1: string
+  aiCopilotStep2: string
+  aiCopilotStep3: string
+  aiCopilotAction: string
+  trendTitle: string
+  trendIntercepted: string
+  trendAllowed: string
+  disposalTitle: string
+  nodeStatusTitle: string
+  nodeOnlineLabel: string
+  nodeOfflineLabel: string
+  recentEventsTitle: string
+  colSeverity: string
+  colRiskScore: string
+  colStatus: string
+  colActions: string
+  btnInvestigate: string
+
+  // Events Split Workspace
+  filterActionLabel: string
+  filterStageLabel: string
+  filterReset: string
+  viewDetailsTab: string
+  viewContextTab: string
+  viewResponseTab: string
+  inspectorEmpty: string
+  selectedCount: string
+
+  // Incident Investigation Workbench
+  incidentBreadcrumbRoot: string
+  incidentBreadcrumbDetail: string
+  incidentRiskScoreLabel: string
+  incidentCorrelatedLabel: string
+  incidentSessionsLabel: string
+  incidentStatusLabel: string
+  tabSummary: string
+  tabGraph: string
+  tabTimeline: string
+  tabEvidence: string
+  incidentSummaryTitle: string
+  relationshipGraphTitle: string
+  graphActorLabel: string
+  graphGatewayLabel: string
+  graphThreatLabel: string
+  graphTargetLabel: string
+  graphRuleLabel: string
+  graphOutcomeLabel: string
+  responsePlaybookTitle: string
+  responseRecommended: string
+  playbookIsolateSession: string
+  playbookSyncRules: string
+  playbookExportReport: string
+  playbookPanicBlock: string
+  priorityHigh: string
+  priorityMedium: string
+  priorityLow: string
+  executePlaybook: string
+  playbookExecuted: string
+  analystNotesTitle: string
+  addNotePlaceholder: string
+  addNoteBtn: string
+  analystNotesEmpty: string
+  eventTimelineTitle: string
+  eventTimelineSubtitle: string
+  auditTrailTitle: string
+  auditCreated: string
+  auditEnriched: string
+  auditPolicyMatched: string
+  auditActionApplied: string
+  incidentEmptyTitle: string
+  incidentEmptyAction: string
+
+  // Round 1-4 Polish: Command Palette, Batch Ops, Collapsible Nav
+  cmdPaletteHint: string
+  cmdPalettePlaceholder: string
+  cmdGroupViews: string
+  cmdGroupEvents: string
+  cmdGroupActions: string
+  cmdNoResults: string
+  batchIsolate: string
+  batchExportJson: string
+  copiedSuccess: string
+  sidebarCollapse: string
+  sidebarExpand: string
+  toggleThemeAction: string
 }

@@ -14,7 +14,7 @@ function readInitialPreference(): ThemePreference {
   } catch {
     // Ignore storage access errors in restricted environments.
   }
-  return 'system'
+  return 'dark'
 }
 
 const mediaQuery =
@@ -23,7 +23,7 @@ const mediaQuery =
     : null
 
 const systemIsDark = ref<boolean>(mediaQuery ? mediaQuery.matches : true)
-const theme = ref<ThemePreference>(typeof window !== 'undefined' ? readInitialPreference() : 'system')
+const theme = ref<ThemePreference>(typeof window !== 'undefined' ? readInitialPreference() : 'dark')
 
 let initialized = false
 

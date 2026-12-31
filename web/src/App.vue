@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppShell from './components/layout/AppShell.vue'
-import TopHeader from './components/layout/TopHeader.vue'
+import TopNavBar from './components/layout/TopNavBar.vue'
 import SidebarNav, { type ConsoleView } from './components/layout/sidebar/SidebarNav.vue'
 import FeedbackBanner from './components/common/FeedbackBanner.vue'
+import GlobalSearchDialog from './components/common/GlobalSearchDialog.vue'
 import OverviewView from './views/OverviewView.vue'
-import ForensicsView from './views/ForensicsView.vue'
-import PolicyView from './views/PolicyView.vue'
 import {
   createTransportAdapter,
   type AgentNodeItem,
@@ -15,15 +14,28 @@ import {
   type SecurityEvent,
   type ThreatIntelSummary,
 } from './transport/adapter'
+import { useTheme } from './composables/useTheme'
 import { useI18n, type Messages } from './i18n'
 import { ELEMENT_LOCALE_MAP } from './i18n/elementLocale'
+import { computeEventSeverity } from './utils/security'
+
+const EventsView = defineAsyncComponent(() => import('./views/EventsView.vue'))
+const IncidentDetailView = defineAsyncComponent(() => import('./views/IncidentDetailView.vue'))
+const PolicyView = defineAsyncComponent(() => import('./views/PolicyView.vue'))
 
 const adapter = createTransportAdapter()
 const { locale, t } = useI18n()
+const { toggleTheme } = useTheme()
 
 const elLocale = computed(() => ELEMENT_LOCALE_MAP[locale.value] ?? ELEMENT_LOCALE_MAP.en)
 const activeView = ref<ConsoleView>('overview')
+const selectedIncident = ref<SecurityEvent | null>(null)
 const simulating = ref(false)
+const searchOpen = ref(false)
+const mobileNavOpen = ref(false)
+const sidebarCollapsed = ref(
+  typeof window !== 'undefined' ? localStorage.getItem('matesec.sidebar_collapsed') === '1' : false,
+)
 const feedback = ref<{ tone: 'ok' | 'warn' | 'error'; key: keyof Messages; params?: Record<string, string | number> } | null>(null)
 const feedbackText = computed(() => (feedback.value ? t(feedback.value.key, feedback.value.params) : ''))
 
@@ -60,11 +72,12 @@ const bundleHistory = ref<BundleHistoryItem[]>([])
 
 let timer: number | undefined
 
-const viewTitle = computed(() => {
-  if (activeView.value === 'forensics') return t('viewForensicsTitle')
-  if (activeView.value === 'policy') return t('viewPolicyTitle')
-  return t('viewOverviewTitle')
-})
+const highRiskCount = computed(
+  () => events.value.filter((e) => {
+    const s = computeEventSeverity(e)
+    return s === 'critical' || s === 'high'
+  }).length,
+)
 
 const transportLabel = computed(() =>
   status.value.transport === 'tauri-ipc' ? t('transportTauri') : t('transportHttp'),
@@ -83,6 +96,36 @@ const modeLabel = computed(() => {
     default: return status.value.mode
   }
 })
+
+function selectView(view: ConsoleView) {
+  activeView.value = view
+  mobileNavOpen.value = false
+}
+
+function toggleSidebarCollapse() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  try {
+    localStorage.setItem('matesec.sidebar_collapsed', sidebarCollapsed.value ? '1' : '0')
+  } catch {
+    // ignore storage errors
+  }
+  nextTick(() => {
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 220)
+  })
+}
+
+function openIncident(ev: SecurityEvent) {
+  selectedIncident.value = ev
+  activeView.value = 'incident'
+  mobileNavOpen.value = false
+}
+
+function onGlobalKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    searchOpen.value = !searchOpen.value
+  }
+}
 
 async function refresh() {
   try {
@@ -133,6 +176,14 @@ async function handleIsolate(sid: string) {
   await refresh()
 }
 
+async function handleBatchIsolate(sids: string[]) {
+  for (const sid of sids) {
+    await adapter.isolateSession(sid)
+  }
+  feedback.value = { tone: 'ok', key: 'feedbackIsolated', params: { session: sids.join(', ') } }
+  await refresh()
+}
+
 async function handleReload(path: string) {
   const res = await adapter.loadPolicy(path)
   feedback.value = res.ok
@@ -150,34 +201,78 @@ async function handleTogglePanic() {
   await refresh()
 }
 
+async function handleExecutePlaybook(actions: string[], ev: SecurityEvent) {
+  let done = 0
+  if (actions.includes('isolate')) {
+    await adapter.isolateSession(ev.sessionId)
+    done += 1
+  }
+  if (actions.includes('sync')) {
+    await adapter.broadcastReload()
+    done += 1
+  }
+  if (actions.includes('export')) {
+    window.open('/api/v1/report/markdown', '_blank', 'noopener')
+    done += 1
+  }
+  if (actions.includes('panic')) {
+    await adapter.setPanic(true, 'block_all')
+    done += 1
+  }
+  feedback.value = { tone: 'ok', key: 'playbookExecuted', params: { count: done } }
+  await refresh()
+}
+
 onMounted(() => {
   refresh()
+  window.addEventListener('keydown', onGlobalKeydown)
   timer = window.setInterval(refresh, 3000)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
   if (timer) window.clearInterval(timer)
 })
 </script>
 
 <template>
   <el-config-provider :locale="elLocale">
-    <AppShell>
+    <AppShell v-model:mobile-nav-open="mobileNavOpen">
+      <template #topbar>
+        <TopNavBar
+          :active-view="activeView"
+          :simulating="simulating"
+          @select="selectView"
+          @simulate="handleSimulate"
+          @open-search="searchOpen = true"
+          @open-mobile-nav="mobileNavOpen = true"
+        />
+      </template>
+
       <template #sidebar>
         <SidebarNav
           :active-view="activeView"
           :status="status"
           :mode-label="modeLabel"
           :transport-label="transportLabel"
-          @select="activeView = $event"
+          :event-count="events.length"
+          :high-risk-count="highRiskCount"
+          :collapsed="sidebarCollapsed"
+          @select="selectView"
+          @toggle-collapse="toggleSidebarCollapse"
         />
       </template>
 
-      <template #header>
-        <TopHeader
-          :title="viewTitle"
-          :simulating="simulating"
-          @simulate="handleSimulate"
+      <template #mobile-sidebar>
+        <SidebarNav
+          :active-view="activeView"
+          :status="status"
+          :mode-label="modeLabel"
+          :transport-label="transportLabel"
+          :event-count="events.length"
+          :high-risk-count="highRiskCount"
+          in-drawer
+          @select="selectView"
         />
       </template>
 
@@ -193,11 +288,23 @@ onUnmounted(() => {
         :status="status"
         :events="events"
         :intel="intel"
+        @investigate="openIncident"
+        @navigate="selectView"
       />
-      <ForensicsView
-        v-else-if="activeView === 'forensics'"
+      <EventsView
+        v-else-if="activeView === 'events'"
         :events="events"
+        @investigate="openIncident"
         @isolate="handleIsolate"
+        @batch-isolate="handleBatchIsolate"
+      />
+      <IncidentDetailView
+        v-else-if="activeView === 'incident'"
+        :events="events"
+        :selected-event="selectedIncident"
+        @back="selectView('events')"
+        @simulate="handleSimulate"
+        @execute-playbook="handleExecutePlaybook"
       />
       <PolicyView
         v-else
@@ -210,5 +317,14 @@ onUnmounted(() => {
         @toggle-panic="handleTogglePanic"
       />
     </AppShell>
+
+    <GlobalSearchDialog
+      v-model="searchOpen"
+      :events="events"
+      @navigate="selectView"
+      @investigate="openIncident"
+      @simulate="handleSimulate"
+      @toggle-theme="toggleTheme"
+    />
   </el-config-provider>
 </template>

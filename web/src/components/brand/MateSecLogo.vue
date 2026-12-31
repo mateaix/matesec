@@ -15,67 +15,63 @@ withDefaults(
 )
 
 const uid = useId()
-const gradFrame = `${uid}-frame`
-const gradLeft = `${uid}-left`
-const gradRight = `${uid}-right`
+const gradLeft = `${uid}-l`
+const gradRight = `${uid}-r`
+const gradFold = `${uid}-f`
 </script>
 
 <template>
   <div class="inline-flex items-center gap-2.5 min-w-0 select-none">
-    <!-- Hex-Gate M Geometric Mark -->
+    <!-- Sculptural Interlocking Ribbon-M Monogram (borderless) -->
     <svg
       :width="size"
       :height="size"
-      viewBox="0 0 40 40"
+      viewBox="0 0 36 36"
       fill="none"
       class="shrink-0"
       role="img"
       aria-label="MateSec"
     >
       <defs>
-        <linearGradient :id="gradFrame" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="var(--bg-subtle)" />
-          <stop offset="1" stop-color="var(--bg-surface)" />
-        </linearGradient>
-        <linearGradient :id="gradLeft" x1="10" y1="12" x2="20" y2="27" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#2563eb" />
+        <linearGradient :id="gradLeft" x1="4" y1="6" x2="20" y2="29" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#3b82f6" />
           <stop offset="1" stop-color="#1d4ed8" />
         </linearGradient>
-        <linearGradient :id="gradRight" x1="20" y1="12" x2="30" y2="27" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#60a5fa" />
-          <stop offset="1" stop-color="#38bdf8" />
+        <linearGradient :id="gradRight" x1="32" y1="6" x2="17" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#67e8f9" />
+          <stop offset="0.48" stop-color="#38bdf8" />
+          <stop offset="1" stop-color="#0284c7" />
+        </linearGradient>
+        <linearGradient :id="gradFold" x1="15" y1="15" x2="22" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#0b1f4f" stop-opacity="0.42" />
+          <stop offset="1" stop-color="#0b1f4f" stop-opacity="0" />
         </linearGradient>
       </defs>
 
-      <!-- Chamfered 8-sided shield-gate frame -->
+      <!-- Left Cobalt Ribbon (vertical pillar folding smoothly into center valley) -->
       <path
-        d="M11 3.5H29L36.5 11V24L20 36.5L3.5 24V11L11 3.5Z"
-        :fill="`url(#${gradFrame})`"
-        stroke="var(--accent)"
-        stroke-opacity="0.55"
-        stroke-width="1.6"
-      />
-      <!-- Safe primary channel (left Cobalt pillar + fold) -->
-      <path
-        d="M10.5 26.5V12.5L20 20.5V25.5L14.5 20.8V26.5H10.5Z"
+        d="M6.5 29.5A2.5 2.5 0 0 1 4 27V9.4C4 7.1 6.75 5.9 8.45 7.45L19.6 17.65C20.5 18.48 20.5 19.9 19.6 20.73L16.35 23.7L10.5 18.35V27A2.5 2.5 0 0 1 8 29.5H6.5Z"
         :fill="`url(#${gradLeft})`"
       />
-      <!-- Active deflection wing (right Electric Sky fold) -->
+      <!-- Subtle depth shadow where right ribbon crosses over -->
       <path
-        d="M29.5 26.5V12.5L20 20.5V25.5L25.5 20.8V26.5H29.5Z"
-        :fill="`url(#${gradRight})`"
+        d="M15.1 22.55L18.1 19.8L20.35 17.65L18.2 15.7L14.3 20.9L15.1 22.55Z"
+        :fill="`url(#${gradFold})`"
       />
-      <!-- Sub-millisecond inspection core diamond -->
+      <!-- Right Electric Sky Ribbon (sweeping cleanly across the center fold) -->
       <path
-        d="M20 9.5L23 12.5L20 15.5L17 12.5L20 9.5Z"
-        fill="var(--text-primary)"
+        d="M29.5 29.5A2.5 2.5 0 0 0 32 27V9.4C32 7.1 29.25 5.9 27.55 7.45L16.3 17.75C15.4 18.58 15.4 20 16.3 20.82L18 22.38C18.92 23.22 20.34 23.22 21.26 22.38L25.5 18.5V27A2.5 2.5 0 0 0 28 29.5H29.5Z"
+        :fill="`url(#${gradRight})`"
       />
     </svg>
 
-    <!-- Typographic Wordmark (lockup variant) -->
+    <!-- Single-tone Crisp Wordmark (lockup variant) -->
     <div v-if="variant === 'lockup'" class="min-w-0 leading-none">
-      <div class="text-[15px] font-bold tracking-[-0.02em] truncate">
-        <span style="color: var(--text-primary)">Mate</span><span style="color: var(--accent-text)">Sec</span>
+      <div
+        class="text-[16px] font-bold tracking-[-0.025em] truncate"
+        style="color: var(--text-primary)"
+      >
+        MateSec
       </div>
       <div
         v-if="subtitle"
