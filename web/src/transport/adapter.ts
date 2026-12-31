@@ -13,6 +13,8 @@ export interface NodeStatus {
   blockedTotal: number
   tarpittedTotal: number
   honeyLootHits: number
+  dlpRedactionsTotal: number
+  agentCount: number
   avgDecisionUs: number
   maxDecisionUs: number
   policyReloads: number
@@ -31,6 +33,8 @@ export interface SecurityEvent {
   sessionId: string
   matchedRules: string[]
   honeyLoot: boolean
+  mitreTechnique?: string
+  owaspLlm?: string
 }
 
 export interface TransportAdapter {
@@ -71,6 +75,8 @@ export class TauriIpcAdapter implements TransportAdapter {
       blockedTotal: Number(m.blocked_total ?? 0),
       tarpittedTotal: Number(m.tarpitted_total ?? 0),
       honeyLootHits: Number(m.honey_loot_hits ?? 0),
+      dlpRedactionsTotal: Number(m.dlp_redactions_total ?? 0),
+      agentCount: 1,
       avgDecisionUs: Number(m.avg_decision_us ?? 0),
       maxDecisionUs: Number(m.max_decision_us ?? 0),
       policyReloads: Number(m.policy_reloads ?? 0),
@@ -115,6 +121,8 @@ export class HttpWsAdapter implements TransportAdapter {
       blockedTotal: Number(data.metrics?.blocked_total ?? 0),
       tarpittedTotal: Number(data.metrics?.tarpitted_total ?? 0),
       honeyLootHits: Number(data.metrics?.honey_loot_hits ?? 0),
+      dlpRedactionsTotal: Number(data.metrics?.dlp_redactions_total ?? 0),
+      agentCount: Number(data.agent_count ?? 0),
       avgDecisionUs: Number(data.metrics?.avg_decision_us ?? 0),
       maxDecisionUs: Number(data.metrics?.max_decision_us ?? 0),
       policyReloads: Number(data.metrics?.policy_reloads ?? 0),
@@ -164,6 +172,8 @@ function mapOcsfEvent(ev: any): SecurityEvent {
     sessionId: String(ev?.actor?.session_uid ?? '-'),
     matchedRules: Array.isArray(ext.matched_rules) ? ext.matched_rules : [],
     honeyLoot: Boolean(ext.honey_loot_triggered),
+    mitreTechnique: ext.mitre_technique || undefined,
+    owaspLlm: ext.owasp_llm || undefined,
   }
 }
 

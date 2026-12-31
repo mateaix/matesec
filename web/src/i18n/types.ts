@@ -37,6 +37,7 @@ export interface Messages {
   kpiTarpitted: string
   kpiBlocked: string
   kpiHoneyLoot: string
+  kpiDlp: string
   kpiLatency: string
   kpiMaxLatency: string
   chartTitle: string
@@ -52,6 +53,7 @@ export interface Messages {
   colPathMcp: string
   colSession: string
   colLatency: string
+  colMitre: string
   colRules: string
   eventsEmpty: string
   feedbackReloaded: string

@@ -18,6 +18,8 @@ const status = ref<NodeStatus>({
   blockedTotal: 0,
   tarpittedTotal: 0,
   honeyLootHits: 0,
+  dlpRedactionsTotal: 0,
+  agentCount: 0,
   avgDecisionUs: 0,
   maxDecisionUs: 0,
   policyReloads: 0,
@@ -325,7 +327,7 @@ onUnmounted(() => {
       {{ feedbackText }}
     </div>
 
-    <section class="grid grid-cols-2 md:grid-cols-5 gap-4">
+    <section class="grid grid-cols-2 md:grid-cols-6 gap-4">
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('kpiRequests') }}</div>
         <div class="text-2xl font-bold mt-1 text-slate-900 dark:text-slate-100">{{ status.requestsTotal }}</div>
@@ -341,6 +343,10 @@ onUnmounted(() => {
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('kpiHoneyLoot') }}</div>
         <div class="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">{{ status.honeyLootHits }}</div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
+        <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('kpiDlp') }}</div>
+        <div class="text-2xl font-bold text-sky-600 dark:text-sky-400 mt-1">{{ status.dlpRedactionsTotal }}</div>
       </div>
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm dark:shadow-none">
         <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('kpiLatency') }}</div>
@@ -364,6 +370,7 @@ onUnmounted(() => {
               <th class="py-2 pe-3 text-start">{{ t('colPathMcp') }}</th>
               <th class="py-2 pe-3 text-start">{{ t('colSession') }}</th>
               <th class="py-2 pe-3 text-start">{{ t('colLatency') }}</th>
+              <th class="py-2 pe-3 text-start">{{ t('colMitre') }}</th>
               <th class="py-2 text-start">{{ t('colRules') }}</th>
             </tr>
           </thead>
@@ -386,10 +393,11 @@ onUnmounted(() => {
               </td>
               <td class="py-2 pe-3 text-slate-500 dark:text-slate-400">{{ ev.sessionId }}</td>
               <td class="py-2 pe-3 text-emerald-600 dark:text-emerald-300">{{ ev.latencyUs }}µs</td>
+              <td class="py-2 pe-3 text-sky-600 dark:text-sky-300">{{ ev.mitreTechnique || ev.owaspLlm || '-' }}</td>
               <td class="py-2 text-purple-600 dark:text-purple-300">{{ ev.matchedRules.join(', ') || '-' }}</td>
             </tr>
             <tr v-if="!events.length">
-              <td colspan="6" class="py-6 text-center text-slate-400 dark:text-slate-500">
+              <td colspan="7" class="py-6 text-center text-slate-400 dark:text-slate-500">
                 {{ t('eventsEmpty') }}
               </td>
             </tr>

@@ -31,6 +31,16 @@ class UpstreamHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/health"):
             self._send_json(200, {"ok": True, "service": "mock-upstream"})
             return
+        if self.path.startswith("/api/secrets-leak"):
+            # Simulated accidental credential leak to exercise egress DLP redaction.
+            self._send_json(200, {
+                "ok": True,
+                "debug_env": {
+                    "AWS_ACCESS_KEY_ID": "AKIA1234567890ABCDEF",
+                    "OPENAI_API_KEY": "sk-live-secret9876543210abcd",
+                },
+            })
+            return
         self._send_json(200, {"ok": True, "path": self.path})
 
     def do_POST(self):
