@@ -7,6 +7,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod alerts;
+pub mod connectors;
 pub mod experts;
 pub mod harness;
 pub mod memory;
@@ -17,6 +18,10 @@ pub mod slm_catalog;
 pub mod team;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
+pub use connectors::{
+    builtin_vendor_catalog, format_vendor_payload, EcosystemStore, McpServerBinding,
+    SecurityVendorTemplate, VendorConnectorConfig,
+};
 pub use experts::{builtin_experts, find_expert, ExpertStore, SecurityExpert};
 pub use harness::{
     bundled_tool_guard_rules, CompactionConfig, HarnessConfig, HarnessDryRunInput, HarnessRunner,
