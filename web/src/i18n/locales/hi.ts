@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "कनेक्शन जाँचें",
   providerConfigBtn: "सेटअप",
   providerBaseUrlLabel: "एंडपॉइंट URL",
+  providerNameLabel: "प्रदाता नाम",
   providerApiKeyLabel: "API कुंजी",
   providerApiKeyKeepHint: "पुरानी कुंजी बनाए रखने के लिए खाली या मास्क रहने दें",
   providerTimeoutLabel: "टाइमआउट (ms)",

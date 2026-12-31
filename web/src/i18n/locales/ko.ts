@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "연결 테스트",
   providerConfigBtn: "설정",
   providerBaseUrlLabel: "엔드포인트 URL",
+  providerNameLabel: "공급자 이름",
   providerApiKeyLabel: "API 키",
   providerApiKeyKeepHint: "비워두거나 마스킹 상태를 유지하면 기존 키를 보존합니다",
   providerTimeoutLabel: "시간 초과 (ms)",

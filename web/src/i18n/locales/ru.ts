@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "Проверить связь",
   providerConfigBtn: "Настроить",
   providerBaseUrlLabel: "URL эндпоинта",
+  providerNameLabel: "Имя провайдера",
   providerApiKeyLabel: "API-ключ",
   providerApiKeyKeepHint: "Оставьте пустым или замаскированным, чтобы сохранить текущий ключ",
   providerTimeoutLabel: "Таймаут (мс)",

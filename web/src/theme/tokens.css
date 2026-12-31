@@ -350,8 +350,14 @@ body {
   font-weight: 500;
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
-  padding: 0 14px;
+  padding: 0 10px;
   background-color: transparent !important;
+}
+
+@media (min-width: 1440px) {
+  .soc-top-menu.el-menu--horizontal > .el-menu-item {
+    padding: 0 14px;
+  }
 }
 
 .soc-top-menu.el-menu--horizontal > .el-menu-item:hover {

@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "接続テスト",
   providerConfigBtn: "設定",
   providerBaseUrlLabel: "接続先 URL",
+  providerNameLabel: "プロバイダ名",
   providerApiKeyLabel: "API キー",
   providerApiKeyKeepHint: "空欄またはマスクのままで既存キーを保持します",
   providerTimeoutLabel: "タイムアウト (ms)",

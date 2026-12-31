@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "Tester le lien",
   providerConfigBtn: "Configurer",
   providerBaseUrlLabel: "URL de l’API",
+  providerNameLabel: "Nom du fournisseur",
   providerApiKeyLabel: "Clé API",
   providerApiKeyKeepHint: "Laissez vide ou masqué pour conserver la clé enregistrée",
   providerTimeoutLabel: "Délai max. (ms)",

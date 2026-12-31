@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "测速探活",
   providerConfigBtn: "参数配置",
   providerBaseUrlLabel: "接口地址",
+  providerNameLabel: "服务商名称",
   providerApiKeyLabel: "访问密钥 (API Key)",
   providerApiKeyKeepHint: "留空或保留掩码将自动沿用已保存密钥",
   providerTimeoutLabel: "超时时间 (ms)",

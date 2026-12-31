@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "فحص الاتصال",
   providerConfigBtn: "إعداد",
   providerBaseUrlLabel: "رابط الخدمة",
+  providerNameLabel: "اسم المزود",
   providerApiKeyLabel: "مفتاح API",
   providerApiKeyKeepHint: "اتركه فارغاً أو مقنعاً للاحتفاظ بالمفتاح المحفوظ",
   providerTimeoutLabel: "المهلة (مللي ثانية)",

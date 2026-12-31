@@ -219,7 +219,7 @@ function stepType(status: string): 'success' | 'warning' | 'danger' | 'primary' 
               <span class="font-mono-tech">{{ row.id }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="name" :label="t('expertsNameLabel')" min-width="150" show-overflow-tooltip />
+          <el-table-column prop="name" :label="t('colRules')" min-width="150" show-overflow-tooltip />
           <el-table-column :label="t('harnessRulePatternLabel')" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
               <code class="font-mono-tech text-[11.5px]">{{ row.pattern }}</code>
@@ -323,7 +323,7 @@ function stepType(status: string): 'success' | 'warning' | 'danger' | 'primary' 
 
     <el-dialog v-model="addRuleOpen" :title="t('harnessAddRuleBtn')" width="440px">
       <el-form label-position="top" size="small">
-        <el-form-item :label="t('expertsNameLabel')">
+        <el-form-item :label="t('colRules')">
           <el-input v-model="newRule.name" />
         </el-form-item>
         <el-form-item :label="t('harnessRulePatternLabel')">

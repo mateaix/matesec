@@ -95,10 +95,10 @@ function handleSave() {
 
     <el-form label-position="top" size="small" class="space-y-1">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <el-form-item :label="t('expertsIdLabel')">
+        <el-form-item :label="t('colEtag')">
           <el-input v-model="form.id" :disabled="!isNew" class="font-mono-tech" />
         </el-form-item>
-        <el-form-item :label="t('expertsNameLabel')">
+        <el-form-item :label="t('providerNameLabel')">
           <el-input v-model="form.name" />
         </el-form-item>
       </div>

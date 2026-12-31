@@ -313,6 +313,7 @@ const messages: Messages = {
   providerProbeBtn: "Verbindung testen",
   providerConfigBtn: "Konfigurieren",
   providerBaseUrlLabel: "Endpunkt-URL",
+  providerNameLabel: "Anbietername",
   providerApiKeyLabel: "API-Schlüssel",
   providerApiKeyKeepHint: "Leer oder maskiert lassen, um den gespeicherten Schlüssel zu behalten",
   providerTimeoutLabel: "Zeitlimit (ms)",

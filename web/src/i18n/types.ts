@@ -371,6 +371,7 @@ export interface Messages {
   providerProbeBtn: string
   providerConfigBtn: string
   providerBaseUrlLabel: string
+  providerNameLabel: string
   providerApiKeyLabel: string
   providerApiKeyKeepHint: string
   providerTimeoutLabel: string
