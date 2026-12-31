@@ -587,7 +587,7 @@ func initAgentStudioSchema(db *sql.DB) error {
 			return err
 		}
 	}
-	return nil
+	return initSecurityEcosystemSchema(db)
 }
 
 // --- Experts ---
