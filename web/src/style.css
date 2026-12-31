@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color-scheme: light;
@@ -27,6 +26,31 @@
   --status-honey-bg: rgba(124, 58, 237, 0.09);
   --status-dlp: #0284c7;
   --status-dlp-bg: rgba(2, 132, 199, 0.09);
+
+  /* Element Plus Cyber Teal semantic overrides (Light) */
+  --el-color-primary: #0d9488;
+  --el-color-primary-light-3: #2dd4bf;
+  --el-color-primary-light-5: #5eead4;
+  --el-color-primary-light-7: #99f6e4;
+  --el-color-primary-light-8: #ccfbf1;
+  --el-color-primary-light-9: #f0fdfa;
+  --el-color-primary-dark-2: #0f766e;
+  --el-bg-color: var(--bg-surface);
+  --el-bg-color-page: var(--bg-canvas);
+  --el-bg-color-overlay: var(--bg-surface);
+  --el-border-color: var(--border-hairline);
+  --el-border-color-light: var(--border-hairline);
+  --el-border-color-lighter: var(--border-hairline);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-fill-color-light: var(--bg-subtle);
+  --el-fill-color-blank: var(--bg-surface);
+  --el-table-header-bg-color: var(--bg-subtle);
+  --el-table-header-text-color: var(--text-muted);
+  --el-table-tr-bg-color: var(--bg-surface);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  --el-table-border-color: var(--border-hairline);
 }
 
 :root.dark {
@@ -54,6 +78,31 @@
   --status-honey-bg: rgba(167, 139, 250, 0.12);
   --status-dlp: #38bdf8;
   --status-dlp-bg: rgba(56, 189, 248, 0.12);
+
+  /* Element Plus Cyber Teal semantic overrides (Dark) */
+  --el-color-primary: #14b8a6;
+  --el-color-primary-light-3: #0d9488;
+  --el-color-primary-light-5: #0f766e;
+  --el-color-primary-light-7: #115e59;
+  --el-color-primary-light-8: #134e4a;
+  --el-color-primary-light-9: #0b2c2a;
+  --el-color-primary-dark-2: #2dd4bf;
+  --el-bg-color: var(--bg-surface);
+  --el-bg-color-page: var(--bg-canvas);
+  --el-bg-color-overlay: var(--bg-surface);
+  --el-border-color: var(--border-hairline);
+  --el-border-color-light: var(--border-hairline);
+  --el-border-color-lighter: var(--border-hairline);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-fill-color-light: var(--bg-subtle);
+  --el-fill-color-blank: var(--bg-surface);
+  --el-table-header-bg-color: var(--bg-subtle);
+  --el-table-header-text-color: var(--text-muted);
+  --el-table-tr-bg-color: var(--bg-surface);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  --el-table-border-color: var(--border-hairline);
 }
 
 html,
@@ -62,7 +111,7 @@ body {
   color: var(--text-primary);
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans Arabic", "Noto Sans Devanagari", sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .font-mono-tech {
@@ -99,53 +148,37 @@ body {
   transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
 
-.gateway-btn-primary {
-  background-color: var(--accent);
-  color: #ffffff;
-  transition: background-color 140ms ease, opacity 140ms ease;
+/* Keep Element Plus tables crisp and aligned with enterprise 12px density */
+.el-table {
+  --el-table-bg-color: var(--bg-surface);
+  font-size: 12px;
 }
 
-:root.dark .gateway-btn-primary {
-  color: #06211e;
-}
-
-.gateway-btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-hover);
-}
-
-.gateway-btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.gateway-btn-ghost {
-  background-color: transparent;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-hairline);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.gateway-btn-ghost:hover:not(:disabled) {
-  background-color: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.gateway-input {
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-  border: 1px solid var(--border-hairline);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-
-.gateway-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-
-.gateway-input::placeholder {
+.el-table th.el-table__cell {
+  font-weight: 500;
   color: var(--text-muted);
+  background-color: var(--bg-subtle);
+}
+
+.el-table td.el-table__cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.el-segmented {
+  --el-segmented-bg-color: var(--bg-subtle);
+  --el-segmented-item-selected-bg-color: var(--bg-surface);
+  --el-segmented-item-selected-color: var(--text-primary);
+  --el-segmented-color: var(--text-muted);
+}
+
+.el-drawer {
+  --el-drawer-bg-color: var(--bg-surface);
+}
+
+.el-descriptions__label.el-descriptions__cell.is-bordered-label {
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  width: 128px;
 }
 
 @media (prefers-reduced-motion: reduce) {

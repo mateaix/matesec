@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
+import { Search } from '@element-plus/icons-vue'
 import GatewayTopology from './components/GatewayTopology.vue'
 import SidebarNav, { type ConsoleView } from './components/SidebarNav.vue'
 import {
@@ -13,10 +14,13 @@ import {
 } from './transport/adapter'
 import { useTheme, type ThemePreference } from './composables/useTheme'
 import { useI18n, type LocaleCode, type Messages } from './i18n'
+import { ELEMENT_LOCALE_MAP } from './i18n/elementLocale'
 
 const adapter = createTransportAdapter()
 const { theme, resolvedTheme, setTheme } = useTheme()
 const { locale, setLocale, localeOptions, t, formatNumber, formatTime, localizeAction, localizeStage } = useI18n()
+
+const elLocale = computed(() => ELEMENT_LOCALE_MAP[locale.value] ?? ELEMENT_LOCALE_MAP.en)
 
 const activeView = ref<ConsoleView>('overview')
 const status = ref<NodeStatus>({
@@ -55,6 +59,7 @@ const isolateId = ref('')
 const actionFilter = ref<'all' | 'tarpit' | 'block' | 'allow'>('all')
 const searchQuery = ref('')
 const selectedEvent = ref<SecurityEvent | null>(null)
+const detailDrawerOpen = ref(false)
 const simulating = ref(false)
 const feedback = ref<{ tone: 'ok' | 'warn' | 'error'; key: keyof Messages; params?: Record<string, string | number> } | null>(null)
 const feedbackText = computed(() => (feedback.value ? t(feedback.value.key, feedback.value.params) : ''))
@@ -105,6 +110,13 @@ const themeOptions = computed<{ value: ThemePreference; label: string }[]>(() =>
   { value: 'light', label: t('themeLight') },
   { value: 'dark', label: t('themeDark') },
   { value: 'system', label: t('themeSystem') },
+])
+
+const actionFilterOptions = computed<{ value: 'all' | 'tarpit' | 'block' | 'allow'; label: string }[]>(() => [
+  { value: 'all', label: t('filterAll') },
+  { value: 'tarpit', label: localizeAction('tarpit') },
+  { value: 'block', label: localizeAction('block') },
+  { value: 'allow', label: localizeAction('allow') },
 ])
 
 const filteredEvents = computed(() => {
@@ -158,33 +170,11 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
-function actionStyle(action: string): Record<string, string> {
-  if (action === 'allow') {
-    return {
-      color: 'var(--status-allow)',
-      backgroundColor: 'var(--status-allow-bg)',
-      borderColor: 'color-mix(in srgb, var(--status-allow) 30%, transparent)',
-    }
-  }
-  if (action === 'block') {
-    return {
-      color: 'var(--status-block)',
-      backgroundColor: 'var(--status-block-bg)',
-      borderColor: 'color-mix(in srgb, var(--status-block) 30%, transparent)',
-    }
-  }
-  if (action === 'honey_loot' || action === 'honeyloot') {
-    return {
-      color: 'var(--status-honey)',
-      backgroundColor: 'var(--status-honey-bg)',
-      borderColor: 'color-mix(in srgb, var(--status-honey) 30%, transparent)',
-    }
-  }
-  return {
-    color: 'var(--status-tarpit)',
-    backgroundColor: 'var(--status-tarpit-bg)',
-    borderColor: 'color-mix(in srgb, var(--status-tarpit) 30%, transparent)',
-  }
+function actionTagType(action: string): 'success' | 'danger' | 'warning' | 'info' {
+  if (action === 'allow') return 'success'
+  if (action === 'block') return 'danger'
+  if (action === 'honey_loot' || action === 'honeyloot') return 'info'
+  return 'warning'
 }
 
 function isAgentOnline(lastHeartbeatMs: number): boolean {
@@ -192,9 +182,12 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
   return Date.now() - lastHeartbeatMs < 60_000
 }
 
-function onLocaleChange(event: Event) {
-  const target = event.target as HTMLSelectElement
-  setLocale(target.value as LocaleCode)
+function handleLocaleChange(val: string | number) {
+  setLocale(val as LocaleCode)
+}
+
+function handleThemeChange(val: string | number) {
+  setTheme(val as ThemePreference)
 }
 
 function renderCharts() {
@@ -466,8 +459,9 @@ async function togglePanic() {
   await refresh()
 }
 
-function toggleEventDetail(ev: SecurityEvent) {
-  selectedEvent.value = selectedEvent.value?.id === ev.id ? null : ev
+function openEventDetail(ev: SecurityEvent) {
+  selectedEvent.value = ev
+  detailDrawerOpen.value = true
 }
 
 watch(activeView, async (view, prev) => {
@@ -498,703 +492,591 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col lg:flex-row" style="background-color: var(--bg-canvas); color: var(--text-primary)">
-    <!-- Left Navigation Rail -->
-    <SidebarNav
-      :active-view="activeView"
-      :status="status"
-      :mode-label="modeLabel"
-      :transport-label="transportLabel"
-      @select="activeView = $event"
-    />
+  <el-config-provider :locale="elLocale">
+    <div
+      class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row"
+      style="background-color: var(--bg-canvas); color: var(--text-primary)"
+    >
+      <!-- Left Navigation Rail -->
+      <SidebarNav
+        :active-view="activeView"
+        :status="status"
+        :mode-label="modeLabel"
+        :transport-label="transportLabel"
+        @select="activeView = $event"
+      />
 
-    <!-- Main Workspace Column -->
-    <div class="flex-1 min-w-0 flex flex-col">
-      <!-- Single-Line Top Bar -->
-      <header
-        class="px-5 md:px-7 py-3.5 hairline-b flex flex-wrap items-center justify-between gap-3"
-        style="background-color: var(--bg-surface)"
-      >
-        <h1 class="text-base md:text-lg font-semibold tracking-tight truncate" style="color: var(--text-primary)">
-          {{ viewTitle }}
-        </h1>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <!-- Primary Action: Simulate Attack -->
-          <button
-            type="button"
-            @click="triggerSimulate"
-            :disabled="simulating"
-            class="gateway-btn-primary px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
-          >
-            {{ simulating ? t('simulating') : t('simulateAttack') }}
-          </button>
-
-          <!-- Language Selector (12 Locales) -->
-          <label class="sr-only" for="matesec-lang-select">{{ t('languageLabel') }}</label>
-          <div class="relative flex items-center">
-            <svg
-              class="w-3.5 h-3.5 absolute start-2.5 pointer-events-none"
-              style="color: var(--text-muted)"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M2 12h20" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-            <select
-              id="matesec-lang-select"
-              :value="locale"
-              @change="onLocaleChange"
-              class="gateway-input ps-8 pe-3 py-1.5 rounded-md text-xs font-medium"
-            >
-              <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
-                {{ opt.nativeName }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Theme Segmented Control -->
-          <div
-            class="inline-flex items-center rounded-md p-0.5 surface-subtle"
-            role="group"
-            :aria-label="t('themeGroupLabel')"
-          >
-            <button
-              v-for="opt in themeOptions"
-              :key="opt.value"
-              type="button"
-              @click="setTheme(opt.value)"
-              :title="opt.label"
-              :aria-pressed="theme === opt.value"
-              class="gateway-link inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium whitespace-nowrap"
-              :style="
-                theme === opt.value
-                  ? {
-                      backgroundColor: 'var(--bg-surface)',
-                      color: 'var(--text-primary)',
-                    }
-                  : {
-                      color: 'var(--text-muted)',
-                    }
-              "
-            >
-              <svg v-if="opt.value === 'light'" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-              <svg v-else-if="opt.value === 'dark'" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-              <svg v-else class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="2" />
-                <path d="M8 21h8M12 17v4" />
-              </svg>
-              <span class="hidden sm:inline">{{ opt.label }}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <!-- Main Content Container -->
-      <main class="flex-1 p-5 md:p-7 space-y-6 max-w-[1440px] w-full mx-auto">
-        <!-- Feedback Banner -->
-        <div
-          v-if="feedback"
-          class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-md text-xs border"
-          :style="
-            feedback.tone === 'error'
-              ? {
-                  backgroundColor: 'var(--status-block-bg)',
-                  borderColor: 'color-mix(in srgb, var(--status-block) 32%, transparent)',
-                  color: 'var(--status-block)',
-                }
-              : feedback.tone === 'warn'
-                ? {
-                    backgroundColor: 'var(--status-tarpit-bg)',
-                    borderColor: 'color-mix(in srgb, var(--status-tarpit) 32%, transparent)',
-                    color: 'var(--status-tarpit)',
-                  }
-                : {
-                    backgroundColor: 'var(--accent-soft)',
-                    borderColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
-                    color: 'var(--accent-text)',
-                  }
-          "
+      <!-- Main Workspace Column -->
+      <div class="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+        <!-- Fixed Single-Line Top Bar (exact 64px height matching SidebarBrand) -->
+        <header
+          class="min-h-16 lg:h-16 shrink-0 px-5 md:px-7 py-2.5 lg:py-0 hairline-b box-border flex flex-wrap items-center justify-between gap-3"
+          style="background-color: var(--bg-surface)"
         >
-          <span>{{ feedbackText }}</span>
-          <button
-            type="button"
-            @click="feedback = null"
-            class="font-semibold px-1 opacity-80 hover:opacity-100"
-            :aria-label="t('dismiss')"
-          >
-            ×
-          </button>
-        </div>
+          <h1 class="text-base md:text-lg font-semibold tracking-tight truncate" style="color: var(--text-primary)">
+            {{ viewTitle }}
+          </h1>
 
-        <!-- VIEW 1: OVERVIEW -->
-        <template v-if="activeView === 'overview'">
-          <!-- Live Gateway Topology -->
-          <GatewayTopology :status="status" />
+          <div class="flex flex-wrap items-center gap-2.5">
+            <el-button
+              type="primary"
+              size="small"
+              :loading="simulating"
+              @click="triggerSimulate"
+            >
+              {{ simulating ? t('simulating') : t('simulateAttack') }}
+            </el-button>
 
-          <!-- 5-Cell Hairline KPI Grid -->
-          <section class="surface-panel rounded-lg overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-            <div class="px-5 py-4 hairline-b sm:border-b-0 hairline-e">
-              <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiRequests') }}</div>
-              <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--text-primary)">
-                {{ formatNumber(status.requestsTotal) }}
-              </div>
-              <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
-                {{ t('kpiAllowedSub', { count: formatNumber(status.allowedTotal) }) }}
-              </div>
-            </div>
+            <el-select
+              :model-value="locale"
+              size="small"
+              class="!w-32"
+              :aria-label="t('languageLabel')"
+              @change="handleLocaleChange"
+            >
+              <el-option
+                v-for="opt in localeOptions"
+                :key="opt.code"
+                :label="opt.nativeName"
+                :value="opt.code"
+              />
+            </el-select>
 
-            <div class="px-5 py-4 hairline-b sm:border-b-0 lg:hairline-e">
-              <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiTarpitted') }}</div>
-              <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-tarpit)">
-                {{ formatNumber(status.tarpittedTotal) }}
-              </div>
-              <div class="text-[11px] mt-1" style="color: var(--text-muted)">
-                {{ t('kpiIsolatedSub') }}
-              </div>
-            </div>
+            <el-segmented
+              :model-value="theme"
+              :options="themeOptions"
+              size="small"
+              :aria-label="t('themeGroupLabel')"
+              @change="handleThemeChange"
+            />
+          </div>
+        </header>
 
-            <div class="px-5 py-4 hairline-b lg:border-b-0 hairline-e">
-              <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiBlocked') }}</div>
-              <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-block)">
-                {{ formatNumber(status.blockedTotal) }}
-              </div>
-              <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
-                {{ t('kpiMcpSub', { count: formatNumber(status.mcpPoisoningBlocked) }) }}
-              </div>
-            </div>
+        <!-- Scrollable Content Container -->
+        <div class="flex-1 lg:overflow-y-auto min-h-0">
+          <main class="p-5 md:p-7 space-y-6 max-w-[1440px] w-full mx-auto">
+            <!-- Feedback Alert -->
+            <el-alert
+              v-if="feedback"
+              :title="feedbackText"
+              :type="feedback.tone === 'error' ? 'error' : feedback.tone === 'warn' ? 'warning' : 'success'"
+              show-icon
+              closable
+              @close="feedback = null"
+            />
 
-            <div class="px-5 py-4 hairline-b lg:border-b-0 lg:hairline-e">
-              <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiHoneyLoot') }}</div>
-              <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-honey)">
-                {{ formatNumber(status.honeyLootHits) }}
-              </div>
-              <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
-                {{ t('kpiDlpSub', { count: formatNumber(status.dlpRedactionsTotal) }) }}
-              </div>
-            </div>
+            <!-- VIEW 1: OVERVIEW -->
+            <template v-if="activeView === 'overview'">
+              <GatewayTopology :status="status" />
 
-            <div class="px-5 py-4 col-span-2 sm:col-span-1">
-              <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiLatency') }}</div>
-              <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--accent-text)">
-                {{ formatNumber(status.avgDecisionUs) }}µs
-              </div>
-              <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
-                {{ t('kpiMaxLatency', { value: formatNumber(status.maxDecisionUs) }) }}
-              </div>
-            </div>
-          </section>
+              <!-- 5-Cell Hairline KPI Grid -->
+              <section class="surface-panel rounded-lg overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+                <div class="px-5 py-4 hairline-b sm:border-b-0 hairline-e">
+                  <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiRequests') }}</div>
+                  <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--text-primary)">
+                    {{ formatNumber(status.requestsTotal) }}
+                  </div>
+                  <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
+                    {{ t('kpiAllowedSub', { count: formatNumber(status.allowedTotal) }) }}
+                  </div>
+                </div>
 
-          <!-- Charts Row -->
-          <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="surface-panel rounded-lg overflow-hidden">
-              <div class="px-5 py-3.5 hairline-b">
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('chartDecisionTitle') }}
-                </h2>
-              </div>
-              <div class="p-4">
-                <div ref="decisionChartEl" class="h-64 w-full"></div>
-              </div>
-            </div>
+                <div class="px-5 py-4 hairline-b sm:border-b-0 lg:hairline-e">
+                  <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiTarpitted') }}</div>
+                  <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-tarpit)">
+                    {{ formatNumber(status.tarpittedTotal) }}
+                  </div>
+                  <div class="text-[11px] mt-1" style="color: var(--text-muted)">
+                    {{ t('kpiIsolatedSub') }}
+                  </div>
+                </div>
 
-            <div class="surface-panel rounded-lg overflow-hidden">
-              <div class="px-5 py-3.5 hairline-b">
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('chartStageTitle') }}
-                </h2>
-              </div>
-              <div class="p-4">
-                <div ref="stageChartEl" class="h-64 w-full"></div>
-              </div>
-            </div>
-          </section>
+                <div class="px-5 py-4 hairline-b lg:border-b-0 hairline-e">
+                  <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiBlocked') }}</div>
+                  <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-block)">
+                    {{ formatNumber(status.blockedTotal) }}
+                  </div>
+                  <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
+                    {{ t('kpiMcpSub', { count: formatNumber(status.mcpPoisoningBlocked) }) }}
+                  </div>
+                </div>
 
-          <!-- Threat Intelligence Table -->
-          <section class="surface-panel rounded-lg overflow-hidden">
-            <div class="px-5 py-3.5 hairline-b flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('threatIntelTitle') }}
-                </h2>
-                <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-                  {{ t('threatIntelSubtitle') }}
-                </p>
-              </div>
-              <a
-                href="/api/v1/report/markdown"
-                target="_blank"
-                rel="noopener"
-                class="gateway-btn-ghost px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
+                <div class="px-5 py-4 hairline-b lg:border-b-0 lg:hairline-e">
+                  <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiHoneyLoot') }}</div>
+                  <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--status-honey)">
+                    {{ formatNumber(status.honeyLootHits) }}
+                  </div>
+                  <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
+                    {{ t('kpiDlpSub', { count: formatNumber(status.dlpRedactionsTotal) }) }}
+                  </div>
+                </div>
+
+                <div class="px-5 py-4 col-span-2 sm:col-span-1">
+                  <div class="text-xs font-medium" style="color: var(--text-muted)">{{ t('kpiLatency') }}</div>
+                  <div class="text-2xl font-semibold mt-1.5 tabular-nums" style="color: var(--accent-text)">
+                    {{ formatNumber(status.avgDecisionUs) }}µs
+                  </div>
+                  <div class="text-[11px] mt-1 tabular-nums" style="color: var(--text-muted)">
+                    {{ t('kpiMaxLatency', { value: formatNumber(status.maxDecisionUs) }) }}
+                  </div>
+                </div>
+              </section>
+
+              <!-- Charts Row -->
+              <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="surface-panel rounded-lg overflow-hidden">
+                  <div class="px-5 py-3.5 hairline-b">
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('chartDecisionTitle') }}
+                    </h2>
+                  </div>
+                  <div class="p-4">
+                    <div ref="decisionChartEl" class="h-64 w-full"></div>
+                  </div>
+                </div>
+
+                <div class="surface-panel rounded-lg overflow-hidden">
+                  <div class="px-5 py-3.5 hairline-b">
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('chartStageTitle') }}
+                    </h2>
+                  </div>
+                  <div class="p-4">
+                    <div ref="stageChartEl" class="h-64 w-full"></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Threat Intelligence Table (Element Plus) -->
+              <section class="surface-panel rounded-lg overflow-hidden">
+                <div class="px-5 py-3.5 hairline-b flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('threatIntelTitle') }}
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted)">
+                      {{ t('threatIntelSubtitle') }}
+                    </p>
+                  </div>
+                  <el-button
+                    tag="a"
+                    href="/api/v1/report/markdown"
+                    target="_blank"
+                    rel="noopener"
+                    size="small"
+                  >
+                    {{ t('exportReport') }}
+                  </el-button>
+                </div>
+
+                <el-table
+                  :data="intelRows"
+                  size="small"
+                  :empty-text="t('threatIntelEmpty')"
+                  style="width: 100%"
+                >
+                  <el-table-column :label="t('colFramework')" width="180">
+                    <template #default="{ row }">
+                      <el-tag
+                        size="small"
+                        effect="plain"
+                        :type="row.isMitre ? 'info' : 'warning'"
+                      >
+                        {{ row.framework }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colTechnique')" min-width="240">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-primary)">{{ row.name }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colHits')" width="120" align="right">
+                    <template #default="{ row }">
+                      <span class="font-semibold tabular-nums" style="color: var(--text-primary)">
+                        {{ formatNumber(row.count) }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </section>
+            </template>
+
+            <!-- VIEW 2: TRAFFIC & FORENSICS -->
+            <template v-else-if="activeView === 'forensics'">
+              <section class="surface-panel rounded-lg overflow-hidden">
+                <div class="px-5 py-3.5 hairline-b flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('eventsTitle') }}
+                    </h2>
+                    <p class="text-xs mt-0.5 tabular-nums" style="color: var(--text-muted)">
+                      {{ t('eventsCountSummary', { shown: formatNumber(filteredEvents.length), total: formatNumber(events.length) }) }}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <el-segmented
+                      v-model="actionFilter"
+                      :options="actionFilterOptions"
+                      size="small"
+                    />
+                    <el-input
+                      v-model="searchQuery"
+                      size="small"
+                      clearable
+                      :prefix-icon="Search"
+                      class="!w-60 max-w-full"
+                      :placeholder="t('searchEventsPlaceholder')"
+                    />
+                  </div>
+                </div>
+
+                <el-table
+                  :data="filteredEvents"
+                  size="small"
+                  highlight-current-row
+                  :empty-text="t('eventsEmpty')"
+                  style="width: 100%"
+                  row-class-name="cursor-pointer"
+                  @row-click="openEventDetail"
+                >
+                  <el-table-column :label="t('colTime')" width="84">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech tabular-nums" style="color: var(--text-muted)">
+                        {{ formatTime(row.timeMs) }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colAction')" width="96">
+                    <template #default="{ row }">
+                      <el-tag size="small" effect="light" :type="actionTagType(row.action)">
+                        {{ localizeAction(row.action) }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colStage')" min-width="115" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span style="color: var(--text-secondary)">{{ localizeStage(row.stage) }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colPathMcp')" min-width="155" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-primary)">
+                        {{ row.path }}
+                        <span v-if="row.mcpTool" style="color: var(--accent-text)"> [{{ row.mcpTool }}]</span>
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colSession')" width="112" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-muted)">{{ row.sessionId }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colLatency')" width="78" align="right">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech tabular-nums" style="color: var(--status-allow)">
+                        {{ formatNumber(row.latencyUs) }}µs
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colMitre')" min-width="120" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--status-dlp)">
+                        {{ row.mitreTechnique || row.owaspLlm || t('notAvailable') }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colRules')" min-width="135" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--status-honey)">
+                        {{ row.matchedRules.join(', ') || t('notAvailable') }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </section>
+
+              <!-- Event Detail Drawer (Element Plus) -->
+              <el-drawer
+                v-model="detailDrawerOpen"
+                :title="t('eventDetailTitle')"
+                size="460px"
               >
-                {{ t('exportReport') }}
-              </a>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-start text-xs">
-                <thead class="hairline-b" style="background-color: var(--bg-subtle); color: var(--text-muted)">
-                  <tr>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colFramework') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colTechnique') }}</th>
-                    <th class="px-5 py-2.5 text-end font-medium">{{ t('colHits') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in intelRows"
-                    :key="row.key"
-                    class="hairline-b last:border-b-0"
-                  >
-                    <td class="px-5 py-2.5 whitespace-nowrap" :style="{ color: row.isMitre ? 'var(--status-dlp)' : 'var(--status-honey)' }">
-                      {{ row.framework }}
-                    </td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--text-primary)">
-                      {{ row.name }}
-                    </td>
-                    <td class="px-5 py-2.5 text-end font-semibold tabular-nums" style="color: var(--text-primary)">
-                      {{ formatNumber(row.count) }}
-                    </td>
-                  </tr>
-                  <tr v-if="!intelRows.length">
-                    <td colspan="3" class="px-5 py-8 text-center" style="color: var(--text-muted)">
-                      {{ t('threatIntelEmpty') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </template>
+                <el-descriptions v-if="selectedEvent" :column="1" border size="small">
+                  <el-descriptions-item :label="t('detailId')">
+                    <span class="font-mono-tech break-all">{{ selectedEvent.id }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailTime')">
+                    <span class="tabular-nums">{{ formatTime(selectedEvent.timeMs, true) }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('colAction')">
+                    <el-tag size="small" effect="light" :type="actionTagType(selectedEvent.action)">
+                      {{ localizeAction(selectedEvent.action) }}
+                    </el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailSession')">
+                    <span class="font-mono-tech">{{ selectedEvent.sessionId }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailMethodPath')">
+                    <span class="font-mono-tech break-all">{{ selectedEvent.method }} {{ selectedEvent.path }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailMcpTool')">
+                    <span class="font-mono-tech">{{ selectedEvent.mcpTool || t('notAvailable') }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailMitre')">
+                    <span class="font-mono-tech" style="color: var(--status-dlp)">
+                      {{ selectedEvent.mitreTactic || t('notAvailable') }} / {{ selectedEvent.mitreTechnique || t('notAvailable') }}
+                    </span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailOwasp')">
+                    <span class="font-mono-tech" style="color: var(--status-honey)">
+                      {{ selectedEvent.owaspLlm || t('notAvailable') }}
+                    </span>
+                  </el-descriptions-item>
+                  <el-descriptions-item :label="t('detailRules')">
+                    <span class="font-mono-tech">{{ selectedEvent.matchedRules.join(', ') || t('notAvailable') }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item v-if="selectedEvent.reason" :label="t('detailReason')">
+                    {{ selectedEvent.reason }}
+                  </el-descriptions-item>
+                </el-descriptions>
 
-        <!-- VIEW 2: TRAFFIC & FORENSICS -->
-        <template v-else-if="activeView === 'forensics'">
-          <section class="surface-panel rounded-lg overflow-hidden">
-            <div class="px-5 py-3.5 hairline-b flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('eventsTitle') }}
-                </h2>
-                <p class="text-xs mt-0.5 tabular-nums" style="color: var(--text-muted)">
-                  {{ t('eventsCountSummary', { shown: formatNumber(filteredEvents.length), total: formatNumber(events.length) }) }}
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex rounded-md p-0.5 surface-subtle">
-                  <button
-                    v-for="f in (['all', 'tarpit', 'block', 'allow'] as const)"
-                    :key="f"
-                    type="button"
-                    @click="actionFilter = f"
-                    class="gateway-link px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap"
-                    :style="
-                      actionFilter === f
-                        ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }
-                        : { color: 'var(--text-muted)' }
-                    "
-                  >
-                    {{ f === 'all' ? t('filterAll') : localizeAction(f) }}
-                  </button>
-                </div>
-                <input
-                  v-model="searchQuery"
-                  type="search"
-                  class="gateway-input rounded-md px-3 py-1.5 text-xs w-60 max-w-full"
-                  :placeholder="t('searchEventsPlaceholder')"
-                />
-              </div>
-            </div>
-
-            <div class="overflow-x-auto">
-              <table class="w-full text-start text-xs">
-                <thead class="hairline-b" style="background-color: var(--bg-subtle); color: var(--text-muted)">
-                  <tr>
-                    <th class="px-2.5 py-2.5 text-start font-medium whitespace-nowrap">{{ t('colTime') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium whitespace-nowrap">{{ t('colAction') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium whitespace-nowrap">{{ t('colStage') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium">{{ t('colPathMcp') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium whitespace-nowrap">{{ t('colSession') }}</th>
-                    <th class="px-2.5 py-2.5 text-end font-medium whitespace-nowrap">{{ t('colLatency') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium whitespace-nowrap">{{ t('colMitre') }}</th>
-                    <th class="px-2.5 py-2.5 text-start font-medium">{{ t('colRules') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="ev in filteredEvents"
-                    :key="ev.id"
-                    @click="toggleEventDetail(ev)"
-                    class="gateway-link hairline-b last:border-b-0 cursor-pointer"
-                    :style="selectedEvent?.id === ev.id ? { backgroundColor: 'var(--accent-soft)' } : undefined"
-                  >
-                    <td class="px-2.5 py-2.5 whitespace-nowrap tabular-nums font-mono-tech" style="color: var(--text-muted)">
-                      {{ formatTime(ev.timeMs) }}
-                    </td>
-                    <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <span
-                        class="inline-block px-2 py-0.5 rounded border text-[11px] font-medium"
-                        :style="actionStyle(ev.action)"
-                      >
-                        {{ localizeAction(ev.action) }}
-                      </span>
-                    </td>
-                    <td class="px-2.5 py-2.5 max-w-[125px] truncate" :title="localizeStage(ev.stage)" style="color: var(--text-secondary)">
-                      {{ localizeStage(ev.stage) }}
-                    </td>
-                    <td class="px-2.5 py-2.5 max-w-[140px] truncate font-mono-tech" :title="ev.mcpTool ? `${ev.path} [${ev.mcpTool}]` : ev.path" style="color: var(--text-primary)">
-                      {{ ev.path }}
-                      <span v-if="ev.mcpTool" style="color: var(--accent-text)"> [{{ ev.mcpTool }}]</span>
-                    </td>
-                    <td class="px-2.5 py-2.5 max-w-[96px] truncate font-mono-tech" :title="ev.sessionId" style="color: var(--text-muted)">
-                      {{ ev.sessionId }}
-                    </td>
-                    <td class="px-2.5 py-2.5 text-end whitespace-nowrap tabular-nums font-mono-tech" style="color: var(--status-allow)">
-                      {{ formatNumber(ev.latencyUs) }}µs
-                    </td>
-                    <td class="px-2.5 py-2.5 max-w-[115px] truncate font-mono-tech" :title="ev.mitreTechnique || ev.owaspLlm || ''" style="color: var(--status-dlp)">
-                      {{ ev.mitreTechnique || ev.owaspLlm || t('notAvailable') }}
-                    </td>
-                    <td class="px-2.5 py-2.5 max-w-[125px] truncate font-mono-tech" :title="ev.matchedRules.join(', ')" style="color: var(--status-honey)">
-                      {{ ev.matchedRules.join(', ') || t('notAvailable') }}
-                    </td>
-                  </tr>
-                  <tr v-if="!filteredEvents.length">
-                    <td colspan="8" class="px-5 py-12 text-center" style="color: var(--text-muted)">
-                      {{ t('eventsEmpty') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Event Detail Panel -->
-            <div v-if="selectedEvent" class="px-5 py-4 hairline-t space-y-3" style="background-color: var(--bg-subtle)">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('eventDetailTitle') }}
-                </div>
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    @click="isolateTarget(selectedEvent.sessionId)"
-                    class="gateway-btn-primary px-3 py-1.5 rounded-md text-xs font-medium"
-                  >
-                    {{ t('isolateThisSession') }}
-                  </button>
-                  <button
-                    type="button"
-                    @click="selectedEvent = null"
-                    class="gateway-btn-ghost px-3 py-1.5 rounded-md text-xs font-medium"
-                  >
-                    {{ t('eventDetailClose') }}
-                  </button>
-                </div>
-              </div>
-
-              <dl class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2.5 text-xs">
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailId') }}</dt>
-                  <dd class="font-mono-tech mt-0.5 break-all" style="color: var(--text-primary)">{{ selectedEvent.id }}</dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailTime') }}</dt>
-                  <dd class="tabular-nums mt-0.5" style="color: var(--text-primary)">{{ formatTime(selectedEvent.timeMs, true) }}</dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailSession') }}</dt>
-                  <dd class="font-mono-tech mt-0.5" style="color: var(--text-primary)">{{ selectedEvent.sessionId }}</dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailMethodPath') }}</dt>
-                  <dd class="font-mono-tech mt-0.5 break-all" style="color: var(--text-primary)">{{ selectedEvent.method }} {{ selectedEvent.path }}</dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailMcpTool') }}</dt>
-                  <dd class="font-mono-tech mt-0.5" style="color: var(--text-primary)">{{ selectedEvent.mcpTool || t('notAvailable') }}</dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailMitre') }}</dt>
-                  <dd class="font-mono-tech mt-0.5" style="color: var(--status-dlp)">
-                    {{ selectedEvent.mitreTactic || t('notAvailable') }} / {{ selectedEvent.mitreTechnique || t('notAvailable') }}
-                  </dd>
-                </div>
-                <div>
-                  <dt style="color: var(--text-muted)">{{ t('detailOwasp') }}</dt>
-                  <dd class="font-mono-tech mt-0.5" style="color: var(--status-honey)">{{ selectedEvent.owaspLlm || t('notAvailable') }}</dd>
-                </div>
-                <div class="md:col-span-2">
-                  <dt style="color: var(--text-muted)">{{ t('detailRules') }}</dt>
-                  <dd class="font-mono-tech mt-0.5" style="color: var(--text-primary)">{{ selectedEvent.matchedRules.join(', ') || t('notAvailable') }}</dd>
-                </div>
-                <div v-if="selectedEvent.reason" class="md:col-span-2 lg:col-span-3">
-                  <dt style="color: var(--text-muted)">{{ t('detailReason') }}</dt>
-                  <dd class="mt-0.5" style="color: var(--text-secondary)">{{ selectedEvent.reason }}</dd>
-                </div>
-              </dl>
-            </div>
-          </section>
-        </template>
-
-        <!-- VIEW 3: POLICY & FLEET -->
-        <template v-else>
-          <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Signed Policy Hot-Reload -->
-            <div class="surface-panel rounded-lg overflow-hidden">
-              <div class="px-5 py-3.5 hairline-b">
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('policyBundleTitle') }}
-                </h2>
-                <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-                  {{ t('policyBundleSubtitle') }}
-                </p>
-              </div>
-              <div class="p-5 space-y-4">
-                <div class="grid grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <div style="color: var(--text-muted)">{{ t('activeVersionLabel') }}</div>
-                    <div class="font-mono-tech font-semibold mt-0.5" style="color: var(--text-primary)">
-                      {{ status.bundleId }} v{{ status.bundleVersion }}
-                    </div>
+                <template #footer>
+                  <div class="flex items-center justify-end gap-2">
+                    <el-button size="small" @click="detailDrawerOpen = false">
+                      {{ t('eventDetailClose') }}
+                    </el-button>
+                    <el-button
+                      v-if="selectedEvent"
+                      type="primary"
+                      size="small"
+                      @click="isolateTarget(selectedEvent.sessionId)"
+                    >
+                      {{ t('isolateThisSession') }}
+                    </el-button>
                   </div>
-                  <div>
-                    <div style="color: var(--text-muted)">{{ t('policyReloadsLabel') }}</div>
-                    <div class="font-mono-tech font-semibold mt-0.5 tabular-nums" style="color: var(--text-primary)">
-                      {{ formatNumber(status.policyReloads) }}
-                    </div>
-                  </div>
-                  <div class="col-span-2">
-                    <div style="color: var(--text-muted)">{{ t('activeEtagLabel') }}</div>
-                    <div class="font-mono-tech mt-0.5 break-all" style="color: var(--accent-text)">
-                      {{ status.bundleEtag || t('notAvailable') }}
-                    </div>
-                  </div>
-                  <div class="col-span-2">
-                    <div style="color: var(--text-muted)">{{ t('verifyingKeyLabel') }}</div>
-                    <div class="font-mono-tech mt-0.5 break-all text-[11px]" style="color: var(--text-secondary)">
-                      {{ status.verifyingKeyHex || t('notAvailable') }}
-                    </div>
-                  </div>
-                </div>
+                </template>
+              </el-drawer>
+            </template>
 
-                <div class="flex flex-wrap items-center gap-2 pt-3 hairline-t">
-                  <input
-                    v-model="bundlePath"
-                    type="text"
-                    class="gateway-input rounded-md px-3 py-1.5 text-xs font-mono-tech flex-1 min-w-[180px]"
-                    :placeholder="t('bundlePlaceholder')"
-                  />
-                  <button
-                    type="button"
-                    @click="reloadBundle"
-                    class="gateway-btn-primary px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
-                  >
-                    {{ t('hotReload') }}
-                  </button>
-                  <button
-                    type="button"
-                    @click="triggerBroadcastReload"
-                    class="gateway-btn-ghost px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
-                  >
-                    {{ t('broadcastReload') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Session Micro-Isolation & Panic Breaker -->
-            <div class="surface-panel rounded-lg overflow-hidden">
-              <div class="px-5 py-3.5 hairline-b">
-                <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                  {{ t('containmentTitle') }}
-                </h2>
-                <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-                  {{ t('containmentSubtitle') }}
-                </p>
-              </div>
-              <div class="p-5 space-y-5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <input
-                    v-model="isolateId"
-                    type="text"
-                    @keyup.enter="isolateTarget()"
-                    class="gateway-input rounded-md px-3 py-1.5 text-xs font-mono-tech flex-1 min-w-[180px]"
-                    :placeholder="t('isolatePlaceholder')"
-                  />
-                  <button
-                    type="button"
-                    @click="isolateTarget()"
-                    class="gateway-btn-ghost px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
-                    :style="{ color: 'var(--status-tarpit)', borderColor: 'color-mix(in srgb, var(--status-tarpit) 40%, transparent)' }"
-                  >
-                    {{ t('isolateButton') }}
-                  </button>
-                </div>
-
-                <div class="pt-4 hairline-t space-y-3">
-                  <div class="flex items-start justify-between gap-4">
-                    <div>
-                      <div class="text-xs font-semibold" style="color: var(--text-primary)">
-                        {{ t('panicLabel') }}
+            <!-- VIEW 3: POLICY & FLEET -->
+            <template v-else>
+              <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Live Rule Updates -->
+                <div class="surface-panel rounded-lg overflow-hidden">
+                  <div class="px-5 py-3.5 hairline-b">
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('policyBundleTitle') }}
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted)">
+                      {{ t('policyBundleSubtitle') }}
+                    </p>
+                  </div>
+                  <div class="p-5 space-y-4">
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <div style="color: var(--text-muted)">{{ t('activeVersionLabel') }}</div>
+                        <div class="font-mono-tech font-semibold mt-0.5" style="color: var(--text-primary)">
+                          {{ status.bundleId }} v{{ status.bundleVersion }}
+                        </div>
                       </div>
-                      <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-                        {{ t('panicDescription') }}
-                      </p>
+                      <div>
+                        <div style="color: var(--text-muted)">{{ t('policyReloadsLabel') }}</div>
+                        <div class="font-mono-tech font-semibold mt-0.5 tabular-nums" style="color: var(--text-primary)">
+                          {{ formatNumber(status.policyReloads) }}
+                        </div>
+                      </div>
+                      <div class="col-span-2">
+                        <div style="color: var(--text-muted)">{{ t('activeEtagLabel') }}</div>
+                        <div class="font-mono-tech mt-0.5 break-all" style="color: var(--accent-text)">
+                          {{ status.bundleEtag || t('notAvailable') }}
+                        </div>
+                      </div>
+                      <div class="col-span-2">
+                        <div style="color: var(--text-muted)">{{ t('verifyingKeyLabel') }}</div>
+                        <div class="font-mono-tech mt-0.5 break-all text-[11px]" style="color: var(--text-secondary)">
+                          {{ status.verifyingKeyHex || t('notAvailable') }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 pt-3 hairline-t">
+                      <el-input
+                        v-model="bundlePath"
+                        size="small"
+                        class="flex-1 min-w-[180px]"
+                        :placeholder="t('bundlePlaceholder')"
+                      />
+                      <el-button type="primary" size="small" @click="reloadBundle">
+                        {{ t('hotReload') }}
+                      </el-button>
+                      <el-button size="small" @click="triggerBroadcastReload">
+                        {{ t('broadcastReload') }}
+                      </el-button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    @click="togglePanic"
-                    class="px-4 py-2 rounded-md text-xs font-medium whitespace-nowrap border gateway-link"
-                    :style="
-                      status.panicEnabled
-                        ? {
-                            backgroundColor: 'var(--status-allow-bg)',
-                            borderColor: 'color-mix(in srgb, var(--status-allow) 40%, transparent)',
-                            color: 'var(--status-allow)',
-                          }
-                        : {
-                            backgroundColor: 'var(--status-block-bg)',
-                            borderColor: 'color-mix(in srgb, var(--status-block) 40%, transparent)',
-                            color: 'var(--status-block)',
-                          }
-                    "
-                  >
-                    {{ status.panicEnabled ? t('panicDisable') : t('panicEnable') }}
-                  </button>
                 </div>
-              </div>
-            </div>
-          </section>
 
-          <!-- Signed Bundle History Table -->
-          <section class="surface-panel rounded-lg overflow-hidden">
-            <div class="px-5 py-3.5 hairline-b">
-              <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                {{ t('bundleHistoryTitle') }}
-              </h2>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-start text-xs">
-                <thead class="hairline-b" style="background-color: var(--bg-subtle); color: var(--text-muted)">
-                  <tr>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colBundleId') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colVersion') }}</th>
-                    <th class="px-5 py-2.5 text-end font-medium">{{ t('colRulesCount') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colEtag') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colDigest') }}</th>
-                    <th class="px-5 py-2.5 text-end font-medium">{{ t('colPublishedAt') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="b in bundleHistory"
-                    :key="b.etag"
-                    class="hairline-b last:border-b-0"
-                  >
-                    <td class="px-5 py-2.5 font-mono-tech font-medium" style="color: var(--text-primary)">{{ b.bundleId }}</td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--accent-text)">v{{ b.version }}</td>
-                    <td class="px-5 py-2.5 text-end tabular-nums" style="color: var(--text-secondary)">
-                      {{ t('rulesCount', { count: formatNumber(b.ruleCount) }) }}
-                    </td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--text-muted)">{{ b.etag }}</td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--text-muted)">
-                      {{ b.sha256 ? b.sha256.slice(0, 16) : t('notAvailable') }}
-                    </td>
-                    <td class="px-5 py-2.5 text-end tabular-nums" style="color: var(--text-muted)">
-                      {{ formatTime(b.createdAtMs, true) }}
-                    </td>
-                  </tr>
-                  <tr v-if="!bundleHistory.length">
-                    <td colspan="6" class="px-5 py-8 text-center" style="color: var(--text-muted)">
-                      {{ t('bundleHistoryEmpty') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+                <!-- Session Ban & Emergency Stop -->
+                <div class="surface-panel rounded-lg overflow-hidden">
+                  <div class="px-5 py-3.5 hairline-b">
+                    <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                      {{ t('containmentTitle') }}
+                    </h2>
+                    <p class="text-xs mt-0.5" style="color: var(--text-muted)">
+                      {{ t('containmentSubtitle') }}
+                    </p>
+                  </div>
+                  <div class="p-5 space-y-5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <el-input
+                        v-model="isolateId"
+                        size="small"
+                        class="flex-1 min-w-[180px]"
+                        :placeholder="t('isolatePlaceholder')"
+                        @keyup.enter="isolateTarget()"
+                      />
+                      <el-button type="warning" plain size="small" @click="isolateTarget()">
+                        {{ t('isolateButton') }}
+                      </el-button>
+                    </div>
 
-          <!-- Connected Gateway Nodes Fleet Table -->
-          <section class="surface-panel rounded-lg overflow-hidden">
-            <div class="px-5 py-3.5 hairline-b">
-              <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
-                {{ t('fleetTitle') }}
-              </h2>
-              <p class="text-xs mt-0.5" style="color: var(--text-muted)">
-                {{ t('fleetSubtitle') }}
-              </p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-start text-xs">
-                <thead class="hairline-b" style="background-color: var(--bg-subtle); color: var(--text-muted)">
-                  <tr>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colAgentId') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colHostname') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colPlatform') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colAgentBundle') }}</th>
-                    <th class="px-5 py-2.5 text-start font-medium">{{ t('colAgentMode') }}</th>
-                    <th class="px-5 py-2.5 text-end font-medium">{{ t('colHeartbeat') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="ag in agents"
-                    :key="ag.agentId"
-                    class="hairline-b last:border-b-0"
-                  >
-                    <td class="px-5 py-2.5 font-mono-tech font-medium" style="color: var(--text-primary)">{{ ag.agentId }}</td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--text-secondary)">{{ ag.hostname || t('notAvailable') }}</td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--text-muted)">
-                      {{ ag.os || '-' }} / {{ ag.arch || '-' }}
-                    </td>
-                    <td class="px-5 py-2.5 font-mono-tech" style="color: var(--accent-text)">
-                      {{ ag.activeBundleVersion || t('notAvailable') }}
-                    </td>
-                    <td class="px-5 py-2.5 whitespace-nowrap">
-                      <span
-                        class="inline-block px-2 py-0.5 rounded border text-[11px] font-medium"
-                        :style="
-                          isAgentOnline(ag.lastHeartbeatMs)
-                            ? {
-                                color: 'var(--status-allow)',
-                                backgroundColor: 'var(--status-allow-bg)',
-                                borderColor: 'color-mix(in srgb, var(--status-allow) 30%, transparent)',
-                              }
-                            : {
-                                color: 'var(--text-muted)',
-                                backgroundColor: 'var(--bg-subtle)',
-                                borderColor: 'var(--border-hairline)',
-                              }
-                        "
+                    <div class="pt-4 hairline-t space-y-3">
+                      <div>
+                        <div class="text-xs font-semibold" style="color: var(--text-primary)">
+                          {{ t('panicLabel') }}
+                        </div>
+                        <p class="text-xs mt-0.5" style="color: var(--text-muted)">
+                          {{ t('panicDescription') }}
+                        </p>
+                      </div>
+                      <el-button
+                        :type="status.panicEnabled ? 'success' : 'danger'"
+                        plain
+                        size="small"
+                        @click="togglePanic"
                       >
-                        {{ isAgentOnline(ag.lastHeartbeatMs) ? t('agentOnline') : t('agentStale') }}
+                        {{ status.panicEnabled ? t('panicDisable') : t('panicEnable') }}
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Rule Release History (Element Plus) -->
+              <section class="surface-panel rounded-lg overflow-hidden">
+                <div class="px-5 py-3.5 hairline-b">
+                  <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                    {{ t('bundleHistoryTitle') }}
+                  </h2>
+                </div>
+                <el-table
+                  :data="bundleHistory"
+                  size="small"
+                  :empty-text="t('bundleHistoryEmpty')"
+                  style="width: 100%"
+                >
+                  <el-table-column :label="t('colBundleId')" min-width="150">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech font-medium" style="color: var(--text-primary)">{{ row.bundleId }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colVersion')" width="96">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--accent-text)">v{{ row.version }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colRulesCount')" width="96" align="right">
+                    <template #default="{ row }">
+                      {{ t('rulesCount', { count: formatNumber(row.ruleCount) }) }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colEtag')" min-width="170" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-muted)">{{ row.etag }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colDigest')" min-width="150" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-muted)">
+                        {{ row.sha256 ? row.sha256.slice(0, 16) : t('notAvailable') }}
                       </span>
-                    </td>
-                    <td class="px-5 py-2.5 text-end tabular-nums" style="color: var(--text-muted)">
-                      {{ formatTime(ag.lastHeartbeatMs, true) }}
-                    </td>
-                  </tr>
-                  <tr v-if="!agents.length">
-                    <td colspan="6" class="px-5 py-8 text-center" style="color: var(--text-muted)">
-                      {{ t('fleetEmpty') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </template>
-      </main>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colPublishedAt')" width="150" align="right">
+                    <template #default="{ row }">
+                      <span class="tabular-nums" style="color: var(--text-muted)">
+                        {{ formatTime(row.createdAtMs, true) }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </section>
+
+              <!-- Connected Nodes (Element Plus) -->
+              <section class="surface-panel rounded-lg overflow-hidden">
+                <div class="px-5 py-3.5 hairline-b">
+                  <h2 class="text-sm font-semibold" style="color: var(--text-primary)">
+                    {{ t('fleetTitle') }}
+                  </h2>
+                  <p class="text-xs mt-0.5" style="color: var(--text-muted)">
+                    {{ t('fleetSubtitle') }}
+                  </p>
+                </div>
+                <el-table
+                  :data="agents"
+                  size="small"
+                  :empty-text="t('fleetEmpty')"
+                  style="width: 100%"
+                >
+                  <el-table-column :label="t('colAgentId')" min-width="140">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech font-medium" style="color: var(--text-primary)">{{ row.agentId }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colHostname')" min-width="140" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-secondary)">{{ row.hostname || t('notAvailable') }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colPlatform')" width="130">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--text-muted)">
+                        {{ row.os || '-' }} / {{ row.arch || '-' }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colAgentBundle')" width="100">
+                    <template #default="{ row }">
+                      <span class="font-mono-tech" style="color: var(--accent-text)">
+                        {{ row.activeBundleVersion || t('notAvailable') }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colAgentMode')" width="100">
+                    <template #default="{ row }">
+                      <el-tag
+                        size="small"
+                        effect="light"
+                        :type="isAgentOnline(row.lastHeartbeatMs) ? 'success' : 'info'"
+                      >
+                        {{ isAgentOnline(row.lastHeartbeatMs) ? t('agentOnline') : t('agentStale') }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('colHeartbeat')" width="150" align="right">
+                    <template #default="{ row }">
+                      <span class="tabular-nums" style="color: var(--text-muted)">
+                        {{ formatTime(row.lastHeartbeatMs, true) }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </section>
+            </template>
+          </main>
+        </div>
+      </div>
     </div>
-  </div>
+  </el-config-provider>
 </template>
