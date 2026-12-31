@@ -6,12 +6,16 @@
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod alerts;
 pub mod experts;
 pub mod memory;
 pub mod patrol;
 pub mod skills;
+pub mod team;
 
+pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
 pub use experts::{builtin_experts, find_expert, SecurityExpert};
 pub use memory::{ThreatMemoryEntry, ThreatMemoryStore};
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
+pub use team::{IncidentPlaybookReport, SecurityTeamCoordinator};

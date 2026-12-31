@@ -1,0 +1,218 @@
+//! Multi-agent incident-response team coordinator (benchmarked from Octop's AgentTeams).
+//!
+//! Orchestrates all 4 specialist skills (`threat-hunt`, `ioc-extract`,
+//! `posture-audit`, `auto-harden`) into a single unified [`IncidentPlaybookReport`]
+//! with computed threat level, executive summary, prioritized actions, and
+//! Markdown export.
+
+use crate::skills::{SkillContext, SkillRegistry, SkillReport};
+use chrono::Utc;
+use matesec_core::Result;
+use serde::{Deserialize, Serialize};
+
+/// Unified report produced by [`SecurityTeamCoordinator::run_incident_response_playbook`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IncidentPlaybookReport {
+    pub generated_at: String,
+    /// `LOW` | `ELEVATED` | `HIGH` | `CRITICAL`
+    pub threat_level: String,
+    pub posture_score: i32,
+    pub executive_summary: String,
+    pub skill_reports: Vec<SkillReport>,
+    pub recommended_actions: Vec<String>,
+}
+
+impl IncidentPlaybookReport {
+    /// Render a crisp Markdown executive report suitable for SOC tickets or PRs.
+    pub fn to_markdown(&self) -> String {
+        let mut md = String::new();
+        md.push_str("# MateSec Autonomous Incident-Response Playbook Report\n\n");
+        md.push_str(&format!("- **Generated At**: `{}`\n", self.generated_at));
+        md.push_str(&format!("- **Threat Level**: **{}**\n", self.threat_level));
+        md.push_str(&format!("- **Posture Score**: `{}/100`\n\n", self.posture_score));
+        md.push_str("## Executive Summary\n\n");
+        md.push_str(&format!("{}\n\n", self.executive_summary));
+
+        md.push_str("## Specialist Skill Findings\n\n");
+        for rep in &self.skill_reports {
+            md.push_str(&format!(
+                "### {} (`{}`) — Score: {}/100\n\n{}\n\n",
+                rep.title, rep.skill_id, rep.score, rep.summary
+            ));
+            for f in &rep.findings {
+                md.push_str(&format!("- {f}\n"));
+            }
+            md.push('\n');
+        }
+
+        md.push_str("## Recommended Remediation Actions\n\n");
+        for (i, act) in self.recommended_actions.iter().enumerate() {
+            md.push_str(&format!("{}. {}\n", i + 1, act));
+        }
+        md
+    }
+}
+
+/// Coordinator running a full multi-expert security incident response playbook.
+pub struct SecurityTeamCoordinator;
+
+impl SecurityTeamCoordinator {
+    pub fn run_incident_response_playbook(
+        ctx: &SkillContext<'_>,
+    ) -> Result<IncidentPlaybookReport> {
+        let registry = SkillRegistry::default_registry();
+        let order = ["threat-hunt", "ioc-extract", "posture-audit", "auto-harden"];
+        let mut reports = Vec::with_capacity(order.len());
+        for skill_id in order {
+            reports.push(registry.run(skill_id, ctx)?);
+        }
+
+        let posture_score = reports
+            .iter()
+            .find(|r| r.skill_id == "posture-audit")
+            .map(|r| r.score)
+            .unwrap_or(0);
+        let honey_count = reports
+            .iter()
+            .find(|r| r.skill_id == "ioc-extract")
+            .and_then(|r| r.artifacts.get("honey_loot_sessions"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let isolated_count = reports
+            .iter()
+            .find(|r| r.skill_id == "ioc-extract")
+            .and_then(|r| r.artifacts.get("isolated_sessions"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let tech_count = reports
+            .iter()
+            .find(|r| r.skill_id == "threat-hunt")
+            .and_then(|r| r.artifacts.get("techniques"))
+            .and_then(|v| v.as_object())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        let candidate_count = reports
+            .iter()
+            .find(|r| r.skill_id == "auto-harden")
+            .and_then(|r| r.artifacts.get("candidate_rules"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+
+        let threat_level = if honey_count > 0 {
+            "CRITICAL"
+        } else if isolated_count >= 2 || tech_count >= 3 {
+            "HIGH"
+        } else if tech_count >= 1 {
+            "ELEVATED"
+        } else {
+            "LOW"
+        }
+        .to_string();
+
+        let mut actions = Vec::new();
+        if honey_count > 0 {
+            actions.push(format!(
+                "Rotate exposed internal credentials and investigate {honey_count} Honey-LOOT replay session(s) immediately."
+            ));
+        }
+        if isolated_count > 0 {
+            actions.push(format!(
+                "Audit and keep {isolated_count} micro-isolated session(s) contained until root-cause review completes."
+            ));
+        }
+        if candidate_count > 0 {
+            actions.push(format!(
+                "Review and hot-reload {candidate_count} CEL-validated candidate rule(s) generated by auto-harden."
+            ));
+        }
+        if posture_score < 90 {
+            actions.push(format!(
+                "Close OWASP LLM / MITRE coverage gaps flagged by posture-audit (current score {posture_score}/100)."
+            ));
+        }
+        if actions.is_empty() {
+            actions.push("No active threats detected. Continue passive ThreatMemory patrol.".to_string());
+        }
+
+        let summary = format!(
+            "Threat level {threat_level}: {tech_count} distinct MITRE techniques observed, {isolated_count} session(s) isolated, {honey_count} Honey-LOOT replay(s), posture score {posture_score}/100."
+        );
+
+        Ok(IncidentPlaybookReport {
+            generated_at: Utc::now().to_rfc3339(),
+            threat_level,
+            posture_score,
+            executive_summary: summary,
+            skill_reports: reports,
+            recommended_actions: actions,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::ThreatMemoryStore;
+    use matesec_core::{load_bundle_from_dir, MateSecExtension, OcsfSecurityEvent};
+    use matesec_storage::AuditStore;
+    use std::path::PathBuf;
+
+    #[test]
+    fn coordinator_runs_all_specialists_and_exports_markdown() {
+        let store = AuditStore::open_in_memory().expect("store");
+        let memory = ThreatMemoryStore::open_in_memory().expect("mem");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("bundles")
+            .join("default");
+        let bundle = load_bundle_from_dir(&dir).expect("bundle");
+
+        let ev = OcsfSecurityEvent::new(
+            "agent-t".into(),
+            "Honey-LOOT replay".into(),
+            "replay".into(),
+            5,
+            "10.0.0.8".into(),
+            "127.0.0.1:19000".into(),
+            "s-red".into(),
+            "curl".into(),
+            MateSecExtension {
+                action: "tarpit".into(),
+                engine_stage: "l1_cel".into(),
+                decision_latency_us: 180,
+                matched_rules: vec!["P001_HONEY_LOOT_REPLAY".into()],
+                matched_tags: vec!["honey_loot_replay".into()],
+                request_method: "GET".into(),
+                request_path: "/api/data".into(),
+                mcp_method: String::new(),
+                mcp_tool: String::new(),
+                honey_loot_triggered: true,
+                session_isolated: true,
+                req_rate_rpm: 2,
+                bundle_version: "1.0.0".into(),
+                mitre_tactic: "TA0006 Credential Access".into(),
+                mitre_technique: "T1078 Valid Accounts".into(),
+                owasp_llm: "LLM02 Sensitive Info Disclosure".into(),
+            },
+        );
+        store.record_event(&ev).expect("record");
+
+        let ctx = SkillContext {
+            store: &store,
+            memory: &memory,
+            bundle: Some(&bundle),
+        };
+        let report = SecurityTeamCoordinator::run_incident_response_playbook(&ctx)
+            .expect("playbook succeeds");
+        assert_eq!(report.threat_level, "CRITICAL");
+        assert_eq!(report.skill_reports.len(), 4);
+        assert_eq!(report.posture_score, 100);
+        let md = report.to_markdown();
+        assert!(md.contains("MateSec Autonomous Incident-Response Playbook Report"));
+        assert!(md.contains("CRITICAL"));
+    }
+}
