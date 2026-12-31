@@ -4,18 +4,27 @@ import { ElMessage } from 'element-plus'
 import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
 import ModelsPanel from '../components/agents/ModelsPanel.vue'
 import HarnessPanel from '../components/agents/HarnessPanel.vue'
+import McpSlmPanel from '../components/agents/McpSlmPanel.vue'
+import VendorConnectorsPanel from '../components/agents/VendorConnectorsPanel.vue'
 import { useI18n } from '../i18n'
 import type {
   ActiveModelPoolItem,
   HarnessConfigItem,
   HarnessDryRunInput,
   HarnessTraceItem,
+  McpGuardLogItem,
+  McpInspectInput,
+  McpServerItem,
   ModelProviderItem,
   ProviderPresetItem,
   SecurityExpertItem,
+  SecuritySlmItem,
   SecurityTeamItem,
+  SecurityVendorTemplateItem,
+  SlmActiveConfigItem,
   TeamRunResult,
   TransportAdapter,
+  VendorConnectorItem,
 } from '../transport/adapter'
 
 const props = defineProps<{
@@ -24,7 +33,19 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const activeTab = ref<'experts' | 'models' | 'harness'>('experts')
+const activeTab = ref<'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'>('experts')
+const slms = ref<SecuritySlmItem[]>([])
+const activeSlm = ref<SlmActiveConfigItem>({
+  active_model_id: 'qwen3guard-stream-0.6b',
+  endpoint_override: 'http://127.0.0.1:11434',
+  timeout_ms: 300,
+  fallback_enabled: true,
+})
+const mcpServers = ref<McpServerItem[]>([])
+const mcpLogs = ref<McpGuardLogItem[]>([])
+const lastMcpResult = ref<McpGuardLogItem | null>(null)
+const vendorCatalog = ref<SecurityVendorTemplateItem[]>([])
+const vendorConnectors = ref<VendorConnectorItem[]>([])
 const experts = ref<SecurityExpertItem[]>([])
 const teams = ref<SecurityTeamItem[]>([])
 const lastTeamRun = ref<TeamRunResult | null>(null)
@@ -65,7 +86,7 @@ const harnessTraces = ref<HarnessTraceItem[]>([])
 const lastTrace = ref<HarnessTraceItem | null>(null)
 
 async function loadAll() {
-  const [ex, tm, pr, pv, pl, hc, tr] = await Promise.all([
+  const [ex, tm, pr, pv, pl, hc, tr, sc, sa, ms, ml, vc, vcn] = await Promise.all([
     props.adapter.listExperts().catch(() => experts.value),
     props.adapter.listTeams().catch(() => teams.value),
     props.adapter.listProviderPresets().catch(() => presets.value),
@@ -73,6 +94,12 @@ async function loadAll() {
     props.adapter.getActiveModelPool().catch(() => pool.value),
     props.adapter.getHarnessConfig().catch(() => harnessConfig.value),
     props.adapter.listHarnessTraces(12).catch(() => harnessTraces.value),
+    props.adapter.listSecuritySlms().catch(() => slms.value),
+    props.adapter.getActiveSlm().catch(() => activeSlm.value),
+    props.adapter.listMcpServers().catch(() => mcpServers.value),
+    props.adapter.listMcpGuardLogs(15).catch(() => mcpLogs.value),
+    props.adapter.listVendorCatalog().catch(() => vendorCatalog.value),
+    props.adapter.listVendorConnectors().catch(() => vendorConnectors.value),
   ])
   experts.value = ex
   teams.value = tm
@@ -81,8 +108,110 @@ async function loadAll() {
   pool.value = pl
   harnessConfig.value = hc
   harnessTraces.value = tr
+  slms.value = sc
+  activeSlm.value = sa
+  mcpServers.value = ms
+  mcpLogs.value = ml
+  vendorCatalog.value = vc
+  vendorConnectors.value = vcn
   if (!lastTrace.value && tr.length) {
     lastTrace.value = tr[0]
+  }
+  if (!lastMcpResult.value && ml.length) {
+    lastMcpResult.value = ml[0]
+  }
+}
+
+async function handleSetActiveSlm(modelId: string) {
+  try {
+    activeSlm.value = await props.adapter.saveActiveSlm({
+      ...activeSlm.value,
+      active_model_id: modelId,
+    })
+    ElMessage.success(t('slmActivatedMsg', { model: modelId }))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSaveMcpServer(srv: McpServerItem, isNew: boolean) {
+  try {
+    await props.adapter.saveMcpServer(srv, isNew)
+    ElMessage.success(t('mcpServerSavedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDeleteMcpServer(id: string) {
+  const res = await props.adapter.deleteMcpServer(id)
+  if (res.ok) {
+    ElMessage.success(t('mcpServerDeletedMsg'))
+    await loadAll()
+  } else {
+    ElMessage.error(res.message || t('notAvailable'))
+  }
+}
+
+async function handleProbeMcpServer(id: string) {
+  try {
+    const res = await props.adapter.probeMcpServer(id)
+    if (res.ok) ElMessage.success(`${id}: ${res.status} (${res.latency_ms}ms)`)
+    else ElMessage.warning(`${id}: ${res.message}`)
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleInspectMcp(input: McpInspectInput) {
+  try {
+    lastMcpResult.value = await props.adapter.inspectMcpRealtime(input)
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSaveVendor(conn: VendorConnectorItem, isNew: boolean) {
+  try {
+    await props.adapter.saveVendorConnector(conn, isNew)
+    ElMessage.success(t('vendorsSavedMsg'))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDeleteVendor(id: string) {
+  const res = await props.adapter.deleteVendorConnector(id)
+  if (res.ok) {
+    ElMessage.success(t('vendorsDeletedMsg'))
+    await loadAll()
+  } else {
+    ElMessage.error(res.message || t('notAvailable'))
+  }
+}
+
+async function handleProbeVendor(id: string) {
+  try {
+    const res = await props.adapter.probeVendorConnector(id)
+    if (res.ok) ElMessage.success(`${id}: ${res.status} (${res.latency_ms}ms)`)
+    else ElMessage.warning(`${id}: ${res.message}`)
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleDispatchVendor(id: string) {
+  try {
+    const res = await props.adapter.dispatchVendorTest(id)
+    ElMessage.success(t('vendorsDispatchOkMsg', { format: res.format.toUpperCase(), count: res.dispatched_count }))
+    await loadAll()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
   }
 }
 
@@ -266,6 +395,32 @@ onMounted(loadAll)
           @save="handleSaveHarness"
           @reset-guards="handleResetGuards"
           @dry-run="handleDryRun"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabMcpSlm')" name="mcp-slm">
+        <McpSlmPanel
+          :slms="slms"
+          :active-slm="activeSlm"
+          :servers="mcpServers"
+          :logs="mcpLogs"
+          :last-result="lastMcpResult"
+          @set-active-slm="handleSetActiveSlm"
+          @save-server="handleSaveMcpServer"
+          @delete-server="handleDeleteMcpServer"
+          @probe-server="handleProbeMcpServer"
+          @inspect="handleInspectMcp"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabVendorEcosystem')" name="vendors">
+        <VendorConnectorsPanel
+          :catalog="vendorCatalog"
+          :connectors="vendorConnectors"
+          @save="handleSaveVendor"
+          @delete="handleDeleteVendor"
+          @probe="handleProbeVendor"
+          @dispatch-test="handleDispatchVendor"
         />
       </el-tab-pane>
     </el-tabs>

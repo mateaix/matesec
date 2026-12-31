@@ -77,7 +77,7 @@ web/src/
 │   ├── incident/                 # IncidentHeroHeader, IncidentSummaryCard, AttackRelationshipGraph,
 │   │                             # ResponsePlaybookCard, AnalystNotesCard, EventTimelineCard, AuditTrailCard
 │   └── policy/                   # PolicyReloadCard, ContainmentCard, BundleHistoryCard, FleetNodesCard
-│   └── agents/                   # ExpertsPanel, ExpertEditorDrawer, ModelsPanel, ProviderEditorDrawer, HarnessPanel
+│   └── agents/                   # ExpertsPanel, ExpertEditorDrawer, ModelsPanel, ProviderEditorDrawer, HarnessPanel, McpSlmPanel, McpServerDrawer, VendorConnectorsPanel, VendorConnectorDrawer
 └── views/                        # OverviewView, EventsView, IncidentDetailView, AgentStudioView, PolicyView
 ```
 
