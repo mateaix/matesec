@@ -251,6 +251,128 @@ export interface HarnessDryRunInput {
   expert_id?: string
 }
 
+export interface SecuritySlmItem {
+  id: string
+  name: string
+  vendor: string
+  runtime: string
+  quantization: string
+  params: string
+  size_mb: number
+  est_cpu_latency_ms: number
+  languages: string
+  mcp_roles: string[]
+  hf_repo: string
+  ollama_tag?: string
+  recommended: boolean
+  description: string
+}
+
+export interface SlmActiveConfigItem {
+  active_model_id: string
+  endpoint_override: string
+  timeout_ms: number
+  fallback_enabled: boolean
+  updated_at_ms?: number
+}
+
+export interface SecurityVendorTemplateItem {
+  id: string
+  vendor: string
+  product: string
+  region: 'cn' | 'global' | 'oss' | string
+  category: string
+  protocols: string[]
+  default_format: string
+  default_endpoint: string
+  auth_type: string
+  supports_mcp: boolean
+  description: string
+}
+
+export interface VendorConnectorItem {
+  id: string
+  vendor_id: string
+  name: string
+  vendor: string
+  product: string
+  region: string
+  category: string
+  endpoint: string
+  format: string
+  api_token: string
+  enabled: boolean
+  auto_dispatch: boolean
+  health_status: string
+  last_latency_ms: number
+  dispatched_count: number
+  updated_at_ms: number
+}
+
+export interface VendorDispatchResult {
+  ok: boolean
+  connector_id: string
+  product: string
+  format: string
+  payload: string
+  dispatched_count: number
+}
+
+export interface McpServerItem {
+  id: string
+  name: string
+  transport: string
+  endpoint: string
+  bound_slm_id: string
+  defense_action: string
+  guard_tool_poisoning: boolean
+  guard_rug_pull: boolean
+  enabled: boolean
+  tools: string[]
+  health_status: string
+  last_latency_ms: number
+  inspected_count: number
+  blocked_count: number
+  updated_at_ms: number
+}
+
+export interface SlmCategoryScoreItem {
+  category: string
+  score: number
+}
+
+export interface McpGuardLogItem {
+  trace_id: string
+  created_at_ms: number
+  server_id: string
+  method: string
+  tool_name: string
+  session_id: string
+  model_id: string
+  runtime_mode: string
+  latency_us: number
+  risk_score: number
+  action: string
+  categories: SlmCategoryScoreItem[]
+  matched_signals: string[]
+  sanitized_preview?: string
+  explanation: string
+  harness_outcome: string
+  assigned_expert_id: string
+  assigned_expert_name: string
+  recommended_playbook: string[]
+  vendor_fanout: { connector_id: string; product: string; format: string; payload_preview: string }[]
+}
+
+export interface McpInspectInput {
+  server_id: string
+  method?: string
+  tool_name: string
+  payload: string
+  slm_model_id?: string
+  session_id?: string
+}
+
 export interface TransportAdapter {
   readonly kind: 'tauri-ipc' | 'http-ws'
   getStatus(): Promise<NodeStatus>
@@ -287,6 +409,22 @@ export interface TransportAdapter {
   resetToolGuardRules(): Promise<HarnessConfigItem>
   runHarnessDryRun(input: HarnessDryRunInput): Promise<HarnessTraceItem>
   listHarnessTraces(limit?: number): Promise<HarnessTraceItem[]>
+  // Security SLMs, 30 Global/CN Vendors & Real-Time MCP Bridge
+  listSecuritySlms(): Promise<SecuritySlmItem[]>
+  getActiveSlm(): Promise<SlmActiveConfigItem>
+  saveActiveSlm(cfg: SlmActiveConfigItem): Promise<SlmActiveConfigItem>
+  listVendorCatalog(region?: string): Promise<SecurityVendorTemplateItem[]>
+  listVendorConnectors(): Promise<VendorConnectorItem[]>
+  saveVendorConnector(conn: VendorConnectorItem, isNew?: boolean): Promise<VendorConnectorItem>
+  deleteVendorConnector(id: string): Promise<{ ok: boolean; message?: string }>
+  probeVendorConnector(id: string): Promise<ProbeResultItem>
+  dispatchVendorTest(id: string, summary?: string, mitre?: string): Promise<VendorDispatchResult>
+  listMcpServers(): Promise<McpServerItem[]>
+  saveMcpServer(srv: McpServerItem, isNew?: boolean): Promise<McpServerItem>
+  deleteMcpServer(id: string): Promise<{ ok: boolean; message?: string }>
+  probeMcpServer(id: string): Promise<ProbeResultItem>
+  inspectMcpRealtime(input: McpInspectInput): Promise<McpGuardLogItem>
+  listMcpGuardLogs(limit?: number): Promise<McpGuardLogItem[]>
 }
 
 interface TauriWindow extends Window {
@@ -407,6 +545,23 @@ export class TauriIpcAdapter implements TransportAdapter {
   async resetToolGuardRules(): Promise<HarnessConfigItem> { throw new Error('hub-only') }
   async runHarnessDryRun(): Promise<HarnessTraceItem> { throw new Error('hub-only') }
   async listHarnessTraces(): Promise<HarnessTraceItem[]> { return [] }
+  async listSecuritySlms(): Promise<SecuritySlmItem[]> { return [] }
+  async getActiveSlm(): Promise<SlmActiveConfigItem> {
+    return { active_model_id: 'qwen3guard-stream-0.6b', endpoint_override: '', timeout_ms: 300, fallback_enabled: true }
+  }
+  async saveActiveSlm(cfg: SlmActiveConfigItem): Promise<SlmActiveConfigItem> { return cfg }
+  async listVendorCatalog(): Promise<SecurityVendorTemplateItem[]> { return [] }
+  async listVendorConnectors(): Promise<VendorConnectorItem[]> { return [] }
+  async saveVendorConnector(conn: VendorConnectorItem): Promise<VendorConnectorItem> { return conn }
+  async deleteVendorConnector() { return { ok: false, message: 'hub-only' } }
+  async probeVendorConnector(): Promise<ProbeResultItem> { return { ok: false, status: 'offline', latency_ms: 0, message: 'hub-only' } }
+  async dispatchVendorTest(): Promise<VendorDispatchResult> { throw new Error('hub-only') }
+  async listMcpServers(): Promise<McpServerItem[]> { return [] }
+  async saveMcpServer(srv: McpServerItem): Promise<McpServerItem> { return srv }
+  async deleteMcpServer() { return { ok: false, message: 'hub-only' } }
+  async probeMcpServer(): Promise<ProbeResultItem> { return { ok: false, status: 'offline', latency_ms: 0, message: 'hub-only' } }
+  async inspectMcpRealtime(): Promise<McpGuardLogItem> { throw new Error('hub-only') }
+  async listMcpGuardLogs(): Promise<McpGuardLogItem[]> { return [] }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -676,6 +831,102 @@ export class HttpWsAdapter implements TransportAdapter {
   async listHarnessTraces(limit = 10): Promise<HarnessTraceItem[]> {
     const data = await this.requestJson<{ traces?: HarnessTraceItem[] }>(`/api/v1/harness/traces?limit=${limit}`)
     return Array.isArray(data.traces) ? data.traces : []
+  }
+
+  async listSecuritySlms(): Promise<SecuritySlmItem[]> {
+    const data = await this.requestJson<{ slms?: SecuritySlmItem[] }>('/api/v1/slm/catalog')
+    return Array.isArray(data.slms) ? data.slms : []
+  }
+
+  async getActiveSlm(): Promise<SlmActiveConfigItem> {
+    return this.requestJson<SlmActiveConfigItem>('/api/v1/slm/active')
+  }
+
+  async saveActiveSlm(cfg: SlmActiveConfigItem): Promise<SlmActiveConfigItem> {
+    return this.requestJson<SlmActiveConfigItem>('/api/v1/slm/active', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    })
+  }
+
+  async listVendorCatalog(region?: string): Promise<SecurityVendorTemplateItem[]> {
+    const q = region && region !== 'all' ? `?region=${encodeURIComponent(region)}` : ''
+    const data = await this.requestJson<{ vendors?: SecurityVendorTemplateItem[] }>(`/api/v1/vendors/catalog${q}`)
+    return Array.isArray(data.vendors) ? data.vendors : []
+  }
+
+  async listVendorConnectors(): Promise<VendorConnectorItem[]> {
+    const data = await this.requestJson<{ connectors?: VendorConnectorItem[] }>('/api/v1/vendors/connectors')
+    return Array.isArray(data.connectors) ? data.connectors : []
+  }
+
+  async saveVendorConnector(conn: VendorConnectorItem, isNew = false): Promise<VendorConnectorItem> {
+    const url = isNew ? '/api/v1/vendors/connectors' : `/api/v1/vendors/connectors/${encodeURIComponent(conn.id)}`
+    return this.requestJson<VendorConnectorItem>(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(conn),
+    })
+  }
+
+  async deleteVendorConnector(id: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/vendors/connectors/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    return { ok: res.ok, message: data.error ? String(data.error) : undefined }
+  }
+
+  async probeVendorConnector(id: string): Promise<ProbeResultItem> {
+    return this.requestJson<ProbeResultItem>(`/api/v1/vendors/connectors/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    })
+  }
+
+  async dispatchVendorTest(id: string, summary?: string, mitre?: string): Promise<VendorDispatchResult> {
+    return this.requestJson<VendorDispatchResult>(`/api/v1/vendors/connectors/${encodeURIComponent(id)}/dispatch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary, mitre }),
+    })
+  }
+
+  async listMcpServers(): Promise<McpServerItem[]> {
+    const data = await this.requestJson<{ servers?: McpServerItem[] }>('/api/v1/mcp/servers')
+    return Array.isArray(data.servers) ? data.servers : []
+  }
+
+  async saveMcpServer(srv: McpServerItem, isNew = false): Promise<McpServerItem> {
+    const url = isNew ? '/api/v1/mcp/servers' : `/api/v1/mcp/servers/${encodeURIComponent(srv.id)}`
+    return this.requestJson<McpServerItem>(url, {
+      method: isNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(srv),
+    })
+  }
+
+  async deleteMcpServer(id: string): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => ({}))
+    return { ok: res.ok, message: data.error ? String(data.error) : undefined }
+  }
+
+  async probeMcpServer(id: string): Promise<ProbeResultItem> {
+    return this.requestJson<ProbeResultItem>(`/api/v1/mcp/servers/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    })
+  }
+
+  async inspectMcpRealtime(input: McpInspectInput): Promise<McpGuardLogItem> {
+    return this.requestJson<McpGuardLogItem>('/api/v1/mcp/inspect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  }
+
+  async listMcpGuardLogs(limit = 15): Promise<McpGuardLogItem[]> {
+    const data = await this.requestJson<{ logs?: McpGuardLogItem[] }>(`/api/v1/mcp/logs?limit=${limit}`)
+    return Array.isArray(data.logs) ? data.logs : []
   }
 }
 

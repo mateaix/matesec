@@ -416,4 +416,49 @@ export interface Messages {
   harnessOutcomeConfirm: string
   harnessOutcomeBlocked: string
   harnessOutcomeLoopBroken: string
+
+  // Real-Time MCP + Security SLMs & Global/CN Vendor Connectors
+  tabMcpSlm: string
+  tabVendorEcosystem: string
+  slmSectionTitle: string
+  slmActiveBadge: string
+  slmUseActiveBtn: string
+  slmActivatedMsg: string
+  slmLatencyLabel: string
+  mcpServersTitle: string
+  mcpAddServerBtn: string
+  mcpTransportLabel: string
+  mcpDefenseActionLabel: string
+  mcpGuardPoisonLabel: string
+  mcpGuardRugPullLabel: string
+  mcpInspectedLabel: string
+  mcpBlockedLabel: string
+  mcpServerSavedMsg: string
+  mcpServerDeletedMsg: string
+  mcpPlaygroundTitle: string
+  mcpPresetPoison: string
+  mcpPresetPi: string
+  mcpPresetExfil: string
+  mcpPresetBenign: string
+  mcpPayloadLabel: string
+  mcpRunInspectBtn: string
+  mcpAssignedExpertLabel: string
+  mcpFanoutLabel: string
+  mcpLogsTitle: string
+  vendorsConnectedTitle: string
+  vendorsMarketplaceTitle: string
+  vendorsRegionAll: string
+  vendorsRegionCn: string
+  vendorsRegionGlobal: string
+  vendorsRegionOss: string
+  vendorsSearchPlaceholder: string
+  vendorsConnectBtn: string
+  vendorsFormatLabel: string
+  vendorsTokenLabel: string
+  vendorsAutoDispatchLabel: string
+  vendorsDispatchTestBtn: string
+  vendorsDispatchOkMsg: string
+  vendorsSavedMsg: string
+  vendorsDeletedMsg: string
+  vendorsMcpReadyTag: string
 }
