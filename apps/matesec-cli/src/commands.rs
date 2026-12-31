@@ -3,8 +3,11 @@
 
 use crate::i18n::{normalize_locale, SUPPORTED_LOCALES};
 use crate::state::{default_state_path, load_state, save_state_atomic, CliState};
-use matesec_agent::{builtin_experts, find_expert, SkillContext, SkillRegistry, ThreatMemoryStore};
-use matesec_core::bundle::generate_keypair_hex;
+use matesec_agent::{
+    builtin_experts, find_expert, SecurityTeamCoordinator, SkillContext, SkillRegistry,
+    ThreatMemoryStore,
+};
+use matesec_core::bundle::{diff_bundles, generate_keypair_hex};
 use matesec_core::{load_bundle_auto, MateSecError, OcsfSecurityEvent, PathLayout, Result};
 use matesec_engine::{HotReloadEngine, RequestContext};
 use matesec_ipc::{send_request, IpcRequest};
@@ -615,5 +618,62 @@ pub fn cmd_memory_recall(db_path: PathBuf, query: &str, limit: usize, json_out: 
             e.confidence, e.seen_count, truncate(&e.key, 28), truncate(&e.mitre_tag, 24), e.summary
         );
     }
+    Ok(())
+}
+
+/// Run the 4-expert SecurityTeamCoordinator incident-response playbook.
+pub fn cmd_playbook_run(
+    bundle_path: PathBuf,
+    db_path: PathBuf,
+    out_path: Option<PathBuf>,
+    json_out: bool,
+) -> Result<()> {
+    let store = AuditStore::open(&db_path)?;
+    let memory = ThreatMemoryStore::open(&db_path)?;
+    let bundle = load_bundle_auto(&bundle_path, None, true).ok();
+    let ctx = SkillContext {
+        store: &store,
+        memory: &memory,
+        bundle: bundle.as_ref(),
+    };
+    let report = SecurityTeamCoordinator::run_incident_response_playbook(&ctx)?;
+
+    if let Some(ref dest) = out_path {
+        if let Some(parent) = dest.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        std::fs::write(dest, report.to_markdown())?;
+    }
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+    } else {
+        println!("{}", report.to_markdown());
+        if let Some(dest) = out_path {
+            println!("Saved Markdown report to {}", dest.display());
+        }
+    }
+    Ok(())
+}
+
+/// Compare two policy bundles and display added/removed/modified rules.
+pub fn cmd_policy_diff(old_path: PathBuf, new_path: PathBuf, json_out: bool) -> Result<()> {
+    let old_b = load_bundle_auto(&old_path, None, true)?;
+    let new_b = load_bundle_auto(&new_path, None, true)?;
+    let diff = diff_bundles(&old_b, &new_b);
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&diff).unwrap_or_default());
+        return Ok(());
+    }
+    println!("Bundle Diff: {} -> {}", diff.old_version, diff.new_version);
+    println!("  + L0 rules    : {:?}", diff.added_l0_rules);
+    println!("  - L0 rules    : {:?}", diff.removed_l0_rules);
+    println!("  + CEL policies: {:?}", diff.added_policies);
+    println!("  ~ CEL modified: {:?}", diff.modified_policies);
+    println!("  - CEL policies: {:?}", diff.removed_policies);
+    println!("  + Honey-LOOT  : {:?}", diff.added_honey_loot);
+    println!("  - Honey-LOOT  : {:?}", diff.removed_honey_loot);
     Ok(())
 }

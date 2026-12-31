@@ -5,7 +5,9 @@
 use crate::commands::cmd_doctor;
 use crate::i18n::{normalize_locale, tr, SUPPORTED_LOCALES};
 use crate::state::{default_state_path, load_state, save_state_atomic};
-use matesec_agent::{builtin_experts, SkillContext, SkillRegistry, ThreatMemoryStore};
+use matesec_agent::{
+    builtin_experts, SecurityTeamCoordinator, SkillContext, SkillRegistry, ThreatMemoryStore,
+};
 use matesec_core::{load_bundle_auto, OcsfSecurityEvent, Result};
 use matesec_engine::{HotReloadEngine, RequestContext};
 use matesec_ipc::{send_request, IpcRequest};
@@ -75,6 +77,7 @@ impl ReplSession {
                 let _ = writeln!(out, "  /doctor                         Run local health diagnostics");
                 let _ = writeln!(out, "  /expert [id]                    List experts or switch active security expert");
                 let _ = writeln!(out, "  /skill [run <id>]               List or run autonomous defense skills");
+                let _ = writeln!(out, "  /playbook                       Run 4-expert incident-response playbook");
                 let _ = writeln!(out, "  /memory [query]                 List or recall ThreatMemory entries");
                 let _ = writeln!(out, "  /lang <code>                    Switch language ({})", SUPPORTED_LOCALES.join(", "));
                 let _ = writeln!(out, "  /theme dark|light               Switch theme preference");
@@ -366,6 +369,39 @@ impl ReplSession {
                         _ => {
                             let _ = writeln!(out, "Failed opening SQLite DB at {}", self.db_path.display());
                         }
+                    }
+                }
+            }
+            "/playbook" => {
+                match (
+                    AuditStore::open(&self.db_path),
+                    ThreatMemoryStore::open(&self.db_path),
+                ) {
+                    (Ok(store), Ok(memory)) => {
+                        let bundle = load_bundle_auto(&self.bundle_path, None, true).ok();
+                        let ctx = SkillContext {
+                            store: &store,
+                            memory: &memory,
+                            bundle: bundle.as_ref(),
+                        };
+                        match SecurityTeamCoordinator::run_incident_response_playbook(&ctx) {
+                            Ok(rep) => {
+                                let _ = writeln!(
+                                    out,
+                                    "[PLAYBOOK {}] posture={}/100 — {}",
+                                    rep.threat_level, rep.posture_score, rep.executive_summary
+                                );
+                                for a in &rep.recommended_actions {
+                                    let _ = writeln!(out, "  * {a}");
+                                }
+                            }
+                            Err(e) => {
+                                let _ = writeln!(out, "Playbook error: {e}");
+                            }
+                        }
+                    }
+                    _ => {
+                        let _ = writeln!(out, "Failed opening SQLite DB at {}", self.db_path.display());
                     }
                 }
             }

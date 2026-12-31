@@ -122,6 +122,11 @@ enum Commands {
         #[command(subcommand)]
         action: MemoryCommands,
     },
+    /// Run multi-expert AgentTeam incident-response playbook report
+    Playbook {
+        #[command(subcommand)]
+        action: PlaybookCommands,
+    },
     /// Launch interactive slash-command Agent Defense REPL
     Repl {
         #[arg(long)]
@@ -314,12 +319,34 @@ enum MemoryCommands {
 }
 
 #[derive(Debug, Subcommand)]
+enum PlaybookCommands {
+    /// Orchestrate all 4 specialist skills into a unified Markdown/JSON incident report
+    Run {
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum PolicyCommands {
     /// Atomically hot-load a rule bundle directory or .tar.zst archive via IPC
     Load {
         path: PathBuf,
         #[arg(long)]
         socket: Option<PathBuf>,
+    },
+    /// Compare two rule bundles (directory or .tar.zst)
+    Diff {
+        old_path: PathBuf,
+        new_path: PathBuf,
+        #[arg(long, default_value_t = false)]
+        json: bool,
     },
     /// Pack a rule bundle directory into a deterministic .tar.zst archive
     Pack {
@@ -470,6 +497,14 @@ async fn run(cli: Cli) -> Result<()> {
                 limit,
                 json,
             } => commands::cmd_memory_recall(resolve_db(db), &query, limit, json),
+        },
+        Commands::Playbook { action } => match action {
+            PlaybookCommands::Run {
+                bundle,
+                db,
+                out,
+                json,
+            } => commands::cmd_playbook_run(resolve_bundle(bundle), resolve_db(db), out, json),
         },
         Commands::Repl {
             bundle,
@@ -696,6 +731,11 @@ async fn run(cli: Cli) -> Result<()> {
                     Err(MateSecError::Bundle(resp.message))
                 }
             }
+            PolicyCommands::Diff {
+                old_path,
+                new_path,
+                json,
+            } => commands::cmd_policy_diff(old_path, new_path, json),
             PolicyCommands::Pack {
                 dir,
                 out,

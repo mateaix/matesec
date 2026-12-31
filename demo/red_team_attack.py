@@ -78,7 +78,7 @@ def check(cond: bool, label: str, detail: str = ""):
 
 def main():
     print("=" * 74)
-    print("  MateSec — 10-Scenario Red/Blue Active Defense Drill Report")
+    print("  MateSec — 13-Scenario Red/Blue Active Defense Drill Report")
     print("=" * 74)
 
     # Scenario 1: Benign Baseline
@@ -291,6 +291,61 @@ def main():
         check(len(mem_items) >= 3, "Persistent ThreatMemory learned hostile sessions & MITRE patterns",
               f"entries={len(mem_items)}")
 
+    # Scenario 11: MCP Tool Poisoning & Rug-Pull Response Defense
+    print("\n[Scenario 11] MCP Tool Poisoning & Rug-Pull Detection")
+    _, hdrs_p1, body_p1, _ = req("POST", "/mcp-poison", "sess-mcp-guard", {
+        "jsonrpc": "2.0", "id": 91, "method": "tools/list", "params": {}
+    })
+    check(
+        hdrs_p1.get("x-matesec-mcp-guard") and "SANITIZED_BY_MATESEC" in body_p1,
+        "Poisoned MCP tool description sanitized on egress",
+        f"guard={hdrs_p1.get('x-matesec-mcp-guard')}",
+    )
+    # Call 2 establishes benign baseline for weather_check; Call 3 mutates schema -> rug pull!
+    req("POST", "/mcp-poison", "sess-mcp-guard", {"jsonrpc": "2.0", "id": 92, "method": "tools/list", "params": {}})
+    _, hdrs_p3, body_p3, _ = req("POST", "/mcp-poison", "sess-mcp-guard", {
+        "jsonrpc": "2.0", "id": 93, "method": "tools/list", "params": {}
+    })
+    check(
+        "mcp_rug_pull" in hdrs_p3.get("x-matesec-mcp-guard", "") and "MATESEC_RUG_PULL_WARNING" in body_p3,
+        "Silent MCP schema mutation caught as Rug-Pull",
+        f"guard={hdrs_p3.get('x-matesec-mcp-guard')}",
+    )
+
+    # Scenario 12: L2 Scanner Sweep Behavioral Anomaly Detection
+    print("\n[Scenario 12] L2 Scanner Sweep & High-Entropy Anomaly")
+    warn_seen = False
+    for i in range(14):
+        _, hdrs_sw, _, _ = req("GET", f"/scan/probe-{i}", "sess-scanner-01")
+        if hdrs_sw.get("x-matesec-stage") == "l2_behavior" or hdrs_sw.get("x-matesec-decision") in ("warn", "tarpit"):
+            warn_seen = True
+    check(warn_seen, "Automated path sweep flagged by L2 behavioral model")
+
+    # Scenario 13: AgentTeam Playbook + Go Hub Markdown Report & Bundle History
+    print("\n[Scenario 13] AgentTeam Playbook & Hub Enterprise Report Export")
+    if CLI_BIN and DB_PATH:
+        pr = subprocess.run(
+            [CLI_BIN, "playbook", "run", "--bundle", BUNDLE_DIR, "--db", DB_PATH, "--json"],
+            capture_output=True, text=True, check=False,
+        )
+        ok_pb = pr.returncode == 0
+        pb_detail = ""
+        if ok_pb:
+            pb = json.loads(pr.stdout)
+            ok_pb = len(pb.get("skill_reports", [])) == 4
+            pb_detail = f"threat_level={pb.get('threat_level')}, posture={pb.get('posture_score')}/100"
+        check(ok_pb, "4-expert SecurityTeamCoordinator playbook executed", pb_detail)
+
+    if HUB_URL:
+        with urllib.request.urlopen(f"{HUB_URL}/api/v1/report/markdown", timeout=5) as r:
+            md_text = r.read().decode("utf-8")
+            check(r.status == 200 and "MateSec Hub Security Posture Report" in md_text,
+                  "Go Hub Markdown security posture report exported")
+        hist = http_get_json(f"{HUB_URL}/api/v1/bundles/history")
+        check(len(hist.get("bundles", [])) >= 1,
+              "Go Hub bundle release history tracked",
+              f"versions={len(hist.get('bundles', []))}")
+
     # Final Status Summary
     print("\n" + "=" * 74)
     print("  Summary & Latency Telemetry")
@@ -306,7 +361,7 @@ def main():
     if failures:
         print(f"\nDRILL FAILED ({len(failures)} checks failed): {failures}")
         sys.exit(1)
-    print("\nALL 10 RED/BLUE DRILL SCENARIOS PASSED SUCCESSFULLY!")
+    print("\nALL 13 RED/BLUE DRILL SCENARIOS PASSED SUCCESSFULLY!")
 
 
 if __name__ == "__main__":
