@@ -623,7 +623,8 @@ body {
   padding: 0 8px 0 24px;
 }
 
-[dir="rtl"] .toolbar-theme-segmented.el-segmented {
+[dir="rtl"] .toolbar-theme-segmented.el-segmented,
+[dir="rtl"] .soc-region-segmented.el-segmented {
   direction: ltr;
 }
 

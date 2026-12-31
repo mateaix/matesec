@@ -134,11 +134,11 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
             <el-tag v-if="c.api_token" size="small" effect="plain" type="success" class="font-mono-tech">{{ c.api_token }}</el-tag>
             <el-tag size="small" effect="plain" class="tabular-nums">{{ c.dispatched_count }}</el-tag>
           </div>
-          <div class="px-4 h-11 hairline-t flex items-center justify-end gap-1.5" style="background-color: var(--bg-subtle)">
-            <el-button text size="small" :icon="Promotion" @click="emit('dispatchTest', c.id)">{{ t('vendorsDispatchTestBtn') }}</el-button>
-            <el-button text size="small" :icon="Connection" @click="emit('probe', c.id)">{{ t('providerProbeBtn') }}</el-button>
-            <el-button text size="small" :icon="Setting" @click="openEditConnector(c)">{{ t('providerConfigBtn') }}</el-button>
-            <el-button text type="danger" size="small" :icon="Delete" @click="emit('delete', c.id)" />
+          <div class="px-3 h-11 hairline-t flex items-center justify-end gap-0.5 flex-wrap" style="background-color: var(--bg-subtle)">
+            <el-button text size="small" class="!px-1.5" :icon="Promotion" @click="emit('dispatchTest', c.id)">{{ t('vendorsDispatchTestBtn') }}</el-button>
+            <el-button text size="small" class="!px-1.5" :icon="Connection" @click="emit('probe', c.id)">{{ t('providerProbeBtn') }}</el-button>
+            <el-button text size="small" class="!px-1.5" :icon="Setting" @click="openEditConnector(c)">{{ t('providerConfigBtn') }}</el-button>
+            <el-button text type="danger" size="small" class="!px-1.5" :icon="Delete" @click="emit('delete', c.id)" />
           </div>
         </el-card>
       </div>
@@ -150,8 +150,10 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
         <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
           {{ t('vendorsMarketplaceTitle') }}
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <el-segmented v-model="regionFilter" :options="regionOptions" size="small" />
+        <div class="flex items-center gap-2 flex-wrap max-w-full">
+          <div class="overflow-x-auto max-w-full">
+            <el-segmented v-model="regionFilter" :options="regionOptions" size="small" class="soc-region-segmented" />
+          </div>
           <el-input
             v-model="query"
             size="small"
@@ -191,10 +193,10 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
             </p>
           </div>
           <div class="px-4 h-10 mt-3 hairline-t flex items-center justify-between gap-2" style="background-color: var(--bg-subtle)">
-            <span class="text-[11px] font-mono-tech uppercase" style="color: var(--text-muted)">
+            <span class="text-[10.5px] font-mono-tech uppercase truncate min-w-0" style="color: var(--text-muted)">
               {{ v.default_format }} · {{ v.protocols.join('/') }}
             </span>
-            <el-button text type="primary" size="small" :icon="Plus" @click.stop="openFromTemplate(v)">
+            <el-button size="small" type="primary" plain class="shrink-0 !px-2.5 !h-6" :icon="Plus" @click.stop="openFromTemplate(v)">
               {{ t('vendorsConnectBtn') }}
             </el-button>
           </div>
