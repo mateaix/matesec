@@ -9,6 +9,7 @@
 pub mod alerts;
 pub mod connectors;
 pub mod experts;
+pub mod fusion;
 pub mod harness;
 pub mod memory;
 pub mod models;
@@ -23,6 +24,7 @@ pub use connectors::{
     SecurityVendorTemplate, VendorConnectorConfig,
 };
 pub use experts::{builtin_experts, find_expert, ExpertStore, SecurityExpert};
+pub use fusion::{McpFusionDecision, McpRealtimeRequest, SecurityFusionEngine, VendorFanoutPreview};
 pub use harness::{
     bundled_tool_guard_rules, CompactionConfig, HarnessConfig, HarnessDryRunInput, HarnessRunner,
     HarnessStore, HarnessTrace, HarnessTraceStep, RetryBudget, RuntimeLimitsConfig,
