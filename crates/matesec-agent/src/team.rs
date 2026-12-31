@@ -7,8 +7,212 @@
 
 use crate::skills::{SkillContext, SkillRegistry, SkillReport};
 use chrono::Utc;
-use matesec_core::Result;
+use matesec_core::{MateSecError, Result};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// Configurable squad of collaborating security experts (benchmarked from Octop Teams).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SecurityTeamProfile {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub lead_expert_id: String,
+    pub member_expert_ids: Vec<String>,
+    /// `sequential` | `parallel` | `supervisor`
+    pub routing_strategy: String,
+    #[serde(default)]
+    pub builtin: bool,
+    #[serde(default = "default_team_enabled")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub updated_at_ms: i64,
+}
+
+fn default_team_enabled() -> bool {
+    true
+}
+
+/// Built-in MateSec security expert squads.
+pub fn builtin_teams() -> Vec<SecurityTeamProfile> {
+    let now_ms = Utc::now().timestamp_millis();
+    vec![
+        SecurityTeamProfile {
+            id: "zero-trust-soc-squad".to_string(),
+            name: "Zero-Trust SOC Squad".to_string(),
+            description: "Primary defense team pairing Zero-Trust enforcement, offline low-latency WAF, and continuous OWASP/CEL rule auditing.".to_string(),
+            lead_expert_id: "sentinel-zero-trust".to_string(),
+            member_expert_ids: vec![
+                "sentinel-zero-trust".to_string(),
+                "intranet-waf".to_string(),
+                "redteam-auditor".to_string(),
+            ],
+            routing_strategy: "supervisor".to_string(),
+            builtin: true,
+            enabled: true,
+            updated_at_ms: now_ms,
+        },
+        SecurityTeamProfile {
+            id: "deception-redblue-squad".to_string(),
+            name: "Deception Red/Blue Squad".to_string(),
+            description: "Counter-intelligence team focused on Tarpit entrapment, Honey-LOOT replay tracking, and adversarial posture scoring.".to_string(),
+            lead_expert_id: "deception-hunter".to_string(),
+            member_expert_ids: vec![
+                "deception-hunter".to_string(),
+                "redteam-auditor".to_string(),
+            ],
+            routing_strategy: "sequential".to_string(),
+            builtin: true,
+            enabled: true,
+            updated_at_ms: now_ms,
+        },
+    ]
+}
+
+/// Persistent SQLite WAL store for security expert squads.
+#[derive(Clone)]
+pub struct TeamStore {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl TeamStore {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let conn = Connection::open(path)
+            .map_err(|e| MateSecError::Storage(format!("failed opening teams db: {e}")))?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| MateSecError::Storage(format!("failed opening teams memory db: {e}")))?;
+        Self::init(conn)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS agent_teams (
+                 id TEXT PRIMARY KEY,
+                 builtin INTEGER NOT NULL DEFAULT 0,
+                 enabled INTEGER NOT NULL DEFAULT 1,
+                 payload_json TEXT NOT NULL,
+                 updated_at_ms INTEGER NOT NULL
+             );",
+        )
+        .map_err(|e| MateSecError::Storage(format!("agent_teams schema failed: {e}")))?;
+
+        let store = Self {
+            conn: Arc::new(Mutex::new(conn)),
+        };
+        for team in builtin_teams() {
+            if store.get(&team.id)?.is_none() {
+                store.upsert(&team)?;
+            }
+        }
+        Ok(store)
+    }
+
+    fn lock_conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn list(&self) -> Result<Vec<SecurityTeamProfile>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM agent_teams ORDER BY builtin DESC, id ASC")
+            .map_err(|e| MateSecError::Storage(format!("failed listing teams: {e}")))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| MateSecError::Storage(format!("failed mapping teams: {e}")))?;
+        let mut out = Vec::new();
+        for raw in rows.flatten() {
+            if let Ok(team) = serde_json::from_str::<SecurityTeamProfile>(&raw) {
+                out.push(team);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Option<SecurityTeamProfile>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM agent_teams WHERE id = ?1")
+            .map_err(|e| MateSecError::Storage(format!("failed preparing team get: {e}")))?;
+        let mut rows = stmt
+            .query(params![id.trim()])
+            .map_err(|e| MateSecError::Storage(format!("failed querying team: {e}")))?;
+        if let Some(row) = rows
+            .next()
+            .map_err(|e| MateSecError::Storage(format!("failed reading team row: {e}")))?
+        {
+            let raw: String = row
+                .get(0)
+                .map_err(|e| MateSecError::Storage(format!("invalid team row: {e}")))?;
+            let team = serde_json::from_str::<SecurityTeamProfile>(&raw)
+                .map_err(|e| MateSecError::Storage(format!("invalid team json: {e}")))?;
+            Ok(Some(team))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn upsert(&self, incoming: &SecurityTeamProfile) -> Result<SecurityTeamProfile> {
+        let id = incoming.id.trim();
+        if id.is_empty() {
+            return Err(MateSecError::Config("team id cannot be empty".to_string()));
+        }
+        let mut team = incoming.clone();
+        team.id = id.to_string();
+        team.updated_at_ms = Utc::now().timestamp_millis();
+        if let Some(existing) = self.get(id)? {
+            team.builtin = existing.builtin;
+        }
+        let json = serde_json::to_string(&team)
+            .map_err(|e| MateSecError::Storage(format!("failed serializing team: {e}")))?;
+        let conn = self.lock_conn();
+        conn.execute(
+            "INSERT INTO agent_teams (id, builtin, enabled, payload_json, updated_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+               enabled = excluded.enabled,
+               payload_json = excluded.payload_json,
+               updated_at_ms = excluded.updated_at_ms",
+            params![
+                team.id,
+                if team.builtin { 1i64 } else { 0i64 },
+                if team.enabled { 1i64 } else { 0i64 },
+                json,
+                team.updated_at_ms
+            ],
+        )
+        .map_err(|e| MateSecError::Storage(format!("failed saving team: {e}")))?;
+        Ok(team)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<bool> {
+        if let Some(team) = self.get(id)? {
+            if team.builtin {
+                return Err(MateSecError::Config(format!(
+                    "cannot delete built-in team '{id}'"
+                )));
+            }
+        }
+        let conn = self.lock_conn();
+        let affected = conn
+            .execute("DELETE FROM agent_teams WHERE id = ?1", params![id.trim()])
+            .map_err(|e| MateSecError::Storage(format!("failed deleting team: {e}")))?;
+        Ok(affected > 0)
+    }
+}
 
 /// Unified report produced by [`SecurityTeamCoordinator::run_incident_response_playbook`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,5 +418,31 @@ mod tests {
         let md = report.to_markdown();
         assert!(md.contains("MateSec Autonomous Incident-Response Playbook Report"));
         assert!(md.contains("CRITICAL"));
+    }
+
+    #[test]
+    fn team_store_seeds_creates_and_protects_builtins() {
+        let store = TeamStore::open_in_memory().expect("open team store");
+        let list = store.list().expect("list teams");
+        assert_eq!(list.len(), 2);
+
+        let err = store.delete("zero-trust-soc-squad").unwrap_err();
+        assert!(err.to_string().contains("built-in"));
+
+        store
+            .upsert(&SecurityTeamProfile {
+                id: "custom-triage".to_string(),
+                name: "Custom Triage".to_string(),
+                description: "Rapid triage squad".to_string(),
+                lead_expert_id: "intranet-waf".to_string(),
+                member_expert_ids: vec!["intranet-waf".to_string()],
+                routing_strategy: "parallel".to_string(),
+                builtin: false,
+                enabled: true,
+                updated_at_ms: 0,
+            })
+            .expect("create team");
+        assert_eq!(store.list().expect("list").len(), 3);
+        assert!(store.delete("custom-triage").expect("delete custom"));
     }
 }

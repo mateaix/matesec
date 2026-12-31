@@ -16,7 +16,7 @@ pub mod skills;
 pub mod team;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
-pub use experts::{builtin_experts, find_expert, SecurityExpert};
+pub use experts::{builtin_experts, find_expert, ExpertStore, SecurityExpert};
 pub use harness::{
     bundled_tool_guard_rules, CompactionConfig, HarnessConfig, HarnessDryRunInput, HarnessRunner,
     HarnessStore, HarnessTrace, HarnessTraceStep, RetryBudget, RuntimeLimitsConfig,
@@ -30,4 +30,4 @@ pub use models::{
 };
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
-pub use team::{IncidentPlaybookReport, SecurityTeamCoordinator};
+pub use team::{builtin_teams, IncidentPlaybookReport, SecurityTeamCoordinator, SecurityTeamProfile, TeamStore};
