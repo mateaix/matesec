@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod commands;
+mod ecosystem_commands;
 mod hub_sync;
 mod i18n;
 mod repl;
@@ -127,6 +128,21 @@ enum Commands {
     Harness {
         #[command(subcommand)]
         action: HarnessCommands,
+    },
+    /// Manage real-time Security Small Language Models (ONNX / Ollama)
+    Slm {
+        #[command(subcommand)]
+        action: SlmCommands,
+    },
+    /// Manage 30 Global & Domestic (CN) security vendor connectors
+    Vendor {
+        #[command(subcommand)]
+        action: VendorCommands,
+    },
+    /// Manage SLM-guarded real-time MCP server bindings & inspection
+    McpBridge {
+        #[command(subcommand)]
+        action: McpBridgeCommands,
     },
     /// List or execute autonomous defense skills (threat-hunt, ioc-extract, posture-audit, auto-harden)
     Skill {
@@ -455,6 +471,134 @@ enum TeamCommands {
         id: String,
         #[arg(long)]
         bundle: Option<PathBuf>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SlmCommands {
+    /// List all 10 curated real-time Security SLMs
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Select the active Security SLM for real-time MCP inspection
+    SetActive {
+        model_id: String,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Inspect an MCP tool call/response using the selected Security SLM
+    Inspect {
+        #[arg(long)]
+        tool: String,
+        #[arg(long)]
+        payload: String,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum VendorCommands {
+    /// List all 30 Global / Domestic (CN) / Open-Source security vendor templates
+    Catalog {
+        #[arg(long)]
+        region: Option<String>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// List configured security vendor connectors
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Connect a security vendor from the 30-product catalog
+    Add {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        vendor_id: String,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        token: Option<String>,
+        #[arg(long)]
+        format: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Remove a configured vendor connector
+    Remove {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Preview a formatted alert payload (OCSF/CEF/LEEF/JSON) for a connector
+    TestDispatch {
+        id: String,
+        #[arg(long, default_value = "High-risk MCP prompt injection blocked")]
+        summary: String,
+        #[arg(long, default_value = "LLM01")]
+        mitre: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum McpBridgeCommands {
+    /// List SLM-guarded MCP server bindings
+    List {
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Register an MCP server behind MateSec's SLM guard
+    Add {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "streamable_http")]
+        transport: String,
+        #[arg(long)]
+        endpoint: String,
+        #[arg(long, default_value = "qwen3guard-stream-0.6b")]
+        slm: String,
+        #[arg(long, default_value = "tarpit")]
+        action: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Remove an MCP server binding
+    Remove {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Run full Fusion Engine inspection (SLM + Harness + Expert + Vendor Fan-Out)
+    Inspect {
+        #[arg(long, default_value = "matesec-local-mcp")]
+        server_id: String,
+        #[arg(long)]
+        tool: String,
+        #[arg(long)]
+        payload: String,
         #[arg(long)]
         db: Option<PathBuf>,
         #[arg(long, default_value_t = false)]
@@ -873,6 +1017,93 @@ async fn run(cli: Cli) -> Result<()> {
                 cmd,
                 repeats,
                 tokens,
+                json,
+            ),
+        },
+        Commands::Slm { action } => match action {
+            SlmCommands::List { db, json } => {
+                ecosystem_commands::cmd_slm_list(resolve_db(db), json)
+            }
+            SlmCommands::SetActive {
+                model_id,
+                endpoint,
+                db,
+            } => ecosystem_commands::cmd_slm_set_active(resolve_db(db), model_id, endpoint),
+            SlmCommands::Inspect {
+                tool,
+                payload,
+                model,
+                db,
+                json,
+            } => ecosystem_commands::cmd_slm_inspect(resolve_db(db), tool, payload, model, json),
+        },
+        Commands::Vendor { action } => match action {
+            VendorCommands::Catalog { region, json } => {
+                ecosystem_commands::cmd_vendor_catalog(region, json)
+            }
+            VendorCommands::List { db, json } => {
+                ecosystem_commands::cmd_vendor_list(resolve_db(db), json)
+            }
+            VendorCommands::Add {
+                id,
+                vendor_id,
+                endpoint,
+                token,
+                format,
+                db,
+            } => ecosystem_commands::cmd_vendor_add(
+                resolve_db(db),
+                id,
+                vendor_id,
+                endpoint,
+                token,
+                format,
+            ),
+            VendorCommands::Remove { id, db } => {
+                ecosystem_commands::cmd_vendor_remove(resolve_db(db), id)
+            }
+            VendorCommands::TestDispatch {
+                id,
+                summary,
+                mitre,
+                db,
+            } => ecosystem_commands::cmd_vendor_test_dispatch(resolve_db(db), id, summary, mitre),
+        },
+        Commands::McpBridge { action } => match action {
+            McpBridgeCommands::List { db, json } => {
+                ecosystem_commands::cmd_mcp_list(resolve_db(db), json)
+            }
+            McpBridgeCommands::Add {
+                id,
+                name,
+                transport,
+                endpoint,
+                slm,
+                action,
+                db,
+            } => ecosystem_commands::cmd_mcp_add(
+                resolve_db(db),
+                id,
+                name,
+                transport,
+                endpoint,
+                slm,
+                action,
+            ),
+            McpBridgeCommands::Remove { id, db } => {
+                ecosystem_commands::cmd_mcp_remove(resolve_db(db), id)
+            }
+            McpBridgeCommands::Inspect {
+                server_id,
+                tool,
+                payload,
+                db,
+                json,
+            } => ecosystem_commands::cmd_mcp_inspect(
+                resolve_db(db),
+                server_id,
+                tool,
+                payload,
                 json,
             ),
         },
