@@ -13,6 +13,7 @@ pub mod memory;
 pub mod models;
 pub mod patrol;
 pub mod skills;
+pub mod slm_catalog;
 pub mod team;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
@@ -30,4 +31,5 @@ pub use models::{
 };
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
+pub use slm_catalog::{builtin_security_slms, SecuritySlmSpec, SlmActiveConfig, SlmRegistryStore};
 pub use team::{builtin_teams, IncidentPlaybookReport, SecurityTeamCoordinator, SecurityTeamProfile, TeamStore};

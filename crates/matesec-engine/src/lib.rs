@@ -22,6 +22,7 @@ pub mod ml;
 pub mod normalize;
 pub mod pipeline;
 pub mod session;
+pub mod slm;
 
 pub use anomaly::{shannon_entropy, BehavioralAnomalyModelL2};
 
@@ -35,3 +36,4 @@ pub use ml::{
 pub use normalize::{normalize_for_inspection, NormalizedPayload};
 pub use pipeline::{Action, CompiledPolicyState, Decision, EngineStage, RequestContext};
 pub use session::{SessionInfo, SessionMode, SessionSnapshot, SessionTracker};
+pub use slm::{McpSlmVerdict, SlmCategoryScore, SlmMcpClassifier};
