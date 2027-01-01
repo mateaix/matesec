@@ -24,6 +24,14 @@ function modeTagType(mode?: string): 'success' | 'warning' | 'danger' | 'info' {
   return 'success'
 }
 
+function modeTagLabel(mode?: string): string {
+  const m = (mode ?? '').toLowerCase()
+  if (m === 'monitor') return t('modeMonitor')
+  if (m === 'panic_passthrough' || m === 'passthrough') return t('modePanicPassthrough')
+  if (m.startsWith('panic') || m === 'block_all') return t('modePanicBlockAll')
+  return t('modeActive')
+}
+
 const { t, formatTime } = useI18n()
 
 function isAgentOnline(lastHeartbeatMs: number): boolean {
@@ -78,7 +86,7 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
       <el-table-column :label="t('govNodeModeLabel')" width="110">
         <template #default="{ row }">
           <el-tag size="small" effect="plain" :type="modeTagType(row.defenseMode)">
-            {{ row.defenseMode || 'active' }}
+            {{ modeTagLabel(row.defenseMode) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -89,28 +97,31 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colActions')" width="180" align="right">
+      <el-table-column :label="t('colActions')" width="190" align="right">
         <template #default="{ row }">
-          <el-tooltip :content="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')" placement="top">
-            <el-button
-              size="small"
-              text
-              :type="isMonitorMode(row.defenseMode) ? 'success' : 'warning'"
-              :icon="isMonitorMode(row.defenseMode) ? Lock : View"
-              :title="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
-              :aria-label="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
-              @click="emit('command', row.agentId, 'SET_MODE', { mode: isMonitorMode(row.defenseMode) ? 'active' : 'monitor' })"
-            />
-          </el-tooltip>
-          <el-tooltip :content="t('govNodeReloadTip')" placement="top">
-            <el-button size="small" text :icon="Refresh" :title="t('govNodeReloadTip')" :aria-label="t('govNodeReloadTip')" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
-          </el-tooltip>
-          <el-tooltip :content="t('govNodePanicTip')" placement="top">
-            <el-button size="small" text type="warning" :icon="SwitchButton" :title="t('govNodePanicTip')" :aria-label="t('govNodePanicTip')" @click="emit('command', row.agentId, 'PANIC_TOGGLE')" />
-          </el-tooltip>
-          <el-tooltip :content="t('govNodeDeleteTip')" placement="top">
-            <el-button size="small" text type="danger" :icon="Delete" :title="t('govNodeDeleteTip')" :aria-label="t('govNodeDeleteTip')" @click="emit('remove', row.agentId)" />
-          </el-tooltip>
+          <div class="inline-flex items-center justify-end gap-0.5 flex-nowrap">
+            <el-tooltip :content="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')" placement="top">
+              <el-button
+                class="!ml-0 !px-1.5"
+                size="small"
+                text
+                :type="isMonitorMode(row.defenseMode) ? 'success' : 'warning'"
+                :icon="isMonitorMode(row.defenseMode) ? Lock : View"
+                :title="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
+                :aria-label="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
+                @click="emit('command', row.agentId, 'SET_MODE', { mode: isMonitorMode(row.defenseMode) ? 'active' : 'monitor' })"
+              />
+            </el-tooltip>
+            <el-tooltip :content="t('govNodeReloadTip')" placement="top">
+              <el-button class="!ml-0 !px-1.5" size="small" text :icon="Refresh" :title="t('govNodeReloadTip')" :aria-label="t('govNodeReloadTip')" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
+            </el-tooltip>
+            <el-tooltip :content="t('govNodePanicTip')" placement="top">
+              <el-button class="!ml-0 !px-1.5" size="small" text type="warning" :icon="SwitchButton" :title="t('govNodePanicTip')" :aria-label="t('govNodePanicTip')" @click="emit('command', row.agentId, 'PANIC_TOGGLE')" />
+            </el-tooltip>
+            <el-tooltip :content="t('govNodeDeleteTip')" placement="top">
+              <el-button class="!ml-0 !px-1.5" size="small" text type="danger" :icon="Delete" :title="t('govNodeDeleteTip')" :aria-label="t('govNodeDeleteTip')" @click="emit('remove', row.agentId)" />
+            </el-tooltip>
+          </div>
         </template>
       </el-table-column>
     </el-table>
