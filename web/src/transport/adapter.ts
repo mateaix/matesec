@@ -375,6 +375,90 @@ export interface McpGuardLogItem {
   vendor_fanout: { connector_id: string; product: string; format: string; payload_preview: string }[]
 }
 
+export interface ProviderCircuitItem {
+  provider_id: string
+  state: 'closed' | 'open' | 'half_open' | string
+  consecutive_failures: number
+  last_error: string
+  last_status_code?: number
+  tripped_at_ms: number
+  cooldown_until_ms: number
+}
+
+export interface RuntimeSummaryItem {
+  total_runs: number
+  avg_reflex_us: number
+  contained_count: number
+  pending_approvals: number
+  active_checkpoints: number
+  reverted_checkpoints: number
+  open_circuits: number
+  active_route: string
+  failover_active: boolean
+  circuits: ProviderCircuitItem[]
+}
+
+export interface RunStageItem {
+  stage: string
+  status: string
+  detail: string
+  latency_us: number
+}
+
+export interface HarnessRunItem {
+  run_id: string
+  created_at_ms: number
+  scenario_id: string
+  session_id: string
+  risk_score: number
+  reflex_action: string
+  status: string
+  total_duration_us: number
+  routed_model: string
+  failover_used: boolean
+  assigned_expert_id: string
+  stages: RunStageItem[]
+  checkpoint_ids: string[]
+  approval_ids: string[]
+  vendor_dispatches: number
+}
+
+export interface ActionCheckpointItem {
+  checkpoint_id: string
+  run_id: string
+  action_kind: string
+  target: string
+  before_state_json: string
+  after_state_json: string
+  reversible: boolean
+  reverted: boolean
+  reverted_at_ms: number
+  created_at_ms: number
+}
+
+export interface PendingApprovalItem {
+  approval_id: string
+  run_id: string
+  action_kind: string
+  target: string
+  risk_score: number
+  reason: string
+  status: string
+  decided_by: string
+  created_at_ms: number
+  decided_at_ms: number
+}
+
+export interface RapidRespondInput {
+  scenario_id: string
+  session_id?: string
+  source_ip?: string
+  tool_name: string
+  payload: string
+  hitl_mode?: 'ask' | 'smart' | 'allow_tools' | 'allow_all' | string
+  target_host?: string
+}
+
 export interface McpInspectInput {
   server_id: string
   method?: string
@@ -437,6 +521,16 @@ export interface TransportAdapter {
   probeMcpServer(id: string): Promise<ProbeResultItem>
   inspectMcpRealtime(input: McpInspectInput): Promise<McpGuardLogItem>
   listMcpGuardLogs(limit?: number): Promise<McpGuardLogItem[]>
+  // P0 Rapid-Response Harness Runtime
+  getHarnessRuntimeSummary(): Promise<RuntimeSummaryItem>
+  executeRapidResponse(input: RapidRespondInput): Promise<HarnessRunItem>
+  listHarnessRuns(limit?: number): Promise<HarnessRunItem[]>
+  listHarnessCheckpoints(limit?: number): Promise<ActionCheckpointItem[]>
+  rollbackHarnessCheckpoint(id: string): Promise<{ ok: boolean; checkpoint: ActionCheckpointItem }>
+  listHarnessApprovals(status?: 'all' | 'pending'): Promise<PendingApprovalItem[]>
+  resolveHarnessApproval(id: string, decision: 'approve' | 'reject', decidedBy?: string): Promise<{ ok: boolean; approval: PendingApprovalItem; checkpoint?: ActionCheckpointItem }>
+  tripFailoverCircuit(providerId?: string, statusCode?: number, reason?: string): Promise<{ ok: boolean; active_route: string; failover_active: boolean }>
+  resetFailoverCircuit(providerId?: string): Promise<{ ok: boolean; active_route: string; failover_active: boolean }>
 }
 
 interface TauriWindow extends Window {
@@ -577,6 +671,17 @@ export class TauriIpcAdapter implements TransportAdapter {
   async probeMcpServer(): Promise<ProbeResultItem> { return { ok: false, status: 'offline', latency_ms: 0, message: 'hub-only' } }
   async inspectMcpRealtime(): Promise<McpGuardLogItem> { throw new Error('hub-only') }
   async listMcpGuardLogs(): Promise<McpGuardLogItem[]> { return [] }
+  async getHarnessRuntimeSummary(): Promise<RuntimeSummaryItem> {
+    return { total_runs: 0, avg_reflex_us: 0, contained_count: 0, pending_approvals: 0, active_checkpoints: 0, reverted_checkpoints: 0, open_circuits: 0, active_route: 'offline-heuristic/matesec-l3-guard', failover_active: false, circuits: [] }
+  }
+  async executeRapidResponse(): Promise<HarnessRunItem> { throw new Error('hub-only') }
+  async listHarnessRuns(): Promise<HarnessRunItem[]> { return [] }
+  async listHarnessCheckpoints(): Promise<ActionCheckpointItem[]> { return [] }
+  async rollbackHarnessCheckpoint(): Promise<{ ok: boolean; checkpoint: ActionCheckpointItem }> { throw new Error('hub-only') }
+  async listHarnessApprovals(): Promise<PendingApprovalItem[]> { return [] }
+  async resolveHarnessApproval(): Promise<{ ok: boolean; approval: PendingApprovalItem; checkpoint?: ActionCheckpointItem }> { throw new Error('hub-only') }
+  async tripFailoverCircuit(): Promise<{ ok: boolean; active_route: string; failover_active: boolean }> { throw new Error('hub-only') }
+  async resetFailoverCircuit(): Promise<{ ok: boolean; active_route: string; failover_active: boolean }> { throw new Error('hub-only') }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -948,6 +1053,72 @@ export class HttpWsAdapter implements TransportAdapter {
   async listMcpGuardLogs(limit = 15): Promise<McpGuardLogItem[]> {
     const data = await this.requestJson<{ logs?: McpGuardLogItem[] }>(`/api/v1/mcp/logs?limit=${limit}`)
     return Array.isArray(data.logs) ? data.logs : []
+  }
+
+  async getHarnessRuntimeSummary(): Promise<RuntimeSummaryItem> {
+    return this.requestJson<RuntimeSummaryItem>('/api/v1/harness/runtime/summary')
+  }
+
+  async executeRapidResponse(input: RapidRespondInput): Promise<HarnessRunItem> {
+    return this.requestJson<HarnessRunItem>('/api/v1/harness/respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  }
+
+  async listHarnessRuns(limit = 15): Promise<HarnessRunItem[]> {
+    const data = await this.requestJson<{ runs?: HarnessRunItem[] }>(`/api/v1/harness/runs?limit=${limit}`)
+    return Array.isArray(data.runs) ? data.runs : []
+  }
+
+  async listHarnessCheckpoints(limit = 20): Promise<ActionCheckpointItem[]> {
+    const data = await this.requestJson<{ checkpoints?: ActionCheckpointItem[] }>(`/api/v1/harness/checkpoints?limit=${limit}`)
+    return Array.isArray(data.checkpoints) ? data.checkpoints : []
+  }
+
+  async rollbackHarnessCheckpoint(id: string): Promise<{ ok: boolean; checkpoint: ActionCheckpointItem }> {
+    return this.requestJson(`/api/v1/harness/checkpoints/${encodeURIComponent(id)}/rollback`, {
+      method: 'POST',
+    })
+  }
+
+  async listHarnessApprovals(status: 'all' | 'pending' = 'all'): Promise<PendingApprovalItem[]> {
+    const data = await this.requestJson<{ approvals?: PendingApprovalItem[] }>(`/api/v1/harness/approvals?status=${status}`)
+    return Array.isArray(data.approvals) ? data.approvals : []
+  }
+
+  async resolveHarnessApproval(id: string, decision: 'approve' | 'reject', decidedBy = 'operator') {
+    return this.requestJson<{ ok: boolean; approval: PendingApprovalItem; checkpoint?: ActionCheckpointItem }>(
+      `/api/v1/harness/approvals/${encodeURIComponent(id)}/resolve`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, decided_by: decidedBy }),
+      },
+    )
+  }
+
+  async tripFailoverCircuit(providerId?: string, statusCode = 401, reason?: string) {
+    return this.requestJson<{ ok: boolean; active_route: string; failover_active: boolean }>(
+      '/api/v1/harness/failover/trip',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider_id: providerId ?? '', status_code: statusCode, reason: reason ?? '' }),
+      },
+    )
+  }
+
+  async resetFailoverCircuit(providerId?: string) {
+    return this.requestJson<{ ok: boolean; active_route: string; failover_active: boolean }>(
+      '/api/v1/harness/failover/reset',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider_id: providerId ?? '' }),
+      },
+    )
   }
 }
 

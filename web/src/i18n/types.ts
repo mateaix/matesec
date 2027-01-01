@@ -516,4 +516,44 @@ export interface Messages {
   slmRegionAll: string
   slmRegionCn: string
   slmRegionGlobal: string
+
+  // P0 Dual-Track Rapid-Response Runtime
+  runtimeTitle: string
+  runtimeSubtitle: string
+  runtimeSlaReflex: string
+  runtimeSlaPending: string
+  runtimeSlaCheckpoints: string
+  runtimeSlaFailover: string
+  runtimeHitlLabel: string
+  runtimeHitlAsk: string
+  runtimeHitlSmart: string
+  runtimeHitlAllowTools: string
+  runtimeHitlAllowAll: string
+  runtimeScenarioExfil: string
+  runtimeScenarioRansom: string
+  runtimeScenarioPoison: string
+  runtimeScenarioBrute: string
+  runtimeTimelineTitle: string
+  runtimeApprovalsTitle: string
+  runtimeApproveBtn: string
+  runtimeRejectBtn: string
+  runtimeApprovalsEmpty: string
+  runtimeCheckpointsTitle: string
+  runtimeRollbackBtn: string
+  runtimeRevertedTag: string
+  runtimeActiveTag: string
+  runtimeCheckpointsEmpty: string
+  runtimeFailoverTitle: string
+  runtimeTripBtn: string
+  runtimeResetCircuitBtn: string
+  runtimeRouteLabel: string
+  runtimeCircuitClosed: string
+  runtimeCircuitOpen: string
+  runtimeQuickRespondBtn: string
+  runtimeExecutedMsg: string
+  runtimeApprovedMsg: string
+  runtimeRejectedMsg: string
+  runtimeRolledBackMsg: string
+  runtimeCircuitTrippedMsg: string
+  runtimeCircuitResetMsg: string
 }
