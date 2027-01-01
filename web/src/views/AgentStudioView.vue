@@ -148,6 +148,15 @@ const sseConnected = ref(false)
 const liveEvents = ref<RuntimeEventItem[]>([])
 let unsubEvents: (() => void) | null = null
 let uptimeTimer: ReturnType<typeof setInterval> | null = null
+let sseRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleRuntimeRefresh() {
+  if (sseRefreshTimer) return
+  sseRefreshTimer = setTimeout(() => {
+    sseRefreshTimer = null
+    loadRuntime()
+  }, 300)
+}
 const killChainSummary = ref<KillChainSummaryItem>({
   tracked_sessions: 0,
   active_killchains: 0,
@@ -667,9 +676,11 @@ onMounted(() => {
         ev.type === 'approval_resolved' ||
         ev.type === 'checkpoint_reverted' ||
         ev.type === 'circuit_changed' ||
-        ev.type === 'patrol_tick'
+        ev.type === 'patrol_tick' ||
+        ev.type === 'burst_shed' ||
+        ev.type === 'worker_panic_recovered'
       ) {
-        loadRuntime()
+        scheduleRuntimeRefresh()
       }
     },
     (snap) => {
@@ -692,6 +703,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unsubEvents?.()
   if (uptimeTimer) clearInterval(uptimeTimer)
+  if (sseRefreshTimer) clearTimeout(sseRefreshTimer)
 })
 </script>
 

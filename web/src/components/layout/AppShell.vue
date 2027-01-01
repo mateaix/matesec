@@ -5,7 +5,7 @@ const mobileNavOpen = defineModel<boolean>('mobileNavOpen', { default: false })
 <template>
   <el-container
     direction="vertical"
-    class="min-h-screen lg:h-screen lg:overflow-hidden"
+    class="min-h-screen lg:h-screen lg:overflow-hidden max-w-full overflow-x-clip"
     style="background-color: var(--bg-canvas); color: var(--text-primary)"
   >
     <!-- Full-width 60px Top Navigation Header -->
@@ -22,7 +22,7 @@ const mobileNavOpen = defineModel<boolean>('mobileNavOpen', { default: false })
         <slot name="sidebar" />
       </el-aside>
 
-      <el-main class="!p-0 flex-1 min-w-0 min-h-0 lg:h-full lg:overflow-y-auto soc-scroll">
+      <el-main class="!p-0 flex-1 min-w-0 min-h-0 overflow-x-clip lg:h-full lg:overflow-y-auto soc-scroll">
         <div class="p-4 md:p-5 space-y-4 max-w-[1600px] w-full mx-auto">
           <slot />
         </div>
