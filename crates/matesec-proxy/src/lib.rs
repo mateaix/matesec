@@ -11,7 +11,10 @@ pub mod server;
 pub mod tarpit;
 
 pub use dlp::DlpScanner;
-pub use honey_loot::HoneyLootRegistry;
+pub use honey_loot::{
+    attribute_decoy_token, issue_watermarked_decoy, DecoyAttribution, HoneyLootRegistry,
+    WatermarkedDecoy,
+};
 pub use mcp::McpInspection;
 pub use mcp_guard::{McpGuardOutcome, McpResponseGuard};
 pub use server::ProxyServer;
