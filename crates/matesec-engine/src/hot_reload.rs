@@ -279,4 +279,54 @@ mod tests {
         assert!(engine.reload_from_bundle(&bad_bundle).is_err());
         assert_eq!(engine.current_state().bundle_version, "1.1.0-hot");
     }
+
+    #[test]
+    fn sustained_5000_req_latency_and_session_bounds() {
+        let bundle = load_default();
+        let engine = HotReloadEngine::from_bundle(&bundle).expect("engine builds");
+        // Strictly cap session map to 200 entries while replaying 5,000 reqs across 500 sessions.
+        let bounded_sessions = crate::session::SessionTracker::new(200);
+        let state = engine.current_state();
+        let l2 = crate::ml::HeuristicBehaviorModelL2;
+        let l3 = crate::ml::HeuristicSemanticModelL3;
+        let metrics = matesec_core::RuntimeMetrics::new();
+
+        for i in 0..5_000usize {
+            let sid = format!("stress-sess-{}", i % 500);
+            let path = if i % 20 == 0 { "/api/login" } else { "/api/health" };
+            let req = base_req(&sid, path);
+            let _ = state.evaluate_funnel(
+                &req,
+                DefenseMode::Active,
+                &bounded_sessions,
+                &l2,
+                &l3,
+                &metrics,
+            );
+        }
+
+        let snap = metrics.snapshot();
+        assert_eq!(snap.requests_total, 5_000);
+        assert!(
+            snap.p99_us <= 3_000,
+            "expected low p99 latency under 5000-req stress, got p50={}us p95={}us p99={}us avg={}us",
+            snap.p50_us,
+            snap.p95_us,
+            snap.p99_us,
+            snap.avg_decision_us
+        );
+        assert!(
+            bounded_sessions.session_count() <= 200,
+            "session map exceeded cap: {}",
+            bounded_sessions.session_count()
+        );
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let evicted = bounded_sessions.sweep_idle(std::time::Duration::from_millis(1));
+        assert!(evicted > 0, "expected idle sweep to reclaim stale sessions");
+        eprintln!(
+            "STRESS_5K: avg={}us p50={}us p95={}us p99={}us max={}us evicted={}",
+            snap.avg_decision_us, snap.p50_us, snap.p95_us, snap.p99_us, snap.max_decision_us, evicted
+        );
+    }
 }
