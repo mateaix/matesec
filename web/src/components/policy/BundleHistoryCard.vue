@@ -102,7 +102,7 @@ async function handleRollback(row: BundleHistoryItem) {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colAction')" width="190" align="right">
+      <el-table-column :label="t('colActions')" width="190" align="right">
         <template #default="{ row }">
           <div class="flex items-center justify-end gap-1">
             <el-button

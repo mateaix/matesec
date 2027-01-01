@@ -109,7 +109,7 @@ async function handleDelete(id: string) {
           <span class="text-[11.5px]" style="color: var(--text-muted)">{{ formatTime(row.created_at_ms) }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colAction')" width="84" align="right">
+      <el-table-column :label="t('colActions')" width="84" align="right">
         <template #default="{ row }">
           <el-button
             size="small"
