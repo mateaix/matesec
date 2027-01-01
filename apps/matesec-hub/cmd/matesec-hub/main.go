@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,14 +28,36 @@ func main() {
 	bundleDir := flag.String("bundle-dir", "../../bundles/default", "Directory of default rule bundle to compile on boot")
 	ocsfLog := flag.String("ocsf-log", "data/ocsf-events.jsonl", "OCSF JSON Lines output log path")
 	signKeyHex := flag.String("sign-key", "", "Optional Ed25519 signing seed hex (64 chars)")
+	signKeyFile := flag.String("sign-key-file", "", "Path to persist Ed25519 signing seed across restarts (defaults to <db-dir>/signing.key)")
 	adminToken := flag.String("admin-token", os.Getenv("MATESEC_ADMIN_TOKEN"), "Optional bearer token protecting admin API routes (or set MATESEC_ADMIN_TOKEN)")
 	exportBundle := flag.String("export-bundle", "", "Optional path to write compiled .tar.zst and exit (for CI/cross-lang checks)")
 	exportPubKey := flag.String("export-pubkey", "", "Optional path to write verifying public key hex when using --export-bundle")
 	flag.Parse()
 
-	comp, err := compiler.NewCompiler(*signKeyHex)
+	resolvedSeed := strings.TrimSpace(*signKeyHex)
+	keyFile := strings.TrimSpace(*signKeyFile)
+	if keyFile == "" && *exportBundle == "" {
+		keyFile = filepath.Join(filepath.Dir(*dbPath), "signing.key")
+	}
+	if resolvedSeed == "" && keyFile != "" {
+		if raw, err := os.ReadFile(keyFile); err == nil {
+			resolvedSeed = strings.TrimSpace(string(raw))
+			log.Printf("Loaded persisted Ed25519 signing key from %s", keyFile)
+		}
+	}
+
+	comp, err := compiler.NewCompiler(resolvedSeed)
 	if err != nil {
 		log.Fatalf("init compiler failed: %v", err)
+	}
+	if resolvedSeed == "" && keyFile != "" {
+		if err := os.MkdirAll(filepath.Dir(keyFile), 0o700); err != nil {
+			log.Fatalf("mkdir signing key dir: %v", err)
+		}
+		if err := os.WriteFile(keyFile, []byte(comp.SeedHex()+"\n"), 0o600); err != nil {
+			log.Fatalf("persist signing key %s: %v", keyFile, err)
+		}
+		log.Printf("Generated and persisted Ed25519 signing key to %s (0600)", keyFile)
 	}
 
 	compiled, err := comp.CompileAndPack(*bundleDir)

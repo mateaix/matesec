@@ -32,6 +32,7 @@ pub struct HubSyncConfig {
     pub hub_url: String,
     pub agent_id: String,
     pub agent_name: String,
+    pub join_token: String,
     pub bundle_cache_dir: PathBuf,
     pub allow_unsigned: bool,
     pub interval_secs: u64,
@@ -126,7 +127,7 @@ pub async fn spawn_hub_sync_loop<S>(
         &cfg.agent_name,
         &st.bundle_version,
         &st.bundle_etag,
-        "",
+        &cfg.join_token,
         engine.defense_mode().as_str(),
     )
     .await

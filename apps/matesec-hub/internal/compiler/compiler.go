@@ -141,6 +141,11 @@ func (c *Compiler) VerifyingKeyHex() string {
 	return hex.EncodeToString(c.publicKey)
 }
 
+// SeedHex returns the 32-byte Ed25519 private seed encoded as lowercase hex.
+func (c *Compiler) SeedHex() string {
+	return hex.EncodeToString(c.privateKey.Seed())
+}
+
 func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])

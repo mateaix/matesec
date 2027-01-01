@@ -226,6 +226,12 @@ enum Commands {
         /// Defense mode on boot: "active" (enforce) or "monitor" (observe/shadow only)
         #[arg(long, default_value = "active")]
         mode: String,
+        /// Optional Hub enrollment token (falls back to MATESEC_JOIN_TOKEN env var)
+        #[arg(long)]
+        join_token: Option<String>,
+        /// Optional hostname/label override reported to Hub
+        #[arg(long)]
+        agent_name: Option<String>,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1361,6 +1367,8 @@ async fn run(cli: Cli) -> Result<()> {
             patrol_secs,
             trusted_proxy,
             mode,
+            join_token,
+            agent_name,
         } => {
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -1424,10 +1432,18 @@ async fn run(cli: Cli) -> Result<()> {
             });
 
             let hub_task = hub.map(|hub_url| {
+                let resolved_name = agent_name
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| std::env::var("HOSTNAME").ok())
+                    .unwrap_or_else(|| "matesec-local".to_string());
+                let resolved_token = join_token
+                    .or_else(|| std::env::var("MATESEC_JOIN_TOKEN").ok())
+                    .unwrap_or_default();
                 let cfg = hub_sync::HubSyncConfig {
                     hub_url,
                     agent_id: agent_id.clone(),
-                    agent_name: std::env::var("HOSTNAME").unwrap_or_else(|_| "matesec-local".to_string()),
+                    agent_name: resolved_name,
+                    join_token: resolved_token,
                     bundle_cache_dir: layout.bundles_dir(),
                     allow_unsigned,
                     interval_secs: sync_secs,

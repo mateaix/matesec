@@ -30,3 +30,21 @@ func TestCompileAndPackDefaultBundle(t *testing.T) {
 	}
 	t.Logf("Compiled %s etag=%s summary=%v", bundle.Manifest.BundleID, bundle.ETag, bundle.DryRunSummary)
 }
+
+func TestCompilerSeedPersistenceRoundTrip(t *testing.T) {
+	c1, err := NewCompiler("")
+	if err != nil {
+		t.Fatalf("NewCompiler: %v", err)
+	}
+	seed := c1.SeedHex()
+	if len(seed) != 64 {
+		t.Fatalf("expected 64-char hex seed, got %d", len(seed))
+	}
+	c2, err := NewCompiler(seed)
+	if err != nil {
+		t.Fatalf("NewCompiler(seed): %v", err)
+	}
+	if c1.VerifyingKeyHex() != c2.VerifyingKeyHex() {
+		t.Fatalf("expected identical verifying key after reload: %s != %s", c1.VerifyingKeyHex(), c2.VerifyingKeyHex())
+	}
+}
