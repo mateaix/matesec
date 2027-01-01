@@ -195,6 +195,12 @@ async fn request_json(
         .parse()
         .map_err(|e| MateSecError::Config(format!("invalid hub url {url}: {e}")))?;
     let mut b = Request::builder().method(method).uri(uri);
+    if let Ok(tok) = std::env::var("MATESEC_ADMIN_TOKEN") {
+        let trimmed = tok.trim();
+        if !trimmed.is_empty() {
+            b = b.header("authorization", format!("Bearer {trimmed}"));
+        }
+    }
     let payload = if let Some(val) = body {
         b = b.header(CONTENT_TYPE, "application/json");
         Full::new(Bytes::from(val.to_string()))

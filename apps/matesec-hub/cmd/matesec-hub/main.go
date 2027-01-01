@@ -27,6 +27,7 @@ func main() {
 	bundleDir := flag.String("bundle-dir", "../../bundles/default", "Directory of default rule bundle to compile on boot")
 	ocsfLog := flag.String("ocsf-log", "data/ocsf-events.jsonl", "OCSF JSON Lines output log path")
 	signKeyHex := flag.String("sign-key", "", "Optional Ed25519 signing seed hex (64 chars)")
+	adminToken := flag.String("admin-token", os.Getenv("MATESEC_ADMIN_TOKEN"), "Optional bearer token protecting admin API routes (or set MATESEC_ADMIN_TOKEN)")
 	exportBundle := flag.String("export-bundle", "", "Optional path to write compiled .tar.zst and exit (for CI/cross-lang checks)")
 	exportPubKey := flag.String("export-pubkey", "", "Optional path to write verifying public key hex when using --export-bundle")
 	flag.Parse()
@@ -76,6 +77,10 @@ func main() {
 
 	hub := grpcapi.NewHubServer("hub-local-01", st, comp, emitter, compiled)
 	hub.SetBundleDir(*bundleDir)
+	if *adminToken != "" {
+		hub.SetAdminToken(*adminToken)
+		log.Printf("Admin API authentication enabled via --admin-token / MATESEC_ADMIN_TOKEN")
+	}
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

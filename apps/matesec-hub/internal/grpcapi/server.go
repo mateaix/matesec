@@ -132,6 +132,7 @@ type HubServer struct {
 	panicEnabled bool
 	panicMode    string
 	bundleDir    string
+	adminToken   string
 	runtime      *harness.Manager
 }
 
@@ -947,7 +948,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerOpsEndpoints(mux)
 
 	mux.Handle("/", webui.Handler())
-	return withHardening(mux)
+	return withHardening(h.withAdminAuth(mux))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
