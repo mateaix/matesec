@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Connection, Delete, Link, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
+import { Connection, Check, Delete, Link, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
+import BrandLogoBadge from '../common/BrandLogoBadge.vue'
+import { getProviderLogo } from '../../assets/providers'
 import ProviderEditorDrawer from './ProviderEditorDrawer.vue'
 import { useI18n } from '../../i18n'
 import {
@@ -337,25 +339,34 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
           :body-style="{ padding: '0', display: 'flex', flexDirection: 'column', height: '100%' }"
         >
           <div class="px-5 pt-4 flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[14px] font-semibold truncate" style="color: var(--text-primary)">
-                  {{ p.name }}
-                </span>
-                <el-tag
-                  v-if="findPresetForProvider(p)"
-                  size="small"
-                  effect="light"
-                  :type="regionTagType(presetRegion(findPresetForProvider(p)!))"
-                >
-                  {{ regionLabel(presetRegion(findPresetForProvider(p)!)) }}
-                </el-tag>
-                <el-tag size="small" effect="light" :type="healthType(p.health_status)">
-                  {{ healthLabel(p.health_status) }}
-                </el-tag>
-              </div>
-              <div class="text-[11px] font-mono-tech truncate mt-0.5" style="color: var(--text-muted)">
-                {{ p.base_url }}
+            <div class="flex items-start gap-2.5 min-w-0">
+              <BrandLogoBadge
+                :src="getProviderLogo(p.preset_id || p.id)"
+                :name="p.name"
+                :is-matesec="p.id === 'offline-heuristic'"
+                size="md"
+                class="mt-0.5"
+              />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[14px] font-semibold truncate" style="color: var(--text-primary)">
+                    {{ p.name }}
+                  </span>
+                  <el-tag
+                    v-if="findPresetForProvider(p)"
+                    size="small"
+                    effect="light"
+                    :type="regionTagType(presetRegion(findPresetForProvider(p)!))"
+                  >
+                    {{ regionLabel(presetRegion(findPresetForProvider(p)!)) }}
+                  </el-tag>
+                  <el-tag size="small" effect="light" :type="healthType(p.health_status)">
+                    {{ healthLabel(p.health_status) }}
+                  </el-tag>
+                </div>
+                <div class="text-[11px] font-mono-tech truncate mt-0.5" style="color: var(--text-muted)">
+                  {{ p.base_url }}
+                </div>
               </div>
             </div>
             <el-switch
@@ -538,12 +549,19 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
           @click="openFromPreset(preset)"
         >
           <div class="px-4 pt-3.5 flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-[13px] font-semibold truncate" style="color: var(--text-primary)">
-                {{ preset.name }}
-              </div>
-              <div class="text-[11px] font-mono-tech mt-0.5 truncate" style="color: var(--text-muted)">
-                {{ preset.protocol }}
+            <div class="flex items-center gap-2.5 min-w-0">
+              <BrandLogoBadge
+                :src="getProviderLogo(preset.id)"
+                :name="preset.name"
+                size="sm"
+              />
+              <div class="min-w-0">
+                <div class="text-[13px] font-semibold truncate" style="color: var(--text-primary)">
+                  {{ preset.name }}
+                </div>
+                <div class="text-[11px] font-mono-tech mt-0.5 truncate" style="color: var(--text-muted)">
+                  {{ preset.protocol }}
+                </div>
               </div>
             </div>
             <el-tag

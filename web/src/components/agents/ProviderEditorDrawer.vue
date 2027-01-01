@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { Check, Delete, Link, Plus, Refresh } from '@element-plus/icons-vue'
+import BrandLogoBadge from '../common/BrandLogoBadge.vue'
+import { getProviderLogo } from '../../assets/providers'
 import { useI18n } from '../../i18n'
 import {
   getLocalizedPresetDescription,
@@ -132,12 +134,20 @@ function handleSave(probeAfterSave: boolean) {
     class="soc-inspector-drawer"
   >
     <template #header>
-      <div class="min-w-0">
-        <div class="text-[15px] font-semibold truncate" style="color: var(--text-primary)">
-          {{ isNew ? t('providerAddPresetBtn') : t('providerConfigBtn') }} — {{ form.name || form.id }}
-        </div>
-        <div v-if="presetDesc" class="text-[11.5px] mt-0.5 line-clamp-1" style="color: var(--text-muted)">
-          {{ presetDesc }}
+      <div class="flex items-center gap-2.5 min-w-0">
+        <BrandLogoBadge
+          :src="getProviderLogo(form.preset_id || form.id)"
+          :name="form.name || form.id"
+          :is-matesec="isOffline"
+          size="md"
+        />
+        <div class="min-w-0">
+          <div class="text-[15px] font-semibold truncate" style="color: var(--text-primary)">
+            {{ isNew ? t('providerAddPresetBtn') : t('providerConfigBtn') }} — {{ form.name || form.id }}
+          </div>
+          <div v-if="presetDesc" class="text-[11.5px] mt-0.5 line-clamp-1" style="color: var(--text-muted)">
+            {{ presetDesc }}
+          </div>
         </div>
       </div>
     </template>

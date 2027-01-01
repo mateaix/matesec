@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
+import BrandLogoBadge from '../common/BrandLogoBadge.vue'
+import { getVendorLogo } from '../../assets/vendors'
 import { useI18n } from '../../i18n'
 import type { VendorConnectorItem } from '../../transport/adapter'
 
@@ -60,19 +62,26 @@ function handleSave() {
     class="soc-inspector-drawer"
   >
     <template #header>
-      <div class="min-w-0">
-        <div class="text-[15px] font-semibold truncate" style="color: var(--text-primary)">
-          {{ form.product || form.name }}
-        </div>
-        <div class="text-[11.5px]" style="color: var(--text-muted)">
-          {{ form.vendor }} · {{ form.category }}
+      <div class="flex items-center gap-2.5 min-w-0">
+        <BrandLogoBadge
+          :src="getVendorLogo(form.vendor_id)"
+          :name="form.vendor || form.product"
+          size="md"
+        />
+        <div class="min-w-0">
+          <div class="text-[15px] font-semibold truncate" style="color: var(--text-primary)">
+            {{ form.product || form.name }}
+          </div>
+          <div class="text-[11.5px]" style="color: var(--text-muted)">
+            {{ form.vendor }} · {{ form.category }}
+          </div>
         </div>
       </div>
     </template>
 
     <el-form label-position="top" size="small" class="space-y-1">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <el-form-item :label="t('colEtag')">
+        <el-form-item :label="t('providerIdLabel')">
           <el-input v-model="form.id" :disabled="!isNew" class="font-mono-tech" />
         </el-form-item>
         <el-form-item :label="t('vendorsFormatLabel')">

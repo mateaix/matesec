@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Connection, Delete, Plus, Promotion, Search, Setting } from '@element-plus/icons-vue'
+import BrandLogoBadge from '../common/BrandLogoBadge.vue'
+import { getVendorLogo } from '../../assets/vendors'
 import VendorConnectorDrawer from './VendorConnectorDrawer.vue'
 import { useI18n } from '../../i18n'
 import type { SecurityVendorTemplateItem, VendorConnectorItem } from '../../transport/adapter'
@@ -115,13 +117,21 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
           :body-style="{ padding: '0', display: 'flex', flexDirection: 'column', height: '100%' }"
         >
           <div class="px-5 pt-4 flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[14px] font-semibold truncate" style="color: var(--text-primary)">{{ c.product }}</span>
-                <el-tag size="small" :type="regionTagType(c.region)" effect="light">{{ regionLabel(c.region) }}</el-tag>
-              </div>
-              <div class="text-[11px] font-mono-tech truncate mt-0.5" style="color: var(--text-muted)">
-                {{ c.vendor }} · {{ c.endpoint }}
+            <div class="flex items-start gap-2.5 min-w-0">
+              <BrandLogoBadge
+                :src="getVendorLogo(c.vendor_id)"
+                :name="c.vendor"
+                size="md"
+                class="mt-0.5"
+              />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[14px] font-semibold truncate" style="color: var(--text-primary)">{{ c.product }}</span>
+                  <el-tag size="small" :type="regionTagType(c.region)" effect="light">{{ regionLabel(c.region) }}</el-tag>
+                </div>
+                <div class="text-[11px] font-mono-tech truncate mt-0.5" style="color: var(--text-muted)">
+                  {{ c.vendor }} · {{ c.endpoint }}
+                </div>
               </div>
             </div>
             <el-tag size="small" effect="plain" class="font-mono-tech shrink-0">{{ c.format.toUpperCase() }}</el-tag>
@@ -174,7 +184,7 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
           :body-style="{ padding: '0', display: 'flex', flexDirection: 'column', height: '100%' }"
           @click="openFromTemplate(v)"
         >
-          <div class="px-4 pt-3.5 space-y-1.5 flex-1">
+          <div class="px-4 pt-3.5 space-y-2 flex-1">
             <div class="flex items-center justify-between gap-1.5">
               <el-tag size="small" :type="regionTagType(v.region)" effect="light">{{ regionLabel(v.region) }}</el-tag>
               <div class="flex items-center gap-1">
@@ -182,13 +192,22 @@ function onSave(conn: VendorConnectorItem, isNew: boolean) {
                 <el-tag size="small" type="info" effect="plain">{{ v.category }}</el-tag>
               </div>
             </div>
-            <div class="text-[13.5px] font-semibold leading-snug" style="color: var(--text-primary)">
-              {{ v.product }}
+            <div class="flex items-center gap-2.5 min-w-0">
+              <BrandLogoBadge
+                :src="getVendorLogo(v.id)"
+                :name="v.vendor"
+                size="md"
+              />
+              <div class="min-w-0">
+                <div class="text-[13px] font-semibold leading-snug truncate" style="color: var(--text-primary)">
+                  {{ v.product }}
+                </div>
+                <div class="text-[11px] truncate" style="color: var(--text-muted)">
+                  {{ v.vendor }}
+                </div>
+              </div>
             </div>
-            <div class="text-[11.5px]" style="color: var(--text-muted)">
-              {{ v.vendor }}
-            </div>
-            <p class="text-[11.5px] line-clamp-2 leading-relaxed pt-0.5" style="color: var(--text-secondary)">
+            <p class="text-[11.5px] line-clamp-2 leading-relaxed" style="color: var(--text-secondary)">
               {{ v.description }}
             </p>
           </div>
