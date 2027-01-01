@@ -363,6 +363,15 @@ enum Commands {
         egress_port: u16,
         #[arg(long, value_delimiter = ',')]
         protected_port: Vec<u16>,
+        /// Distinct outbound remote peer threshold per non-browser process (0 disables fan-out alerts)
+        #[arg(long, default_value_t = 15)]
+        fanout_threshold: usize,
+        /// Monitor metadata of persistence dirs, shell RCs, and credential dirs (never reads file contents)
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        watch_persistence: bool,
+        /// Extra directory to monitor for persistence/metadata changes (repeatable)
+        #[arg(long = "watch-dir")]
+        watch_dirs: Vec<PathBuf>,
         #[arg(long, default_value_t = false)]
         once: bool,
         #[arg(long, default_value_t = false)]
@@ -1815,6 +1824,9 @@ async fn run(cli: Cli) -> Result<()> {
             db,
             egress_port,
             protected_port,
+            fanout_threshold,
+            watch_persistence,
+            watch_dirs,
             once,
             json,
         } => {
@@ -1824,6 +1836,9 @@ async fn run(cli: Cli) -> Result<()> {
                 db,
                 egress_port,
                 protected_ports: protected_port,
+                fanout_threshold,
+                watch_persistence,
+                extra_watch_dirs: watch_dirs,
                 once,
                 json,
             })
