@@ -25,6 +25,7 @@ pub mod normalize;
 pub mod pipeline;
 pub mod session;
 pub mod slm;
+pub mod ssrf_guard;
 
 pub use anomaly::{shannon_entropy, BehavioralAnomalyModelL2};
 pub use binary_guard::{inspect_binary_and_size, BinaryGuardHit, MAX_PAYLOAD_BYTES};
@@ -44,3 +45,4 @@ pub use normalize::{normalize_for_inspection, NormalizedPayload};
 pub use pipeline::{Action, CompiledPolicyState, Decision, EngineStage, RequestContext};
 pub use session::{SessionInfo, SessionMode, SessionSnapshot, SessionTracker};
 pub use slm::{McpSlmVerdict, SlmCategoryScore, SlmMcpClassifier};
+pub use ssrf_guard::{inspect_outbound_ssrf, validate_outbound_url, SsrfHit};

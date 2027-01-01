@@ -7,6 +7,7 @@ use crate::l0_fast::L0FastFilter;
 use crate::l1_policy::{CelInput, L1PolicyEngine};
 use crate::ml::{BehaviorFeatures, BehaviorModelL2, SemanticInput, SemanticModelL3};
 use crate::session::SessionTracker;
+use crate::ssrf_guard::inspect_outbound_ssrf;
 use matesec_core::{
     classify_threat, DefenseMode, HoneyLootEntry, Result, RuleBundle, RuntimeMetrics,
     TarpitTemplate,
@@ -240,6 +241,32 @@ impl CompiledPolicyState {
                     mitre_tactic: "Defense Evasion".to_string(),
                     mitre_technique: "T1027".to_string(),
                     owasp_llm: "LLM10".to_string(),
+                },
+            );
+        }
+
+        // 1.6. Outbound SSRF guard (CWE-918) for MCP network tools.
+        if let Some(ssrf) = inspect_outbound_ssrf(&req.mcp_tool, &req.mcp_args, &[]) {
+            return self.finalize_with_mode(
+                started,
+                defense_mode,
+                metrics,
+                Decision {
+                    action: Action::Tarpit,
+                    stage: EngineStage::L0Fast,
+                    severity_id: 5,
+                    matched_rules: vec![ssrf.rule_id.to_string()],
+                    matched_tags: vec!["ssrf".to_string()],
+                    reason: format!("{} ({})", ssrf.reason, ssrf.target),
+                    tarpit_template: "mcp_exfil_decoy".to_string(),
+                    isolate_session: true,
+                    honey_loot_triggered: false,
+                    req_rate_rpm: 0,
+                    latency_us: 0,
+                    bundle_version: self.bundle_version.clone(),
+                    mitre_tactic: "Discovery".to_string(),
+                    mitre_technique: "T1552.005".to_string(),
+                    owasp_llm: "LLM07".to_string(),
                 },
             );
         }
