@@ -5,6 +5,7 @@ import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
 import ModelsPanel from '../components/agents/ModelsPanel.vue'
 import HarnessPanel from '../components/agents/HarnessPanel.vue'
 import HarnessRuntimePanel from '../components/agents/HarnessRuntimePanel.vue'
+import KillChainPanel from '../components/agents/KillChainPanel.vue'
 import McpSlmPanel from '../components/agents/McpSlmPanel.vue'
 import VendorConnectorsPanel from '../components/agents/VendorConnectorsPanel.vue'
 import { useI18n } from '../i18n'
@@ -17,6 +18,8 @@ import type {
   HarnessDryRunInput,
   HarnessRunItem,
   HarnessTraceItem,
+  KillChainSessionItem,
+  KillChainSummaryItem,
   McpGuardLogItem,
   McpInspectInput,
   McpServerItem,
@@ -124,6 +127,29 @@ const runtimeRuns = ref<HarnessRunItem[]>([])
 const lastRuntimeRun = ref<HarnessRunItem | null>(null)
 const runtimeCheckpoints = ref<ActionCheckpointItem[]>([])
 const runtimeApprovals = ref<PendingApprovalItem[]>([])
+const killChainSummary = ref<KillChainSummaryItem>({
+  tracked_sessions: 0,
+  active_killchains: 0,
+  autonomous_agents: 0,
+  isolated_sessions: 0,
+})
+const killChainSessions = ref<KillChainSessionItem[]>([])
+const selectedKillChainSession = ref<KillChainSessionItem | null>(null)
+
+async function loadKillChain() {
+  const [sum, list] = await Promise.all([
+    props.adapter.getKillChainSummary().catch(() => killChainSummary.value),
+    props.adapter.listKillChainSessions(30).catch(() => killChainSessions.value),
+  ])
+  killChainSummary.value = sum
+  killChainSessions.value = list
+  if (selectedKillChainSession.value) {
+    const refreshed = list.find((s) => s.session_id === selectedKillChainSession.value?.session_id)
+    selectedKillChainSession.value = refreshed ?? list[0] ?? null
+  } else if (list.length) {
+    selectedKillChainSession.value = list[0]
+  }
+}
 
 async function loadRuntime() {
   const [sum, runs, cps, apprs] = await Promise.all([
@@ -174,7 +200,42 @@ async function loadAll() {
   if (!lastMcpResult.value && ml.length) {
     lastMcpResult.value = ml[0]
   }
-  await loadRuntime()
+  await Promise.all([loadRuntime(), loadKillChain()])
+}
+
+async function handleSimulateKillChain(scenario: 'slow-exfil' | 'priv-esc' | 'swarm-probe' | 'benign-human') {
+  try {
+    const res = await props.adapter.simulateKillChain(scenario)
+    selectedKillChainSession.value = res.session
+    ElMessage.success(t('kcSimulatedMsg'))
+    await Promise.all([loadKillChain(), loadRuntime()])
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleIsolateKillChain(sessionId: string) {
+  try {
+    const res = await props.adapter.isolateKillChainSession(sessionId)
+    selectedKillChainSession.value = res.session
+    ElMessage.warning(t('kcIsolatedMsg'))
+    await Promise.all([loadKillChain(), loadRuntime()])
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleResetKillChain(sessionId: string) {
+  try {
+    await props.adapter.resetKillChainSession(sessionId)
+    if (selectedKillChainSession.value?.session_id === sessionId) {
+      selectedKillChainSession.value = null
+    }
+    ElMessage.success(t('kcResetMsg'))
+    await loadKillChain()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
 }
 
 async function handleRapidRespond(input: RapidRespondInput) {
@@ -556,6 +617,18 @@ onMounted(loadAll)
           @save="handleSaveHarness"
           @reset-guards="handleResetGuards"
           @dry-run="handleDryRun"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabKillChain')" name="killchain">
+        <KillChainPanel
+          :summary="killChainSummary"
+          :sessions="killChainSessions"
+          :selected-session="selectedKillChainSession"
+          @simulate="handleSimulateKillChain"
+          @select="(s) => (selectedKillChainSession = s)"
+          @isolate="handleIsolateKillChain"
+          @reset="handleResetKillChain"
         />
       </el-tab-pane>
 
