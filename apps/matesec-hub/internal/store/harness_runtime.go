@@ -150,10 +150,10 @@ func initHarnessRuntimeSchema(db *sql.DB) error {
 		}
 	}
 	// Seed 4 built-in 24x7 defense patrol jobs if empty.
+	tmp := &Store{db: db}
 	var count int
 	_ = db.QueryRow(`SELECT COUNT(*) FROM harness_patrol_jobs`).Scan(&count)
 	if count == 0 {
-		tmp := &Store{db: db}
 		now := time.Now().UnixMilli()
 		seeds := []PatrolJobRecord{
 			{
@@ -205,6 +205,23 @@ func initHarnessRuntimeSchema(db *sql.DB) error {
 			if err := tmp.UpsertPatrolJob(job); err != nil {
 				return err
 			}
+		}
+	}
+	// Ensure patrol-storage-slim exists even on upgraded databases.
+	if existing, _ := tmp.GetPatrolJob("patrol-storage-slim"); existing == nil {
+		now := time.Now().UnixMilli()
+		if err := tmp.UpsertPatrolJob(PatrolJobRecord{
+			ID:          "patrol-storage-slim",
+			Name:        "存储 WAL 瘦身与留存清理",
+			Kind:        "storage_slim",
+			Description: "Prunes expired audit/run/MCP rows, truncates SQLite WAL, and runs PRAGMA optimize.",
+			IntervalSec: 300,
+			Enabled:     true,
+			NextRunMs:   now + 300_000,
+			LastStatus:  "idle",
+			LastSummary: "Waiting for first sweep",
+		}); err != nil {
+			return err
 		}
 	}
 	return nil

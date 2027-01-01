@@ -120,6 +120,12 @@ func TestHarnessManagerControlPatrolsAndSSE(t *testing.T) {
 	if rr := doJSON(t, h, http.MethodPost, "/api/v1/harness/patrols/patrol-circuit-recovery/run", nil); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"run_count":1`) {
 		t.Fatalf("run patrol: %d %s", rr.Code, rr.Body.String())
 	}
+	if rr := doJSON(t, h, http.MethodGet, "/api/v1/harness/manager/health", nil); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"goroutines"`) {
+		t.Fatalf("health: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/harness/manager/slim", nil); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"health_after"`) {
+		t.Fatalf("slim: %d %s", rr.Code, rr.Body.String())
+	}
 
 	// SSE initial snapshot frame via httptest.NewServer + cancellable context
 	ts := httptest.NewServer(h)

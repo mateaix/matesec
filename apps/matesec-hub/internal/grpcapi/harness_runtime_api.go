@@ -101,6 +101,23 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, h.runtime.Snapshot())
 	})
 
+	mux.HandleFunc("/api/v1/harness/manager/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, h.runtime.HealthSnapshot())
+	})
+
+	mux.HandleFunc("/api/v1/harness/manager/slim", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		res, err := h.runtime.TriggerStorageSlim()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
 	mux.HandleFunc("/api/v1/harness/manager/workers", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
@@ -259,7 +276,7 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 				writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 				return
 			}
-			if errors.Is(err, harness.ErrQueueFull) {
+			if errors.Is(err, harness.ErrQueueFull) || errors.Is(err, harness.ErrBurstShed) {
 				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 				return
 			}
@@ -276,7 +293,7 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
 		}
-		if errors.Is(err, harness.ErrQueueFull) {
+		if errors.Is(err, harness.ErrQueueFull) || errors.Is(err, harness.ErrBurstShed) {
 			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 			return
 		}

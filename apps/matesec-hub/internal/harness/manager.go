@@ -1181,6 +1181,15 @@ func (m *Manager) executePatrol(job store.PatrolJobRecord) (*store.PatrolJobReco
 			}
 		}
 		summary = fmt.Sprintf("%d/%d edge agent(s) reporting fresh heartbeats", fresh, len(agents))
+
+	case "storage_slim":
+		res, err := m.store.SlimAndPrune(50_000, 2_000, 5_000)
+		if err != nil {
+			status = "error"
+			summary = err.Error()
+		} else {
+			summary = fmt.Sprintf("Pruned %d row(s); DB=%dB WAL=%dB", res.TotalPruned, res.HealthAfter.DBBytes, res.HealthAfter.WALBytes)
+		}
 	}
 
 	nextRun := now + int64(job.IntervalSec)*1000
@@ -1193,6 +1202,30 @@ func (m *Manager) executePatrol(job store.PatrolJobRecord) (*store.PatrolJobReco
 		Data:     map[string]any{"job_id": job.ID, "status": status},
 	})
 	return updated, err
+}
+
+// TriggerStorageSlim immediately prunes stale rows, truncates SQLite WAL, and notifies SSE subscribers.
+func (m *Manager) TriggerStorageSlim() (store.SlimResult, error) {
+	res, err := m.store.SlimAndPrune(50_000, 2_000, 5_000)
+	if err != nil {
+		return res, err
+	}
+	now := time.Now().UnixMilli()
+	_, _ = m.store.UpdatePatrolJobRun(
+		"patrol-storage-slim",
+		"ok",
+		fmt.Sprintf("Pruned %d row(s); DB=%dB WAL=%dB", res.TotalPruned, res.HealthAfter.DBBytes, res.HealthAfter.WALBytes),
+		now,
+		now+300_000,
+	)
+	m.publish(RuntimeEvent{
+		Type:     "patrol_tick",
+		Title:    "Storage slim completed",
+		Detail:   fmt.Sprintf("Pruned %d row(s); WAL truncated (%dB)", res.TotalPruned, res.HealthAfter.WALBytes),
+		Severity: "success",
+		Data:     map[string]any{"pruned": res.TotalPruned},
+	})
+	return res, nil
 }
 
 func (m *Manager) allowSessionBurst(sessionID string) bool {
