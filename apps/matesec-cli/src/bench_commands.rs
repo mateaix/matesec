@@ -2,7 +2,7 @@
 
 use matesec_core::{load_bundle_auto, Result};
 use matesec_engine::{Action, HotReloadEngine, RequestContext};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 fn sample_workload() -> Vec<RequestContext> {
@@ -98,7 +98,7 @@ pub struct BenchSummary {
     pub block: usize,
 }
 
-pub fn execute_benchmark(bundle_path: &PathBuf, requests: usize) -> Result<BenchSummary> {
+pub fn execute_benchmark(bundle_path: &Path, requests: usize) -> Result<BenchSummary> {
     let bundle = load_bundle_auto(bundle_path, None, true)?;
     let engine = HotReloadEngine::from_bundle(&bundle)?;
     let workload = sample_workload();

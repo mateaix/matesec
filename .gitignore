@@ -2,6 +2,7 @@
 /target
 apps/matesec-desktop/target/
 apps/matesec-desktop/binaries/
+apps/matesec-desktop/gen/
 **/*.rs.bk
 
 # Go
