@@ -213,7 +213,7 @@ enum Commands {
         verifying_key: Option<String>,
         #[arg(long, action = clap::ArgAction::Set)]
         allow_unsigned: Option<bool>,
-        #[arg(long)]
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
         demo_headers: Option<bool>,
         /// Optional Go Hub URL to register, send heartbeats, sync OCSF events, and poll remote commands
         #[arg(long)]
