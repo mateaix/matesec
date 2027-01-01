@@ -13,6 +13,7 @@
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+mod bench_commands;
 mod commands;
 mod ecosystem_commands;
 mod hub_commands;
@@ -274,6 +275,15 @@ enum Commands {
     Storage {
         #[command(subcommand)]
         action: service_commands::StorageCommands,
+    },
+    /// Run a zero-dependency latency & throughput benchmark against the L0-L3 defense funnel
+    Bench {
+        #[arg(long, default_value = "bundles/default")]
+        bundle: PathBuf,
+        #[arg(long, default_value_t = 5000)]
+        requests: usize,
+        #[arg(long, default_value_t = false)]
+        json: bool,
     },
 }
 
@@ -1590,6 +1600,11 @@ async fn run(cli: Cli) -> Result<()> {
         Commands::Hub { action } => hub_commands::run_hub_command(action).await,
         Commands::Service { action } => service_commands::run_service_command(action),
         Commands::Storage { action } => service_commands::run_storage_command(action),
+        Commands::Bench {
+            bundle,
+            requests,
+            json,
+        } => bench_commands::run_bench_command(bundle, requests, json),
     }
 }
 
