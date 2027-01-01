@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { CopyDocument, Lock, Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { CopyDocument, Lock, Refresh, Search } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import HostPortsTable from '../components/host/HostPortsTable.vue'
 import HostOutboundPanel from '../components/host/HostOutboundPanel.vue'
 import HostIntegrityPanel from '../components/host/HostIntegrityPanel.vue'
-import type { HostTelemetrySnapshot } from '../transport/adapter'
+import HostActiveResponsePanel from '../components/host/HostActiveResponsePanel.vue'
+import type {
+  HostActionItem,
+  HostAllowlistItem,
+  HostAuditReportItem,
+  HostTelemetrySnapshot,
+  TransportAdapter,
+} from '../transport/adapter'
 import { useI18n } from '../i18n'
 
 const props = defineProps<{
+  adapter: TransportAdapter
   hosts: HostTelemetrySnapshot[]
 }>()
 
@@ -19,6 +27,11 @@ const emit = defineEmits<{
 const { t, formatNumber } = useI18n()
 
 const selectedHostname = ref<string>('')
+const allowlist = ref<HostAllowlistItem[]>([])
+const actions = ref<HostActionItem[]>([])
+const auditReport = ref<HostAuditReportItem | null>(null)
+const probing = ref(false)
+let pollTimer: number | undefined
 
 watch(
   () => props.hosts,
@@ -35,6 +48,115 @@ const activeHost = computed<HostTelemetrySnapshot | null>(() => {
   if (!props.hosts.length) return null
   return props.hosts.find((h) => h.hostname === selectedHostname.value) ?? props.hosts[0]
 })
+
+async function refreshHostMeta() {
+  const hostname = activeHost.value?.hostname
+  if (!hostname) return
+  try {
+    const [al, acts, audit] = await Promise.all([
+      props.adapter.listHostAllowlist(hostname).catch(() => allowlist.value),
+      props.adapter.listHostActions(hostname, 25).catch(() => actions.value),
+      props.adapter.getHostAuditReport(hostname).catch(() => auditReport.value),
+    ])
+    allowlist.value = al
+    actions.value = acts
+    auditReport.value = audit
+  } catch {
+    // ignore transient poll errors
+  }
+}
+
+watch(
+  () => activeHost.value?.hostname,
+  () => {
+    refreshHostMeta()
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  pollTimer = window.setInterval(refreshHostMeta, 3000)
+})
+
+onUnmounted(() => {
+  if (pollTimer) window.clearInterval(pollTimer)
+})
+
+async function handleRunProbe() {
+  const hostname = activeHost.value?.hostname
+  if (!hostname) return
+  probing.value = true
+  try {
+    const res = await props.adapter.triggerHostProbe(hostname)
+    if (res.ok) {
+      ElMessage.success(t('hostProbeQueuedMsg'))
+      await refreshHostMeta()
+    } else {
+      ElMessage.error(res.error || t('notAvailable'))
+    }
+  } finally {
+    probing.value = false
+  }
+}
+
+async function handleTrust(payload: { kind: 'process' | 'port' | 'process_port'; value: string; note?: string }) {
+  const hostname = activeHost.value?.hostname
+  if (!hostname) return
+  const res = await props.adapter.addHostAllowlist({
+    hostname,
+    kind: payload.kind,
+    value: payload.value,
+    note: payload.note ?? '',
+  })
+  if (res.ok) {
+    ElMessage.success(t('hostTrustedAddedMsg', { value: payload.value }))
+    await refreshHostMeta()
+    emit('refresh')
+  } else {
+    ElMessage.error(res.error || t('notAvailable'))
+  }
+}
+
+async function handleRevokeAllowlist(id: string) {
+  try {
+    await props.adapter.deleteHostAllowlist(id)
+    ElMessage.success(t('hostTrustedRemovedMsg'))
+    await refreshHostMeta()
+    emit('refresh')
+  } catch (err) {
+    ElMessage.error(String(err))
+  }
+}
+
+async function handleKill(payload: { pid: number; process: string }) {
+  const hostname = activeHost.value?.hostname
+  if (!hostname) return
+  try {
+    await ElMessageBox.confirm(
+      t('hostKillConfirmMsg', { process: payload.process, pid: payload.pid, host: hostname }),
+      t('hostKillConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('hostActionKill'),
+        cancelButtonText: t('hostActionCancel'),
+      },
+    )
+  } catch {
+    return
+  }
+  const res = await props.adapter.triggerHostKill({
+    hostname,
+    pid: payload.pid,
+    process: payload.process,
+    reason: 'terminated from MateSec console',
+  })
+  if (res.ok) {
+    ElMessage.success(t('hostKillQueuedMsg', { process: payload.process, pid: payload.pid }))
+    await refreshHostMeta()
+  } else {
+    ElMessage.error(res.error || t('notAvailable'))
+  }
+}
 
 const wildcardCount = computed(() =>
   activeHost.value ? activeHost.value.listeners.filter((l) => l.exposure === 'wildcard').length : 0,
@@ -58,7 +180,7 @@ const untrustedCredHandles = computed(() =>
 
 const watchCmd = computed(() => {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:9443'
-  return `matesec-cli watch-host --interval-secs 3 --hub ${origin} --egress-port 18123`
+  return `matesec-cli agent --hub ${origin} --egress-listen 127.0.0.1:18123`
 })
 
 async function copyCmd() {
@@ -140,9 +262,14 @@ async function copyCmd() {
           </el-tag>
         </div>
 
-        <el-button size="small" :icon="Refresh" @click="emit('refresh')">
-          {{ t('hostRefreshBtn') }}
-        </el-button>
+        <div class="flex items-center gap-2">
+          <el-button size="small" type="primary" :loading="probing" :icon="Search" @click="handleRunProbe">
+            {{ t('hostProbeBtn') }}
+          </el-button>
+          <el-button size="small" :icon="Refresh" @click="() => { emit('refresh'); refreshHostMeta() }">
+            {{ t('hostRefreshBtn') }}
+          </el-button>
+        </div>
       </div>
 
       <!-- 4 Compact KPI Cards -->
@@ -197,13 +324,29 @@ async function copyCmd() {
       </div>
 
       <!-- Inbound Listening Ports -->
-      <HostPortsTable :listeners="activeHost.listeners" />
+      <HostPortsTable
+        :listeners="activeHost.listeners"
+        @trust="handleTrust"
+        @kill="handleKill"
+      />
 
       <!-- Outbound Fan-Out & Live Inbound/Outbound Connections -->
       <HostOutboundPanel
         :outbound="activeHost.outbound"
         :summary="activeHost.outbound_summary"
         :egress-port="activeHost.egress_port"
+        @trust="handleTrust"
+        @kill="handleKill"
+      />
+
+      <!-- Remote Active Response: Deep Probe, Trusted Baseline & Action Log -->
+      <HostActiveResponsePanel
+        :audit-report="auditReport"
+        :allowlist="allowlist"
+        :actions="actions"
+        :probing="probing"
+        @run-probe="handleRunProbe"
+        @revoke-allowlist="handleRevokeAllowlist"
       />
 
       <!-- Metadata-Only Persistence & Credential Baseline -->

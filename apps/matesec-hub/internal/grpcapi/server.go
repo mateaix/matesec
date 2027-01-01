@@ -65,6 +65,7 @@ type RegisterRequest struct {
 
 type RegisterResponse struct {
 	AgentID               string `json:"agent_id"`
+	AgentSecret           string `json:"agent_secret,omitempty"`
 	HubID                 string `json:"hub_id"`
 	BundleVerifyingKeyHex string `json:"bundle_verifying_key_hex"`
 	LatestBundleETag      string `json:"latest_bundle_etag"`
@@ -114,6 +115,7 @@ type ReportEventsResponse struct {
 type PollCommandsRequest struct {
 	AgentID     string `json:"agent_id"`
 	MaxCommands int32  `json:"max_commands"`
+	Plane       string `json:"plane,omitempty"` // "" (all) | "host" | "proxy"
 }
 
 type PollCommandsResponse struct {
@@ -131,10 +133,12 @@ type HubServer struct {
 	agentMetrics map[string]AgentMetricsSnapshot
 	panicEnabled bool
 	panicMode    string
-	bundleDir    string
-	adminToken   string
-	webhook      *siem.WebhookNotifier
-	runtime      *harness.Manager
+	bundleDir        string
+	adminToken       string
+	requireAgentAuth bool
+	hostAgents       map[string]string
+	webhook          *siem.WebhookNotifier
+	runtime          *harness.Manager
 }
 
 func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitter *siem.Emitter, initial *compiler.CompiledBundle) *HubServer {
@@ -187,6 +191,7 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 		activeBundle: initial,
 		commands:     make(map[string][]ControlCommand),
 		agentMetrics: make(map[string]AgentMetricsSnapshot),
+		hostAgents:   make(map[string]string),
 		panicMode:    "active",
 		webhook: siem.NewWebhookNotifier(siem.WebhookConfig{
 			URL:          whRec.URL,
@@ -298,9 +303,16 @@ func (h *HubServer) Register(ctx context.Context, req *RegisterRequest) (*Regist
 	if err := h.store.UpsertAgent(rec); err != nil {
 		return nil, err
 	}
+	agentSecret, _ := h.store.IssueAgentSecret(rec.AgentID)
+	h.mu.Lock()
+	if rec.Hostname != "" {
+		h.hostAgents[rec.Hostname] = rec.AgentID
+	}
+	h.mu.Unlock()
 	b := h.ActiveBundle()
 	return &RegisterResponse{
 		AgentID:               rec.AgentID,
+		AgentSecret:           agentSecret,
 		HubID:                 h.hubID,
 		BundleVerifyingKeyHex: b.VerifyingKeyHex,
 		LatestBundleETag:      b.ETag,
@@ -400,13 +412,45 @@ func (h *HubServer) ReportEvents(ctx context.Context, req *ReportEventsRequest) 
 	}, nil
 }
 
+func matchesCommandPlane(cmdType, plane string) bool {
+	switch strings.ToLower(strings.TrimSpace(plane)) {
+	case "host":
+		return strings.HasPrefix(cmdType, "COMMAND_TYPE_HOST_")
+	case "proxy":
+		return !strings.HasPrefix(cmdType, "COMMAND_TYPE_HOST_")
+	default:
+		return true
+	}
+}
+
 func (h *HubServer) PollCommands(ctx context.Context, req *PollCommandsRequest) (*PollCommandsResponse, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	cmds := append([]ControlCommand{}, h.commands[req.AgentID]...)
-	cmds = append(cmds, h.commands["*"]...)
-	delete(h.commands, req.AgentID)
-	delete(h.commands, "*")
+	partition := func(key string) []ControlCommand {
+		list := h.commands[key]
+		if len(list) == 0 {
+			return nil
+		}
+		var matched, remaining []ControlCommand
+		for _, c := range list {
+			if matchesCommandPlane(c.Type, req.Plane) {
+				matched = append(matched, c)
+			} else {
+				remaining = append(remaining, c)
+			}
+		}
+		if len(remaining) == 0 {
+			delete(h.commands, key)
+		} else {
+			h.commands[key] = remaining
+		}
+		return matched
+	}
+	var cmds []ControlCommand
+	cmds = append(cmds, partition(req.AgentID)...)
+	if req.AgentID != "*" {
+		cmds = append(cmds, partition("*")...)
+	}
 	return &PollCommandsResponse{Commands: cmds}, nil
 }
 
@@ -560,11 +604,13 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		agents, _ := h.store.ListAgents()
 		h.mu.RLock()
 		panicOn, panicMode := h.panicEnabled, h.panicMode
+		reqAgentAuth := h.requireAgentAuth
 		h.mu.RUnlock()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"hub_id":                h.hubID,
 			"defense_mode":          panicMode,
 			"panic_enabled":         panicOn,
+			"require_agent_auth":    reqAgentAuth,
 			"active_bundle_id":      b.Manifest.BundleID,
 			"active_bundle_version": b.Manifest.Version,
 			"active_bundle_etag":    b.ETag,
@@ -803,7 +849,8 @@ func (h *HubServer) HTTPHandler() http.Handler {
 
 	mux.HandleFunc("/api/v1/control/commands", func(w http.ResponseWriter, r *http.Request) {
 		agentID := r.URL.Query().Get("agent_id")
-		resp, err := h.PollCommands(r.Context(), &PollCommandsRequest{AgentID: agentID})
+		plane := strings.TrimSpace(r.URL.Query().Get("plane"))
+		resp, err := h.PollCommands(r.Context(), &PollCommandsRequest{AgentID: agentID, Plane: plane})
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
@@ -1000,7 +1047,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerOpsEndpoints(mux)
 
 	mux.Handle("/", webui.Handler())
-	return withHardening(h.withAdminAuth(mux))
+	return withHardening(h.withAdminAuth(h.withAgentAuth(mux)))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -27,6 +27,15 @@ pub struct AgentFileConfig {
     pub allowed_hosts: Vec<String>,
     pub upstream_timeout_secs: Option<u64>,
     pub max_body_bytes: Option<usize>,
+    // Unified `matesec-cli agent` optional planes
+    pub egress_listen: Option<String>,
+    #[serde(default)]
+    pub egress_block_domains: Vec<String>,
+    #[serde(default)]
+    pub egress_allow_domains: Vec<String>,
+    pub watch_interval_secs: Option<u64>,
+    pub fanout_threshold: Option<usize>,
+    pub watch_persistence: Option<bool>,
 }
 
 impl AgentFileConfig {

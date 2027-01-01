@@ -187,6 +187,47 @@ export interface HostTelemetryResponse {
   server_time_ms: number
 }
 
+export interface HostAllowlistItem {
+  id: string
+  hostname: string
+  kind: 'process' | 'port' | 'process_port' | string
+  value: string
+  note: string
+  created_at_ms: number
+}
+
+export interface HostActionItem {
+  id: string
+  hostname: string
+  agent_id: string
+  action_type: 'HOST_AUDIT_PROBE' | 'HOST_KILL_PID' | string
+  target: string
+  status: 'queued' | 'ok' | 'failed' | string
+  message: string
+  actor: string
+  created_at_ms: number
+  completed_at_ms: number
+}
+
+export interface HostAuditFindingItem {
+  id: string
+  severity: string
+  category: string
+  title: string
+  detail: string
+  remediation: string
+}
+
+export interface HostAuditReportItem {
+  hostname: string
+  os: string
+  arch: string
+  score: number
+  findings: HostAuditFindingItem[]
+  checked_at: string
+  received_at_ms?: number
+}
+
 export interface PolicyDryRunResult {
   ok: boolean
   matched: boolean
@@ -926,6 +967,13 @@ export interface TransportAdapter {
   deleteAgent(agentId: string): Promise<{ ok: boolean }>
   listAdminAuditLogs(limit?: number): Promise<AdminAuditLogItem[]>
   getHostTelemetry(): Promise<HostTelemetryResponse>
+  listHostAllowlist(hostname?: string): Promise<HostAllowlistItem[]>
+  addHostAllowlist(input: { hostname: string; kind: 'process' | 'port' | 'process_port'; value: string; note?: string }): Promise<{ ok: boolean; entry?: HostAllowlistItem; error?: string }>
+  deleteHostAllowlist(id: string): Promise<{ ok: boolean }>
+  triggerHostProbe(hostname: string): Promise<{ ok: boolean; action?: HostActionItem; error?: string }>
+  triggerHostKill(input: { hostname: string; pid: number; process: string; reason?: string }): Promise<{ ok: boolean; action?: HostActionItem; error?: string }>
+  listHostActions(hostname?: string, limit?: number): Promise<HostActionItem[]>
+  getHostAuditReport(hostname: string): Promise<HostAuditReportItem | null>
 
   // Desktop Sidecar & Dual-Mode Bridge (Milestone 3)
   getDesktopDaemonStatus?(): Promise<DesktopDaemonStatusItem>
@@ -1275,6 +1323,34 @@ export class TauriIpcAdapter implements TransportAdapter {
   async getHostTelemetry(): Promise<HostTelemetryResponse> {
     const r = await this.ensureRemote()
     return r ? r.getHostTelemetry() : { hosts: [], server_time_ms: Date.now() }
+  }
+  async listHostAllowlist(hostname?: string): Promise<HostAllowlistItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listHostAllowlist(hostname) : []
+  }
+  async addHostAllowlist(input: { hostname: string; kind: 'process' | 'port' | 'process_port'; value: string; note?: string }): Promise<{ ok: boolean; entry?: HostAllowlistItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.addHostAllowlist(input) : { ok: false, error: 'hub-only' }
+  }
+  async deleteHostAllowlist(id: string): Promise<{ ok: boolean }> {
+    const r = await this.ensureRemote()
+    return r ? r.deleteHostAllowlist(id) : { ok: false }
+  }
+  async triggerHostProbe(hostname: string): Promise<{ ok: boolean; action?: HostActionItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.triggerHostProbe(hostname) : { ok: false, error: 'hub-only' }
+  }
+  async triggerHostKill(input: { hostname: string; pid: number; process: string; reason?: string }): Promise<{ ok: boolean; action?: HostActionItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.triggerHostKill(input) : { ok: false, error: 'hub-only' }
+  }
+  async listHostActions(hostname?: string, limit = 30): Promise<HostActionItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listHostActions(hostname, limit) : []
+  }
+  async getHostAuditReport(hostname: string): Promise<HostAuditReportItem | null> {
+    const r = await this.ensureRemote()
+    return r ? r.getHostAuditReport(hostname) : null
   }
 }
 
@@ -2030,6 +2106,63 @@ export class HttpWsAdapter implements TransportAdapter {
       hosts: Array.isArray(data.hosts) ? data.hosts : [],
       server_time_ms: Number(data.server_time_ms ?? Date.now()),
     }
+  }
+
+  async listHostAllowlist(hostname = ''): Promise<HostAllowlistItem[]> {
+    const qs = hostname ? `?hostname=${encodeURIComponent(hostname)}` : ''
+    const res = await this.apiFetch(`/api/v1/host/allowlist${qs}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.entries) ? data.entries : []
+  }
+
+  async addHostAllowlist(input: { hostname: string; kind: 'process' | 'port' | 'process_port'; value: string; note?: string }): Promise<{ ok: boolean; entry?: HostAllowlistItem; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/host/allowlist`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return await res.json()
+  }
+
+  async deleteHostAllowlist(id: string): Promise<{ ok: boolean }> {
+    const res = await this.apiFetch(`/api/v1/host/allowlist/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async triggerHostProbe(hostname: string): Promise<{ ok: boolean; action?: HostActionItem; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/host/actions/probe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname }),
+    })
+    return await res.json()
+  }
+
+  async triggerHostKill(input: { hostname: string; pid: number; process: string; reason?: string }): Promise<{ ok: boolean; action?: HostActionItem; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/host/actions/kill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return await res.json()
+  }
+
+  async listHostActions(hostname = '', limit = 30): Promise<HostActionItem[]> {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (hostname) params.set('hostname', hostname)
+    const res = await this.apiFetch(`/api/v1/host/actions?${params.toString()}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.actions) ? data.actions : []
+  }
+
+  async getHostAuditReport(hostname: string): Promise<HostAuditReportItem | null> {
+    const res = await this.apiFetch(`/api/v1/host/audit?hostname=${encodeURIComponent(hostname)}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return data.report ?? null
   }
 }
 

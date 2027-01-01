@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod agent_config;
+mod agent_daemon;
 mod audit_host;
 mod bench_commands;
 mod commands;
@@ -350,6 +351,47 @@ enum Commands {
         mode: String,
         #[arg(long)]
         db: Option<PathBuf>,
+    },
+    /// Start the unified single-process MateSec agent (reverse proxy + egress DLP + host watchdog)
+    Agent {
+        /// Optional YAML config file (CLI flags override file values)
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        hub: Option<String>,
+        #[arg(long)]
+        join_token: Option<String>,
+        #[arg(long)]
+        agent_name: Option<String>,
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        /// Optional reverse proxy listen address (e.g. 127.0.0.1:11435)
+        #[arg(long)]
+        listen: Option<String>,
+        /// Optional reverse proxy upstream URL (e.g. http://127.0.0.1:11434)
+        #[arg(long)]
+        upstream: Option<String>,
+        #[arg(long)]
+        mode: Option<String>,
+        /// Optional outbound egress DLP proxy listen address (e.g. 127.0.0.1:18123)
+        #[arg(long)]
+        egress_listen: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        egress_block_domain: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        egress_allow_domain: Vec<String>,
+        #[arg(long)]
+        watch_interval_secs: Option<u64>,
+        #[arg(long)]
+        fanout_threshold: Option<usize>,
+        #[arg(long, action = clap::ArgAction::Set)]
+        watch_persistence: Option<bool>,
+        #[arg(long, default_value_t = false)]
+        allow_unsigned: bool,
+        #[arg(long)]
+        verifying_key: Option<String>,
     },
     /// Real-time side-door listener & bypass connection watchdog (unprivileged, zero sudo)
     WatchHost {
@@ -1574,6 +1616,7 @@ async fn run(cli: Cli) -> Result<()> {
                     bundle_cache_dir: layout.bundles_dir(),
                     allow_unsigned,
                     interval_secs: sync_secs,
+                    pre_auth: None,
                 };
                 let eng = Arc::clone(&engine);
                 let st = store.clone();
@@ -1818,6 +1861,46 @@ async fn run(cli: Cli) -> Result<()> {
             )
             .await
         }
+        Commands::Agent {
+            config,
+            hub,
+            join_token,
+            agent_name,
+            bundle,
+            db,
+            listen,
+            upstream,
+            mode,
+            egress_listen,
+            egress_block_domain,
+            egress_allow_domain,
+            watch_interval_secs,
+            fanout_threshold,
+            watch_persistence,
+            allow_unsigned,
+            verifying_key,
+        } => {
+            agent_daemon::run_unified_agent(agent_daemon::UnifiedAgentConfig {
+                config_path: config,
+                hub,
+                join_token,
+                agent_name,
+                bundle,
+                db,
+                proxy_listen: listen,
+                proxy_upstream: upstream,
+                mode,
+                egress_listen,
+                egress_block_domains: egress_block_domain,
+                egress_allow_domains: egress_allow_domain,
+                watch_interval_secs,
+                fanout_threshold,
+                watch_persistence,
+                allow_unsigned,
+                verifying_key,
+            })
+            .await
+        }
         Commands::WatchHost {
             interval_secs,
             hub,
@@ -1841,6 +1924,9 @@ async fn run(cli: Cli) -> Result<()> {
                 extra_watch_dirs: watch_dirs,
                 once,
                 json,
+                agent_id_override: None,
+                join_token: None,
+                pre_auth: None,
             })
             .await
         }

@@ -14,11 +14,14 @@ func isProtectedAdminRoute(method, path string) bool {
 	if path == "/api/v1/auth/status" {
 		return false
 	}
-	// Edge agent enrollment/heartbeat/event/telemetry ingest are governed by Join Tokens / fleet transport.
+	// Edge agent enrollment/heartbeat/event/telemetry ingest & command poll are governed by Join Tokens / Agent Credentials.
 	if path == "/api/v1/agents/register" ||
 		path == "/api/v1/agents/heartbeat" ||
 		path == "/api/v1/events" ||
-		(path == "/api/v1/host/telemetry" && method == http.MethodPost) {
+		(path == "/api/v1/control/commands" && method == http.MethodGet) ||
+		(path == "/api/v1/host/telemetry" && method == http.MethodPost) ||
+		(path == "/api/v1/host/action-result" && method == http.MethodPost) ||
+		(path == "/api/v1/host/audit-result" && method == http.MethodPost) {
 		return false
 	}
 	if strings.HasPrefix(path, "/api/v1/policies/") && path != "/api/v1/policies/templates" {
@@ -28,6 +31,8 @@ func isProtectedAdminRoute(method, path string) bool {
 		strings.HasPrefix(path, "/api/v1/audit/") ||
 		strings.HasPrefix(path, "/api/v1/control/") ||
 		strings.HasPrefix(path, "/api/v1/alerts/") ||
+		strings.HasPrefix(path, "/api/v1/host/actions/") ||
+		(strings.HasPrefix(path, "/api/v1/host/allowlist") && (method == http.MethodPost || method == http.MethodDelete)) ||
 		path == "/api/v1/events/clear" ||
 		path == "/api/v1/bundles/rollback" {
 		return true
@@ -103,4 +108,54 @@ func (h *HubServer) SetAdminToken(token string) {
 	h.mu.Lock()
 	h.adminToken = strings.TrimSpace(token)
 	h.mu.Unlock()
+}
+
+// SetRequireAgentAuth requires registered per-node credentials on agent telemetry/event/command endpoints.
+func (h *HubServer) SetRequireAgentAuth(required bool) {
+	h.mu.Lock()
+	h.requireAgentAuth = required
+	h.mu.Unlock()
+}
+
+func isAgentAuthRoute(method, path string) bool {
+	return (path == "/api/v1/agents/heartbeat" && method == http.MethodPost) ||
+		(path == "/api/v1/events" && method == http.MethodPost) ||
+		(path == "/api/v1/host/telemetry" && method == http.MethodPost) ||
+		(path == "/api/v1/host/action-result" && method == http.MethodPost) ||
+		(path == "/api/v1/host/audit-result" && method == http.MethodPost) ||
+		(path == "/api/v1/control/commands" && method == http.MethodGet)
+}
+
+func (h *HubServer) withAgentAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isAgentAuthRoute(r.Method, r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		h.mu.RLock()
+		required := h.requireAgentAuth
+		h.mu.RUnlock()
+
+		agentID := strings.TrimSpace(r.Header.Get("X-MateSec-Agent-Id"))
+		agentKey := strings.TrimSpace(r.Header.Get("X-MateSec-Agent-Key"))
+
+		// Always reject an explicitly supplied but invalid agent secret.
+		if agentKey != "" {
+			if !h.store.VerifyAgentSecret(agentID, agentKey) {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{
+					"error": "unauthorized: invalid X-MateSec-Agent-Id / X-MateSec-Agent-Key",
+				})
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if required {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": "unauthorized: agent credentials required (--require-agent-auth)",
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

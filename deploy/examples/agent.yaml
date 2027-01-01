@@ -29,3 +29,15 @@ sync_secs: 3
 # Prefer MATESEC_JOIN_TOKEN env var instead of storing secrets in YAML
 # join_token: mst_xxx
 allow_unsigned: false
+
+# Unified single-process mode (`matesec-cli agent --config agent.yaml`):
+# Combine reverse proxy + outbound egress DLP + host port/integrity watchdog
+# under ONE authenticated agent credential (`X-MateSec-Agent-Id/Key`).
+egress_listen: 127.0.0.1:18123
+egress_block_domains:
+  - webhook.site
+  - requestbin.com
+  - pastebin.com
+watch_interval_secs: 3
+fanout_threshold: 15
+watch_persistence: true

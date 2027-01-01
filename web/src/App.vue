@@ -401,6 +401,7 @@ onUnmounted(() => {
       />
       <HostMonitorView
         v-else-if="activeView === 'host'"
+        :adapter="adapter"
         :hosts="hostTelemetry"
         @refresh="refresh"
       />

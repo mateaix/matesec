@@ -30,6 +30,7 @@ func main() {
 	signKeyHex := flag.String("sign-key", "", "Optional Ed25519 signing seed hex (64 chars)")
 	signKeyFile := flag.String("sign-key-file", "", "Path to persist Ed25519 signing seed across restarts (defaults to <db-dir>/signing.key)")
 	adminToken := flag.String("admin-token", os.Getenv("MATESEC_ADMIN_TOKEN"), "Optional bearer token protecting admin API routes (or set MATESEC_ADMIN_TOKEN)")
+	requireAgentAuth := flag.Bool("require-agent-auth", os.Getenv("MATESEC_REQUIRE_AGENT_AUTH") == "1", "Require per-agent credentials (X-MateSec-Agent-Id/Key) on telemetry/event/command endpoints")
 	alertWebhook := flag.String("alert-webhook", os.Getenv("MATESEC_ALERT_WEBHOOK"), "Optional webhook URL (Feishu/DingTalk/WeCom/Slack/JSON) for high-severity alerts")
 	exportBundle := flag.String("export-bundle", "", "Optional path to write compiled .tar.zst and exit (for CI/cross-lang checks)")
 	exportPubKey := flag.String("export-pubkey", "", "Optional path to write verifying public key hex when using --export-bundle")
@@ -104,6 +105,10 @@ func main() {
 	if *adminToken != "" {
 		hub.SetAdminToken(*adminToken)
 		log.Printf("Admin API authentication enabled via --admin-token / MATESEC_ADMIN_TOKEN")
+	}
+	if *requireAgentAuth {
+		hub.SetRequireAgentAuth(true)
+		log.Printf("Per-agent credential auth enabled via --require-agent-auth / MATESEC_REQUIRE_AGENT_AUTH")
 	}
 	if strings.TrimSpace(*alertWebhook) != "" {
 		_ = hub.SetAlertWebhook(siem.WebhookConfig{

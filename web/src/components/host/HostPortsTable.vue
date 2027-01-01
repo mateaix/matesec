@@ -9,6 +9,22 @@ const props = defineProps<{
   listeners: TelemetryListener[]
 }>()
 
+const emit = defineEmits<{
+  trust: [payload: { kind: 'process' | 'port' | 'process_port'; value: string; note?: string }]
+  kill: [payload: { pid: number; process: string }]
+}>()
+
+const PROTECTED_PROCS = new Set([
+  'launchd', 'windowserver', 'loginwindow', 'kernel_task', 'sshd',
+  'systemd', 'init', 'matesec-cli', 'matesec-hub', 'rapportd', 'controlce',
+])
+
+function canKill(row: TelemetryListener): boolean {
+  const pid = Number(row.pid)
+  if (!Number.isFinite(pid) || pid <= 1 || row.protected || row.system_daemon) return false
+  return !PROTECTED_PROCS.has(row.process.trim().toLowerCase())
+}
+
 const { t } = useI18n()
 
 type FilterMode = 'all' | 'wildcard' | 'high' | 'loopback'
@@ -148,9 +164,36 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColNote')" min-width="180">
+      <el-table-column :label="t('hostColNote')" min-width="150" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-xs" style="color: var(--text-secondary)">{{ row.note }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('hostColActions')" width="150" align="right">
+        <template #default="{ row }">
+          <div class="inline-flex items-center gap-1 whitespace-nowrap">
+            <el-button
+              v-if="row.risk !== 'safe' && !row.protected"
+              size="small"
+              type="success"
+              text
+              class="!px-1.5 !ml-0"
+              @click="emit('trust', { kind: 'process_port', value: `${row.process}:${row.port}`, note: 'Trusted from host monitor' })"
+            >
+              {{ t('hostActionTrust') }}
+            </el-button>
+            <el-button
+              v-if="canKill(row)"
+              size="small"
+              type="danger"
+              text
+              class="!px-1.5 !ml-0"
+              @click="emit('kill', { pid: Number(row.pid), process: row.process })"
+            >
+              {{ t('hostActionKill') }}
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>

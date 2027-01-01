@@ -26,6 +26,13 @@ use std::time::Duration;
 
 type HttpClient = Client<HttpConnector, Full<Bytes>>;
 
+/// Per-node credential issued by Hub `/api/v1/agents/register`.
+#[derive(Debug, Clone)]
+pub struct AgentAuth {
+    pub agent_id: String,
+    pub agent_secret: String,
+}
+
 /// Configuration for the background Hub synchronization loop.
 #[derive(Debug, Clone)]
 pub struct HubSyncConfig {
@@ -36,6 +43,7 @@ pub struct HubSyncConfig {
     pub bundle_cache_dir: PathBuf,
     pub allow_unsigned: bool,
     pub interval_secs: u64,
+    pub pre_auth: Option<AgentAuth>,
 }
 
 fn new_client() -> HttpClient {
@@ -47,9 +55,17 @@ async fn http_json(
     method: Method,
     url: &str,
     body: Option<String>,
+    auth: Option<&AgentAuth>,
 ) -> std::result::Result<(StatusCode, String), String> {
     let uri: Uri = url.parse().map_err(|e| format!("invalid url {url}: {e}"))?;
     let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(a) = auth {
+        if !a.agent_id.is_empty() && !a.agent_secret.is_empty() {
+            builder = builder
+                .header("X-MateSec-Agent-Id", a.agent_id.as_str())
+                .header("X-MateSec-Agent-Key", a.agent_secret.as_str());
+        }
+    }
     let payload = if let Some(b) = body {
         builder = builder.header(CONTENT_TYPE, "application/json");
         Full::new(Bytes::from(b))
@@ -99,7 +115,8 @@ pub async fn register_with_hub(
         },
         "join_token": join_token,
     });
-    let (status, text) = http_json(&client, Method::POST, &url, Some(body.to_string())).await?;
+    let (status, text) =
+        http_json(&client, Method::POST, &url, Some(body.to_string()), None).await?;
     if !status.is_success() {
         return Err(format!("hub register returned HTTP {status}: {text}"));
     }
@@ -118,29 +135,40 @@ pub async fn spawn_hub_sync_loop<S>(
     let client = new_client();
     let base = cfg.hub_url.trim_end_matches('/').to_string();
     let mut verifying_key_hex: Option<String> = None;
+    let mut auth: Option<AgentAuth> = cfg.pre_auth.clone();
 
-    // Best-effort initial enrollment.
-    let st = engine.current_state();
-    match register_with_hub(
-        &base,
-        &cfg.agent_id,
-        &cfg.agent_name,
-        &st.bundle_version,
-        &st.bundle_etag,
-        &cfg.join_token,
-        engine.defense_mode().as_str(),
-    )
-    .await
-    {
-        Ok(reg) => {
-            verifying_key_hex = reg
-                .get("bundle_verifying_key_hex")
-                .and_then(|v| v.as_str())
-                .map(str::to_string);
-            tracing::info!(hub = %base, agent_id = %cfg.agent_id, "Registered agent with MateSec Hub");
-        }
-        Err(err) => {
-            tracing::warn!(hub = %base, error = %err, "Initial Hub registration failed; will retry in sync loop");
+    // Best-effort initial enrollment when credentials aren't already shared by unified agent.
+    if auth.is_none() {
+        let st = engine.current_state();
+        match register_with_hub(
+            &base,
+            &cfg.agent_id,
+            &cfg.agent_name,
+            &st.bundle_version,
+            &st.bundle_etag,
+            &cfg.join_token,
+            engine.defense_mode().as_str(),
+        )
+        .await
+        {
+            Ok(reg) => {
+                verifying_key_hex = reg
+                    .get("bundle_verifying_key_hex")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string);
+                if let Some(secret) = reg.get("agent_secret").and_then(|v| v.as_str()) {
+                    if !secret.is_empty() {
+                        auth = Some(AgentAuth {
+                            agent_id: cfg.agent_id.clone(),
+                            agent_secret: secret.to_string(),
+                        });
+                    }
+                }
+                tracing::info!(hub = %base, agent_id = %cfg.agent_id, "Registered agent with MateSec Hub");
+            }
+            Err(err) => {
+                tracing::warn!(hub = %base, error = %err, "Initial Hub registration failed; will retry in sync loop");
+            }
         }
     }
 
@@ -155,7 +183,7 @@ pub async fn spawn_hub_sync_loop<S>(
                 break;
             }
             _ = ticker.tick() => {
-                sync_once(&client, &base, &cfg, &engine, &store, &mut verifying_key_hex).await;
+                sync_once(&client, &base, &cfg, &engine, &store, &mut verifying_key_hex, auth.as_ref()).await;
             }
         }
     }
@@ -168,6 +196,7 @@ async fn sync_once(
     engine: &Arc<HotReloadEngine>,
     store: &AuditStore,
     verifying_key_hex: &mut Option<String>,
+    auth: Option<&AgentAuth>,
 ) {
     let state = engine.current_state();
     let metrics = engine.metrics.snapshot();
@@ -189,7 +218,15 @@ async fn sync_once(
         "metrics": metrics,
         "timestamp_ms": chrono::Utc::now().timestamp_millis(),
     });
-    if let Err(err) = http_json(client, Method::POST, &hb_url, Some(hb_body.to_string())).await {
+    if let Err(err) = http_json(
+        client,
+        Method::POST,
+        &hb_url,
+        Some(hb_body.to_string()),
+        auth,
+    )
+    .await
+    {
         tracing::debug!(error = %err, "Hub heartbeat failed (will retry)");
     }
 
@@ -210,8 +247,14 @@ async fn sync_once(
                     "agent_id": cfg.agent_id,
                     "events": events,
                 });
-                if let Ok((status, _)) =
-                    http_json(client, Method::POST, &ev_url, Some(payload.to_string())).await
+                if let Ok((status, _)) = http_json(
+                    client,
+                    Method::POST,
+                    &ev_url,
+                    Some(payload.to_string()),
+                    auth,
+                )
+                .await
                 {
                     if status.is_success() {
                         let _ = store.mark_synced(&seqs);
@@ -221,9 +264,9 @@ async fn sync_once(
         }
     }
 
-    // 3. Poll remote control commands.
-    let cmd_url = format!("{base}/api/v1/control/commands?agent_id={}", cfg.agent_id);
-    if let Ok((status, text)) = http_json(client, Method::GET, &cmd_url, None).await {
+    // 3. Poll remote control commands (proxy plane only so host commands remain for watch-host).
+    let cmd_url = format!("{base}/api/v1/control/commands?agent_id={}&plane=proxy", cfg.agent_id);
+    if let Ok((status, text)) = http_json(client, Method::GET, &cmd_url, None, auth).await {
         if status.is_success() {
             if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&text) {
                 if let Some(cmds) = parsed.get("commands").and_then(|v| v.as_array()) {

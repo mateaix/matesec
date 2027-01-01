@@ -5,6 +5,8 @@
 //! inspects metadata only (NEVER opens or reads contents of user credentials,
 //! shell RC files, or LaunchAgent plists).
 
+use crate::audit_host::collect_host_audit_report;
+use crate::hub_sync::{register_with_hub, AgentAuth};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::header::CONTENT_TYPE;
@@ -16,9 +18,141 @@ use matesec_core::{MateSecExtension, OcsfSecurityEvent, PathLayout, Result};
 use matesec_storage::AuditStore;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Default)]
+pub struct HostAllowlist {
+    pub processes: HashSet<String>,
+    pub ports: HashSet<u16>,
+    pub process_ports: HashSet<(String, u16)>,
+}
+
+impl HostAllowlist {
+    pub fn is_listener_allowed(&self, process: &str, port: u16) -> bool {
+        let p = process.to_ascii_lowercase();
+        self.processes.contains(&p)
+            || self.ports.contains(&port)
+            || self.process_ports.contains(&(p, port))
+    }
+
+    pub fn is_process_allowed(&self, process: &str) -> bool {
+        let p = process.to_ascii_lowercase();
+        self.processes.contains(&p)
+    }
+
+    pub fn from_entries_json(val: &serde_json::Value) -> Self {
+        let mut out = Self::default();
+        if let Some(arr) = val.get("entries").and_then(|v| v.as_array()) {
+            for item in arr {
+                let kind = item.get("kind").and_then(|v| v.as_str()).unwrap_or_default();
+                let value = item
+                    .get("value")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .trim();
+                match kind {
+                    "process" => {
+                        if !value.is_empty() {
+                            out.processes.insert(value.to_ascii_lowercase());
+                        }
+                    }
+                    "port" => {
+                        if let Ok(p) = value.parse::<u16>() {
+                            out.ports.insert(p);
+                        }
+                    }
+                    "process_port" => {
+                        if let Some((proc_name, port_str)) = value.rsplit_once(':') {
+                            if let Ok(p) = port_str.parse::<u16>() {
+                                out.process_ports
+                                    .insert((proc_name.trim().to_ascii_lowercase(), p));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+}
+
+fn is_protected_system_proc(proc_name: &str) -> bool {
+    let p = proc_name.trim().to_ascii_lowercase();
+    matches!(
+        p.as_str(),
+        "launchd"
+            | "windowserver"
+            | "loginwindow"
+            | "kernel_task"
+            | "sshd"
+            | "systemd"
+            | "init"
+            | "matesec-cli"
+            | "matesec-hub"
+            | "rapportd"
+            | "controlce"
+    )
+}
+
+/// Safely terminate a target PID after verifying it is not protected and its live process name matches.
+pub fn execute_host_kill(pid: u32, expected_process: &str) -> std::result::Result<String, String> {
+    if pid <= 1 {
+        return Err("refusing to terminate pid <= 1".to_string());
+    }
+    if pid == std::process::id() {
+        return Err("refusing to terminate self".to_string());
+    }
+    let expected = expected_process.trim();
+    if is_protected_system_proc(expected) {
+        return Err(format!(
+            "refusing to terminate protected system/self process '{expected}'"
+        ));
+    }
+
+    let ps_out = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output()
+        .map_err(|e| format!("ps check failed: {e}"))?;
+    let comm_raw = String::from_utf8_lossy(&ps_out.stdout).trim().to_string();
+    if comm_raw.is_empty() {
+        return Err(format!("pid {pid} not found (already exited)"));
+    }
+    let comm_base = Path::new(&comm_raw)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| comm_raw.clone());
+    if is_protected_system_proc(&comm_base) {
+        return Err(format!(
+            "refusing to terminate protected live process '{comm_base}' (pid={pid})"
+        ));
+    }
+    if !expected.is_empty()
+        && !comm_base
+            .to_ascii_lowercase()
+            .contains(&expected.to_ascii_lowercase())
+        && !expected
+            .to_ascii_lowercase()
+            .contains(&comm_base.to_ascii_lowercase())
+    {
+        return Err(format!(
+            "pid {pid} process mismatch: live='{comm_base}', expected='{expected}'"
+        ));
+    }
+
+    let status = Command::new("/bin/kill")
+        .args(["-TERM", &pid.to_string()])
+        .status()
+        .map_err(|e| format!("kill invocation failed: {e}"))?;
+    if status.success() {
+        Ok(format!("sent SIGTERM to {comm_base} (pid={pid})"))
+    } else {
+        Err(format!("kill -TERM {pid} exited with status {status}"))
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct WatchHostConfig {
@@ -32,6 +166,9 @@ pub struct WatchHostConfig {
     pub extra_watch_dirs: Vec<PathBuf>,
     pub once: bool,
     pub json: bool,
+    pub agent_id_override: Option<String>,
+    pub join_token: Option<String>,
+    pub pre_auth: Option<AgentAuth>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +176,7 @@ pub struct WatchPolicy<'a> {
     pub egress_port: u16,
     pub protected_ports: &'a [u16],
     pub fanout_threshold: usize,
+    pub allowlist: Option<&'a HostAllowlist>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -340,12 +478,16 @@ pub fn detect_bypass_alerts(
     let now = chrono::Utc::now().to_rfc3339();
     let mut alerts = Vec::new();
 
-    // 1. Newly opened wildcard side-door listeners (ignoring protected ports & ephemeral OS daemons).
+    // 1. Newly opened wildcard side-door listeners (ignoring protected ports, allowlist & ephemeral OS daemons).
     for ((proc_name, port), pid) in current_wildcards {
         if baseline_wildcards.contains_key(&(proc_name.clone(), *port)) {
             continue;
         }
-        if is_protected_port(*port, policy.protected_ports) || is_system_ephemeral_daemon(proc_name)
+        if is_protected_port(*port, policy.protected_ports)
+            || is_system_ephemeral_daemon(proc_name)
+            || policy
+                .allowlist
+                .is_some_and(|al| al.is_listener_allowed(proc_name, *port))
         {
             continue;
         }
@@ -406,6 +548,9 @@ pub fn detect_bypass_alerts(
         if is_inbound_listener
             && !is_protected_port(s.local_port, policy.protected_ports)
             && !is_system_ephemeral_daemon(&s.process)
+            && !policy
+                .allowlist
+                .is_some_and(|al| al.is_listener_allowed(&s.process, s.local_port))
         {
             alerts.push(BypassAlert {
                 id: format!("WATCH_INBOUND_BYPASS_{}", s.local_port),
@@ -426,7 +571,12 @@ pub fn detect_bypass_alerts(
         }
 
         // Outbound bypass / SSRF / cleartext HTTP from scripting/Agent binaries.
-        if is_script_or_agent_proc(&s.process) && s.remote_port != policy.egress_port {
+        if is_script_or_agent_proc(&s.process)
+            && s.remote_port != policy.egress_port
+            && !policy
+                .allowlist
+                .is_some_and(|al| al.is_process_allowed(&s.process))
+        {
             let is_meta = s.remote_ip == "169.254.169.254";
             if is_meta {
                 alerts.push(BypassAlert {
@@ -483,7 +633,12 @@ pub fn detect_bypass_alerts(
     // 3. High outbound fan-out per non-browser process.
     if policy.fanout_threshold > 0 {
         for ((proc_name, pid), peers) in fanout_map {
-            if is_browser_proc(&proc_name) || peers.len() < policy.fanout_threshold {
+            if is_browser_proc(&proc_name)
+                || peers.len() < policy.fanout_threshold
+                || policy
+                    .allowlist
+                    .is_some_and(|al| al.is_process_allowed(&proc_name))
+            {
                 continue;
             }
             let sample_ports: BTreeSet<u16> = peers.iter().map(|(_, port)| *port).collect();
@@ -776,6 +931,7 @@ pub struct TelemetryIntegrity {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct HostTelemetrySnapshot {
+    pub agent_id: String,
     pub hostname: String,
     pub os: String,
     pub arch: String,
@@ -791,6 +947,7 @@ pub struct HostTelemetrySnapshot {
 }
 
 pub struct TelemetryInput<'a> {
+    pub agent_id: &'a str,
     pub hostname: &'a str,
     pub interval_secs: u64,
     pub policy: &'a WatchPolicy<'a>,
@@ -970,9 +1127,15 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
         .iter()
         .map(|(process, pid, bind_addr, port, is_wildcard)| {
             let protected = is_protected_port(*port, input.policy.protected_ports);
+            let trusted = input
+                .policy
+                .allowlist
+                .is_some_and(|al| al.is_listener_allowed(process, *port));
             let system_daemon = is_system_ephemeral_daemon(process);
             let (risk, note) = if protected {
                 ("safe", "MateSec guarded")
+            } else if trusted {
+                ("safe", "Trusted baseline")
             } else if system_daemon {
                 if *is_wildcard {
                     ("medium", "macOS system service")
@@ -1027,8 +1190,13 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
         .map(|((process, pid), (peers, cleartext_count))| {
             let is_browser = is_browser_proc(process);
             let is_script_agent = is_script_or_agent_proc(process);
+            let trusted = input
+                .policy
+                .allowlist
+                .is_some_and(|al| al.is_process_allowed(process));
             let exceeds_fanout = input.policy.fanout_threshold > 0
                 && !is_browser
+                && !trusted
                 && peers.len() >= input.policy.fanout_threshold;
             let sample_ports: Vec<u16> = peers
                 .iter()
@@ -1076,8 +1244,17 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
         let is_inbound = input.listening_ports.contains(&s.local_port);
         let direction = if is_inbound { "inbound" } else { "outbound" };
 
+        let trusted_conn = input.policy.allowlist.is_some_and(|al| {
+            if is_inbound {
+                al.is_listener_allowed(&s.process, s.local_port)
+            } else {
+                al.is_process_allowed(&s.process)
+            }
+        });
         let (risk, risk_reason) = if via_egress {
             ("normal", "Routed via MateSec proxy".to_string())
+        } else if trusted_conn {
+            ("normal", "Trusted baseline".to_string())
         } else if !is_inbound && is_suspicious_c2_port(s.remote_port) {
             (
                 "critical",
@@ -1135,6 +1312,7 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
     let cred_items = meta_snapshot_to_items(input.cred_dir, "cred_dir");
 
     HostTelemetrySnapshot {
+        agent_id: input.agent_id.to_string(),
         hostname: input.hostname.to_string(),
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
@@ -1208,24 +1386,183 @@ fn capture_raw_listeners() -> Vec<(String, String, String, u16, bool)> {
     Vec::new()
 }
 
-async fn push_telemetry_to_hub(hub_url: &str, snapshot: &HostTelemetrySnapshot) {
+fn attach_agent_headers(
+    mut builder: hyper::http::request::Builder,
+    auth: Option<&AgentAuth>,
+) -> hyper::http::request::Builder {
+    if let Some(a) = auth {
+        if !a.agent_id.is_empty() && !a.agent_secret.is_empty() {
+            builder = builder
+                .header("X-MateSec-Agent-Id", a.agent_id.as_str())
+                .header("X-MateSec-Agent-Key", a.agent_secret.as_str());
+        }
+    }
+    builder
+}
+
+async fn hub_post_json(
+    hub_url: &str,
+    path: &str,
+    body: String,
+    auth: Option<&AgentAuth>,
+) -> Option<String> {
     let base = hub_url.trim_end_matches('/');
-    let url = format!("{base}/api/v1/host/telemetry");
-    let Ok(uri) = url.parse::<Uri>() else { return };
+    let url = format!("{base}{path}");
+    let uri = url.parse::<Uri>().ok()?;
+    let client: Client<HttpConnector, Full<Bytes>> =
+        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+    let req = attach_agent_headers(
+        Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(CONTENT_TYPE, "application/json"),
+        auth,
+    )
+    .body(Full::new(Bytes::from(body)))
+    .ok()?;
+    let resp = tokio::time::timeout(Duration::from_secs(4), client.request(req))
+        .await
+        .ok()?
+        .ok()?;
+    let bytes = resp.into_body().collect().await.ok()?.to_bytes();
+    Some(String::from_utf8_lossy(&bytes).to_string())
+}
+
+async fn hub_get_json(
+    hub_url: &str,
+    path: &str,
+    auth: Option<&AgentAuth>,
+) -> Option<serde_json::Value> {
+    let base = hub_url.trim_end_matches('/');
+    let url = format!("{base}{path}");
+    let uri = url.parse::<Uri>().ok()?;
+    let client: Client<HttpConnector, Full<Bytes>> =
+        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+    let req = attach_agent_headers(Request::builder().method(Method::GET).uri(uri), auth)
+        .body(Full::new(Bytes::new()))
+        .ok()?;
+    let resp = tokio::time::timeout(Duration::from_secs(4), client.request(req))
+        .await
+        .ok()?
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let bytes = resp.into_body().collect().await.ok()?.to_bytes();
+    serde_json::from_slice(&bytes).ok()
+}
+
+async fn push_telemetry_to_hub(
+    hub_url: &str,
+    snapshot: &HostTelemetrySnapshot,
+    auth: Option<&AgentAuth>,
+) {
     let Ok(body) = serde_json::to_string(snapshot) else {
         return;
     };
-    let client: Client<HttpConnector, Full<Bytes>> =
-        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
-    if let Ok(req) = Request::builder()
-        .method(Method::POST)
-        .uri(uri)
-        .header(CONTENT_TYPE, "application/json")
-        .body(Full::new(Bytes::from(body)))
-    {
-        if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(3), client.request(req)).await
-        {
-            let _ = resp.into_body().collect().await;
+    let _ = hub_post_json(hub_url, "/api/v1/host/telemetry", body, auth).await;
+}
+
+async fn fetch_host_allowlist(
+    hub_url: &str,
+    hostname: &str,
+    auth: Option<&AgentAuth>,
+) -> Option<HostAllowlist> {
+    let val = hub_get_json(
+        hub_url,
+        &format!("/api/v1/host/allowlist?hostname={hostname}"),
+        auth,
+    )
+    .await?;
+    Some(HostAllowlist::from_entries_json(&val))
+}
+
+async fn poll_and_execute_host_commands(
+    hub_url: &str,
+    agent_id: &str,
+    hostname: &str,
+    auth: Option<&AgentAuth>,
+    allowlist: &mut HostAllowlist,
+    json: bool,
+) {
+    let Some(parsed) = hub_get_json(
+        hub_url,
+        &format!("/api/v1/control/commands?agent_id={agent_id}&plane=host"),
+        auth,
+    )
+    .await
+    else {
+        return;
+    };
+    let Some(cmds) = parsed.get("commands").and_then(|v| v.as_array()) else {
+        return;
+    };
+    for cmd in cmds {
+        let kind = cmd.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+        let payload_str = cmd
+            .get("payload_json")
+            .and_then(|v| v.as_str())
+            .unwrap_or("{}");
+        let payload: serde_json::Value = serde_json::from_str(payload_str).unwrap_or_default();
+        let action_id = payload
+            .get("action_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+
+        match kind {
+            "COMMAND_TYPE_HOST_ALLOWLIST_SYNC" => {
+                if let Some(next) = fetch_host_allowlist(hub_url, hostname, auth).await {
+                    *allowlist = next;
+                    if !json {
+                        println!("[watch-host] Synced trusted host baseline allowlist from Hub.");
+                    }
+                }
+            }
+            "COMMAND_TYPE_HOST_AUDIT_PROBE" => {
+                let report = collect_host_audit_report(true).await;
+                let score = report.score;
+                let count = report.findings.len();
+                if let Ok(body) = serde_json::to_string(&report) {
+                    let _ = hub_post_json(hub_url, "/api/v1/host/audit-result", body, auth).await;
+                }
+                if !action_id.is_empty() {
+                    let res = serde_json::json!({
+                        "action_id": action_id,
+                        "ok": true,
+                        "message": format!("score={score}/100 findings={count}"),
+                    })
+                    .to_string();
+                    let _ = hub_post_json(hub_url, "/api/v1/host/action-result", res, auth).await;
+                }
+                if !json {
+                    println!("[watch-host] Completed remote audit probe: score={score}/100 findings={count}");
+                }
+            }
+            "COMMAND_TYPE_HOST_KILL_PID" => {
+                let pid = payload.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let process = payload
+                    .get("process")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let (ok, message) = match execute_host_kill(pid, process) {
+                    Ok(msg) => (true, msg),
+                    Err(err) => (false, err),
+                };
+                if !action_id.is_empty() {
+                    let res = serde_json::json!({
+                        "action_id": action_id,
+                        "ok": ok,
+                        "message": message,
+                    })
+                    .to_string();
+                    let _ = hub_post_json(hub_url, "/api/v1/host/action-result", res, auth).await;
+                }
+                if !json {
+                    println!("[watch-host] Remote kill action ({pid}/{process}): ok={ok} — {message}");
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -1274,28 +1611,18 @@ fn alert_severity_id(sev: &str) -> i32 {
     }
 }
 
-async fn push_alert_to_hub(hub_url: &str, hostname: &str, ev: &OcsfSecurityEvent) {
-    let base = hub_url.trim_end_matches('/');
-    let url = format!("{base}/api/v1/events");
-    let Ok(uri) = url.parse::<Uri>() else { return };
+async fn push_alert_to_hub(
+    hub_url: &str,
+    agent_id: &str,
+    ev: &OcsfSecurityEvent,
+    auth: Option<&AgentAuth>,
+) {
     let body = serde_json::json!({
-        "agent_id": format!("watch-{hostname}"),
+        "agent_id": agent_id,
         "events": [ev],
     })
     .to_string();
-    let client: Client<HttpConnector, Full<Bytes>> =
-        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
-    if let Ok(req) = Request::builder()
-        .method(Method::POST)
-        .uri(uri)
-        .header(CONTENT_TYPE, "application/json")
-        .body(Full::new(Bytes::from(body)))
-    {
-        if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(3), client.request(req)).await
-        {
-            let _ = resp.into_body().collect().await;
-        }
-    }
+    let _ = hub_post_json(hub_url, "/api/v1/events", body, auth).await;
 }
 
 fn default_watch_targets(
@@ -1328,14 +1655,16 @@ fn default_watch_targets(
 
 async fn emit_alert(
     alert: &BypassAlert,
+    agent_id: &str,
     hostname: &str,
     store: &AuditStore,
     hub: Option<&str>,
+    auth: Option<&AgentAuth>,
     json: bool,
 ) {
     let (mitre_tactic, mitre_technique) = mitre_for_kind(&alert.kind);
     let ev = OcsfSecurityEvent::new(
-        format!("watch-{hostname}"),
+        agent_id.to_string(),
         format!("HostWatch: {}", alert.id),
         alert.summary.clone(),
         alert_severity_id(&alert.severity),
@@ -1371,7 +1700,7 @@ async fn emit_alert(
     );
     let _ = store.record_event(&ev);
     if let Some(hub_url) = hub {
-        push_alert_to_hub(hub_url, hostname, &ev).await;
+        push_alert_to_hub(hub_url, agent_id, &ev, auth).await;
     }
     if json {
         println!("{}", serde_json::to_string(alert).unwrap_or_default());
@@ -1386,6 +1715,16 @@ async fn emit_alert(
 }
 
 pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
+    run_watch_host_with_shutdown(cfg, async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+}
+
+pub async fn run_watch_host_with_shutdown<S>(cfg: WatchHostConfig, shutdown: S) -> Result<()>
+where
+    S: Future<Output = ()> + Send,
+{
     let store = match cfg.db {
         Some(ref p) => AuditStore::open(p)?,
         None => {
@@ -1431,27 +1770,92 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
         );
     }
 
-    let policy = WatchPolicy {
-        egress_port: cfg.egress_port,
-        protected_ports: &cfg.protected_ports,
-        fanout_threshold: cfg.fanout_threshold,
+    let agent_id = cfg
+        .agent_id_override
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("watch-{hostname}"));
+    let mut auth = cfg.pre_auth.clone();
+    if auth.is_none() {
+        if let Some(ref hub_url) = cfg.hub {
+            let token = cfg
+                .join_token
+                .clone()
+                .or_else(|| std::env::var("MATESEC_JOIN_TOKEN").ok())
+                .unwrap_or_default();
+            if let Ok(reg) = register_with_hub(
+                hub_url,
+                &agent_id,
+                &hostname,
+                env!("CARGO_PKG_VERSION"),
+                "",
+                &token,
+                "active",
+            )
+            .await
+            {
+                if let Some(secret) = reg.get("agent_secret").and_then(|v| v.as_str()) {
+                    if !secret.is_empty() {
+                        auth = Some(AgentAuth {
+                            agent_id: agent_id.clone(),
+                            agent_secret: secret.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    let mut allowlist = if let Some(ref hub_url) = cfg.hub {
+        fetch_host_allowlist(hub_url, &hostname, auth.as_ref())
+            .await
+            .unwrap_or_default()
+    } else {
+        HostAllowlist::default()
     };
+    let mut last_allowlist_sync = Instant::now();
 
     let mut cooldowns: HashMap<String, Instant> = HashMap::new();
     let mut active_stateful_keys: HashSet<String> = HashSet::new();
     let mut cached_fw: Option<bool> = detect_firewall_enabled();
     let mut last_fw_check = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_secs(cfg.interval_secs.max(1)));
+    tokio::pin!(shutdown);
 
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => {
+            _ = &mut shutdown => {
                 if !cfg.json {
                     println!("[watch-host] Stopping cleanly.");
                 }
                 break;
             }
             _ = interval.tick() => {
+                if let Some(ref hub_url) = cfg.hub {
+                    if last_allowlist_sync.elapsed() >= Duration::from_secs(15) {
+                        if let Some(next) = fetch_host_allowlist(hub_url, &hostname, auth.as_ref()).await {
+                            allowlist = next;
+                        }
+                        last_allowlist_sync = Instant::now();
+                    }
+                    poll_and_execute_host_commands(
+                        hub_url,
+                        &agent_id,
+                        &hostname,
+                        auth.as_ref(),
+                        &mut allowlist,
+                        cfg.json,
+                    )
+                    .await;
+                }
+
+                let policy = WatchPolicy {
+                    egress_port: cfg.egress_port,
+                    protected_ports: &cfg.protected_ports,
+                    fanout_threshold: cfg.fanout_threshold,
+                    allowlist: Some(&allowlist),
+                };
+
                 let raw_listeners = capture_raw_listeners();
                 let mut current_wildcards: BTreeMap<(String, u16), String> = BTreeMap::new();
                 let mut listening_ports: BTreeSet<u16> = BTreeSet::new();
@@ -1509,6 +1913,7 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                         last_fw_check = Instant::now();
                     }
                     let snapshot = build_host_telemetry(&TelemetryInput {
+                        agent_id: &agent_id,
                         hostname: &hostname,
                         interval_secs: cfg.interval_secs.max(1),
                         policy: &policy,
@@ -1521,7 +1926,7 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                         cred_dir: &cred_dir_baseline,
                         cred_handles: &cred_handles,
                     });
-                    push_telemetry_to_hub(hub_url, &snapshot).await;
+                    push_telemetry_to_hub(hub_url, &snapshot, auth.as_ref()).await;
                 }
 
                 let mut current_stateful_keys = HashSet::new();
@@ -1543,7 +1948,16 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                         cooldowns.insert(alert.dedup_key.clone(), now);
                     }
 
-                    emit_alert(&alert, &hostname, &store, cfg.hub.as_deref(), cfg.json).await;
+                    emit_alert(
+                        &alert,
+                        &agent_id,
+                        &hostname,
+                        &store,
+                        cfg.hub.as_deref(),
+                        auth.as_ref(),
+                        cfg.json,
+                    )
+                    .await;
                 }
                 active_stateful_keys.retain(|k| current_stateful_keys.contains(k));
 
@@ -1586,6 +2000,7 @@ taiyi-des 999 mate   10u  IPv4 0x2    0t0      TCP 192.168.1.5:27425->192.168.1.
             egress_port: 18123,
             protected_ports: &[11435],
             fanout_threshold: 15,
+            allowlist: None,
         };
         let alerts = detect_bypass_alerts(&base, &cur, &all_ports, &sockets, &policy);
         assert!(!alerts.iter().any(|a| a.id.contains("53664")));
@@ -1650,6 +2065,7 @@ taiyi-des 999 mate   10u  IPv4 0x2    0t0      TCP 192.168.1.5:27425->192.168.1.
             egress_port: 18123,
             protected_ports: &[],
             fanout_threshold: 15,
+            allowlist: None,
         };
         let alerts = detect_bypass_alerts(
             &BTreeMap::new(),
@@ -1853,8 +2269,10 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
             egress_port: 18123,
             protected_ports: &[],
             fanout_threshold: 15,
+            allowlist: None,
         };
         let snap = build_host_telemetry(&TelemetryInput {
+            agent_id: "agent-test",
             hostname: "mbp-m3.local",
             interval_secs: 3,
             policy: &policy,
@@ -1894,5 +2312,60 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
             .any(|f| f.process == "baidunetd" && f.exceeds_fanout && f.peer_count == 16));
         assert_eq!(snap.integrity.persistence_count, 1);
         assert_eq!(snap.integrity.cred_items[0].risk, "high");
+    }
+
+    #[test]
+    fn host_allowlist_suppresses_alerts_and_marks_safe() {
+        let mut al = HostAllowlist::default();
+        al.process_ports.insert(("wpsclouds".to_string(), 53664));
+        al.processes.insert("baidunetd".to_string());
+
+        let policy = WatchPolicy {
+            egress_port: 18123,
+            protected_ports: &[],
+            fanout_threshold: 1,
+            allowlist: Some(&al),
+        };
+        let mut cur = BTreeMap::new();
+        cur.insert(("wpsclouds".to_string(), 53664), "58916".to_string());
+        let sockets = vec![ActiveSocket {
+            process: "baidunetd".into(),
+            pid: "3266".into(),
+            local_ip: "198.18.0.1".into(),
+            local_port: 55000,
+            remote_ip: "203.0.113.10".into(),
+            remote_port: 18000,
+        }];
+        let alerts = detect_bypass_alerts(&BTreeMap::new(), &cur, &BTreeSet::new(), &sockets, &policy);
+        assert!(alerts.is_empty());
+
+        let raw = vec![("wpsclouds".into(), "58916".into(), "*".into(), 53664, true)];
+        let snap = build_host_telemetry(&TelemetryInput {
+            agent_id: "agent-test",
+            hostname: "mbp-m3.local",
+            interval_secs: 3,
+            policy: &policy,
+            firewall_enabled: Some(true),
+            raw_listeners: &raw,
+            listening_ports: &BTreeSet::new(),
+            sockets: &sockets,
+            persistence: &BTreeMap::new(),
+            shell_rcs: &BTreeMap::new(),
+            cred_dir: &BTreeMap::new(),
+            cred_handles: &[],
+        });
+        assert_eq!(snap.listeners[0].risk, "safe");
+        assert_eq!(snap.listeners[0].note, "Trusted baseline");
+        assert_eq!(snap.outbound[0].risk, "normal");
+        assert!(!snap.outbound_summary[0].exceeds_fanout);
+    }
+
+    #[test]
+    fn execute_host_kill_refuses_pid_1_and_self_and_system_daemons() {
+        assert!(execute_host_kill(1, "launchd").is_err());
+        assert!(execute_host_kill(0, "kernel_task").is_err());
+        assert!(execute_host_kill(std::process::id(), "matesec-cli").is_err());
+        assert!(execute_host_kill(12345, "WindowServer").is_err());
+        assert!(execute_host_kill(12345, "matesec-hub").is_err());
     }
 }

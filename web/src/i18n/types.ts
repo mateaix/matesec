@@ -933,4 +933,32 @@ export interface Messages {
   hostPersistenceLabel: string
   hostShellRcLabel: string
   hostCredDirLabel: string
+
+  // Host Active Response (Trust / Probe / Terminate)
+  hostColActions: string
+  hostActionTrust: string
+  hostActionKill: string
+  hostActionCancel: string
+  hostProbeBtn: string
+  hostProbeQueuedMsg: string
+  hostTrustedAddedMsg: string
+  hostTrustedRemovedMsg: string
+  hostKillConfirmTitle: string
+  hostKillConfirmMsg: string
+  hostKillQueuedMsg: string
+  hostAuditTitle: string
+  hostAuditSubtitle: string
+  hostAuditScoreLabel: string
+  hostAuditEmpty: string
+  hostAuditClean: string
+  hostAllowlistTitle: string
+  hostAllowlistSubtitle: string
+  hostAllowlistEmpty: string
+  hostActionsTitle: string
+  hostActionsSubtitle: string
+  hostActionsEmpty: string
+  hostColActionType: string
+  hostColTarget: string
+  hostColStatus: string
+  hostColResult: string
 }

@@ -11,6 +11,22 @@ const props = defineProps<{
   egressPort: number
 }>()
 
+const emit = defineEmits<{
+  trust: [payload: { kind: 'process' | 'port' | 'process_port'; value: string; note?: string }]
+  kill: [payload: { pid: number; process: string }]
+}>()
+
+const PROTECTED_PROCS = new Set([
+  'launchd', 'windowserver', 'loginwindow', 'kernel_task', 'sshd',
+  'systemd', 'init', 'matesec-cli', 'matesec-hub', 'rapportd', 'controlce',
+])
+
+function canKillConn(row: TelemetryOutbound): boolean {
+  const pid = Number(row.pid)
+  if (!Number.isFinite(pid) || pid <= 1 || row.via_egress) return false
+  return !PROTECTED_PROCS.has(row.process.trim().toLowerCase())
+}
+
 const { t } = useI18n()
 
 type ConnFilter = 'all' | 'risky' | 'inbound' | 'egress'
@@ -60,9 +76,9 @@ function connRiskLabel(risk: string): string {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+  <div class="grid grid-cols-1 2xl:grid-cols-12 gap-4 items-stretch">
     <!-- Process Outbound Fan-Out Ranking -->
-    <div class="xl:col-span-4">
+    <div class="2xl:col-span-4">
       <SectionPanel :title="t('hostFanoutTitle')" :subtitle="t('hostFanoutSubtitle')" padded class="h-full">
         <div v-if="summary.length === 0" class="py-8 text-center text-xs" style="color: var(--text-muted)">
           {{ t('hostEmptyTable') }}
@@ -88,6 +104,16 @@ function connRiskLabel(risk: string): string {
               <span class="text-xs font-semibold tabular-nums shrink-0" :style="{ color: item.exceeds_fanout ? 'var(--el-color-warning)' : 'var(--text-primary)' }">
                 {{ item.peer_count }} {{ t('hostPeersUnit') }}
               </span>
+              <el-button
+                v-if="item.exceeds_fanout || item.is_script_agent"
+                size="small"
+                type="success"
+                text
+                class="!px-1 !h-5 !text-[10px] !ml-0 shrink-0"
+                @click="emit('trust', { kind: 'process', value: item.process, note: 'Trusted from outbound ranking' })"
+              >
+                {{ t('hostActionTrust') }}
+              </el-button>
             </div>
 
             <div class="h-1.5 rounded-full overflow-hidden" style="background-color: var(--border-hairline)">
@@ -114,7 +140,7 @@ function connRiskLabel(risk: string): string {
     </div>
 
     <!-- Live Inbound & Outbound Active Connections -->
-    <div class="xl:col-span-8">
+    <div class="2xl:col-span-8">
       <SectionPanel
         :title="t('hostConnsTitle')"
         :subtitle="t('hostConnsSubtitle', { port: egressPort })"
@@ -211,9 +237,36 @@ function connRiskLabel(risk: string): string {
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('hostColReason')" min-width="175" show-overflow-tooltip>
+          <el-table-column :label="t('hostColReason')" min-width="145" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="text-xs" style="color: var(--text-secondary)">{{ row.risk_reason }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('hostColActions')" width="116" align="right">
+            <template #default="{ row }">
+              <div class="inline-flex items-center gap-1 whitespace-nowrap">
+                <el-button
+                  v-if="row.risk !== 'normal'"
+                  size="small"
+                  type="success"
+                  text
+                  class="!px-1 !ml-0"
+                  @click="emit('trust', { kind: 'process', value: row.process, note: 'Trusted from connection view' })"
+                >
+                  {{ t('hostActionTrust') }}
+                </el-button>
+                <el-button
+                  v-if="row.risk !== 'normal' && canKillConn(row)"
+                  size="small"
+                  type="danger"
+                  text
+                  class="!px-1 !ml-0"
+                  @click="emit('kill', { pid: Number(row.pid), process: row.process })"
+                >
+                  {{ t('hostActionKill') }}
+                </el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>

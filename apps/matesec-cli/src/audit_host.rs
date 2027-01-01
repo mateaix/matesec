@@ -558,13 +558,19 @@ async fn report_to_hub(hub_url: &str, report: &HostAuditReport) -> Result<usize>
     Ok(events.len())
 }
 
-pub async fn run_audit_host_command(json: bool, hub: Option<String>, probe: bool) -> Result<()> {
+/// Collect a host exposure & risk report in-process (zero subprocess spawning).
+pub async fn collect_host_audit_report(probe: bool) -> HostAuditReport {
     let (mut report, listeners) = build_host_audit_report_with_listeners();
     if probe {
         let probed = active_probe_listeners(&listeners).await;
         report.findings.extend(probed);
         report.score = compute_score(&report.findings);
     }
+    report
+}
+
+pub async fn run_audit_host_command(json: bool, hub: Option<String>, probe: bool) -> Result<()> {
+    let report = collect_host_audit_report(probe).await;
     if let Some(hub_url) = hub.as_deref() {
         match report_to_hub(hub_url, &report).await {
             Ok(n) => {
