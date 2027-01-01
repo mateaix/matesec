@@ -1,0 +1,41 @@
+# MateSec Reverse Proxy Example — Caddy (Auto-TLS)
+# Fronts both the Rust data-plane edge proxy (:8080) and the Go Hub console (:9443).
+
+# 1. Protected application / API / MCP traffic -> MateSec edge proxy
+api.example.com {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		# Stream SSE / MCP / WebSocket responses immediately
+		flush_interval -1
+	}
+}
+
+# 2. MateSec Hub Control Plane & Web Console
+matesec-hub.internal {
+	# Disable buffering on the live Harness SSE event stream
+	handle /api/v1/harness/events {
+		reverse_proxy 127.0.0.1:9443 {
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+			}
+		}
+	}
+
+	# Optional: restrict Prometheus /metrics to private subnets
+	@internal_metrics {
+		path /metrics
+		not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.1 ::1
+	}
+	respond @internal_metrics "Forbidden" 403
+
+	handle {
+		reverse_proxy 127.0.0.1:9443 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+}

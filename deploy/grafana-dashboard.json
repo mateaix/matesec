@@ -1,0 +1,168 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "Prometheus datasource scraping MateSec Hub /metrics",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Hub Status",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "matesec_hub_up", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Online Edge Nodes",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "matesec_hub_agents_online", "legendFormat": "Online", "refId": "A" },
+        { "expr": "matesec_hub_agents_total", "legendFormat": "Total", "refId": "B" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Global Panic Switch",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "matesec_hub_panic_enabled", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "NORMAL", "color": "green" }, "1": { "text": "PANIC", "color": "red" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Honey-LOOT Hits & DLP Redactions",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "matesec_honey_loot_hits_total", "legendFormat": "Honey-LOOT", "refId": "A" },
+        { "expr": "matesec_dlp_redactions_total", "legendFormat": "DLP", "refId": "B" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Edge Traffic Decisions (req/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "rate(matesec_requests_total[1m])", "legendFormat": "Total", "refId": "A" },
+        { "expr": "rate(matesec_requests_allowed_total[1m])", "legendFormat": "Allowed", "refId": "B" },
+        { "expr": "rate(matesec_requests_tarpitted_total[1m])", "legendFormat": "Tarpitted", "refId": "C" },
+        { "expr": "rate(matesec_requests_blocked_total[1m])", "legendFormat": "Blocked", "refId": "D" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 6,
+      "title": "Harness Decision Latency Quantiles (µs)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "matesec_harness_latency_microseconds{quantile=\"0.5\"}", "legendFormat": "p50", "refId": "A" },
+        { "expr": "matesec_harness_latency_microseconds{quantile=\"0.95\"}", "legendFormat": "p95", "refId": "B" },
+        { "expr": "matesec_harness_latency_microseconds{quantile=\"0.99\"}", "legendFormat": "p99", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "µs" } }
+    },
+    {
+      "id": 7,
+      "title": "Runtime Health (Goroutines & Heap)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "matesec_harness_goroutines", "legendFormat": "Goroutines", "refId": "A" },
+        { "expr": "matesec_harness_heap_alloc_bytes", "legendFormat": "Heap Bytes", "refId": "B" }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Safety Counters (Panic Recoveries & Burst Shed)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "rate(matesec_harness_panic_recoveries_total[5m])", "legendFormat": "Panic Recoveries/s", "refId": "A" },
+        { "expr": "rate(matesec_harness_burst_shed_total[5m])", "legendFormat": "Burst Shed/s", "refId": "B" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "SQLite Storage Size (DB & WAL)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "matesec_storage_db_bytes", "legendFormat": "DB", "refId": "A" },
+        { "expr": "matesec_storage_wal_bytes", "legendFormat": "WAL", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" } }
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["matesec", "security", "active-defense"],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "MateSec Active Defense & Hub Overview",
+  "uid": "matesec-hub-overview",
+  "version": 1
+}

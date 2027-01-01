@@ -106,7 +106,8 @@ MateSec Data-Plane Benchmark (bundles/default)
 
 ## Production Hardening & Observability
 
-- **Prometheus Metrics**: Scrape `GET /metrics` (see [deploy/prometheus.yml](deploy/prometheus.yml)).
+- **Prometheus & Grafana**: Scrape `GET /metrics` (see [deploy/prometheus.yml](deploy/prometheus.yml)) and import [deploy/grafana-dashboard.json](deploy/grafana-dashboard.json).
+- **Reverse Proxy Examples**: Drop-in configs for [Nginx](deploy/examples/nginx-matesec.conf) (`X-Forwarded-For` + unbuffered SSE) and [Caddy](deploy/examples/Caddyfile) (auto-TLS).
 - **Kubernetes Probes & Manifests**: Ready-to-apply `GET /healthz`, `GET /readyz`, [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml), and [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml).
 - **Opt-In Admin Auth**: Start Hub with `--admin-token <secret>` (or `MATESEC_ADMIN_TOKEN=<secret>`) to protect management routes with constant-time Bearer / `X-MateSec-Token` authentication.
 - **Enterprise Rule Templates**: 1-click import 6 pre-validated CEL templates (SQLi tarpit, path traversal, admin brute-force, cloud metadata SSRF, secret exfiltration, dangerous shell) under `/policies`.

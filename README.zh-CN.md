@@ -103,7 +103,8 @@ MateSec Data-Plane Benchmark (bundles/default)
 
 ## 生产部署、监控与鉴权
 
-- **Prometheus 监控**：内置 `GET /metrics` 指标端点（配置参考 [deploy/prometheus.yml](deploy/prometheus.yml)）。
+- **Prometheus 与 Grafana 监控**：内置 `GET /metrics` 指标端点（配置参考 [deploy/prometheus.yml](deploy/prometheus.yml)），并提供开箱即用看板 [deploy/grafana-dashboard.json](deploy/grafana-dashboard.json)。
+- **反向代理集成示例**：提供 [Nginx 示例](deploy/examples/nginx-matesec.conf)（透传真实客户端 IP + 关闭 SSE 缓冲）与 [Caddy 示例](deploy/examples/Caddyfile)（自动 HTTPS）。
 - **Kubernetes 探针与清单**：内置 `/healthz`、`/readyz`，提供开箱即用 [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml) 与 [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml)。
 - **可选管理面鉴权**：启动 Hub 时传入 `--admin-token <secret>` 或环境变量 `MATESEC_ADMIN_TOKEN`，以常量时间 Bearer / `X-MateSec-Token` 保护策略、令牌、审计与节点指令接口。
 - **企业规则模板库**：控制台 `/policies` 支持一键导入 6 套 `cel-go` 预校验实战模板（SQL 注入、路径穿越、后台爆破、SSRF、敏感数据外发、危险 Shell）。
