@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'تراجع',
   bundleRollbackConfirm: 'هل تريد استعادة الحزمة النشطة إلى v{version} وإبلاغ العقد الطرفية؟',
   bundleRolledBackMsg: 'تم التراجع إلى الحزمة v{version} وإبلاغ العقد.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'الوضع',
+  govNodeModeMonitorTip: 'التبديل إلى وضع المراقبة (تسجيل فقط)',
+  govNodeModeActiveTip: 'التبديل إلى الوضع النشط (تطبيق الحماية)',
 }
 
 

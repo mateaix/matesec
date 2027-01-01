@@ -855,4 +855,9 @@ export interface Messages {
   bundleRollbackBtn: string
   bundleRollbackConfirm: string
   bundleRolledBackMsg: string
+
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: string
+  govNodeModeMonitorTip: string
+  govNodeModeActiveTip: string
 }

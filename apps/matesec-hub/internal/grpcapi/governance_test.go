@@ -186,6 +186,21 @@ func TestGovernancePolicyDryRunPublishTokensAudit(t *testing.T) {
 		t.Fatalf("agent command HTTP %d: %s", rr.Code, rr.Body.String())
 	}
 
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/agents/edge-01/command", map[string]any{
+		"type": "SET_MODE",
+		"mode": "monitor",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("agent SET_MODE monitor HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/agents/edge-01/command", map[string]any{
+		"type": "SET_MODE",
+		"mode": "bogus",
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid SET_MODE, got %d", rr.Code)
+	}
+
 	// Revoke token -> subsequent register returns 403.
 	rr = doJSONReq(t, handler, http.MethodDelete, "/api/v1/tokens/"+tokResp.Token.TokenID, nil)
 	if rr.Code != http.StatusOK {

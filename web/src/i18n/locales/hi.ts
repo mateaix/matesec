@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'रोलबैक',
   bundleRollbackConfirm: 'क्या सक्रिय बंडल को v{version} पर वापस लाकर रीलोड प्रसारित करें?',
   bundleRolledBackMsg: 'बंडल v{version} पर वापस कर दिया गया और एज नोड्स को सूचित किया गया।',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'मोड',
+  govNodeModeMonitorTip: 'मॉनिटर मोड पर स्विच करें (केवल लॉग)',
+  govNodeModeActiveTip: 'सक्रिय मोड पर स्विच करें (सुरक्षा लागू)',
 }
 
 

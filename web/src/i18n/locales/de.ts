@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'Rollback',
   bundleRollbackConfirm: 'Aktives Paket auf v{version} zurücksetzen und Reload ausrollen?',
   bundleRolledBackMsg: 'Auf Paket v{version} zurückgesetzt und ausgerollt.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'Modus',
+  govNodeModeMonitorTip: 'In Monitor-Modus wechseln (nur Protokoll)',
+  govNodeModeActiveTip: 'In Aktiv-Modus wechseln (Schutz aktiv)',
 }
 
 

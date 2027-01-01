@@ -400,6 +400,17 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 				}
 				payload["enabled"] = enabled
 				payload["mode"] = mode
+			case "SET_MODE", "COMMAND_TYPE_SET_MODE":
+				cmdType = "COMMAND_TYPE_SET_MODE"
+				mode := strings.ToLower(strings.TrimSpace(body.Mode))
+				if mode == "" {
+					mode = "monitor"
+				}
+				if mode != "active" && mode != "monitor" {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "mode must be 'active' or 'monitor'"})
+					return
+				}
+				payload["mode"] = mode
 			case "ISOLATE_SESSION", "COMMAND_TYPE_ISOLATE_SESSION":
 				cmdType = "COMMAND_TYPE_ISOLATE_SESSION"
 				if strings.TrimSpace(body.SessionID) == "" {

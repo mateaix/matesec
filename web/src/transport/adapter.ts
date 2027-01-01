@@ -826,7 +826,7 @@ export interface TransportAdapter {
   listJoinTokens(): Promise<JoinTokenItem[]>
   createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult>
   revokeJoinToken(id: string): Promise<{ ok: boolean }>
-  sendAgentCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION', extra?: { enabled?: boolean; mode?: string; session_id?: string }): Promise<{ ok: boolean; message?: string }>
+  sendAgentCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION' | 'SET_MODE', extra?: { enabled?: boolean; mode?: string; session_id?: string }): Promise<{ ok: boolean; message?: string }>
   deleteAgent(agentId: string): Promise<{ ok: boolean }>
   listAdminAuditLogs(limit?: number): Promise<AdminAuditLogItem[]>
 
@@ -1149,7 +1149,7 @@ export class TauriIpcAdapter implements TransportAdapter {
   }
   async sendAgentCommand(
     agentId: string,
-    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION',
+    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION' | 'SET_MODE',
     extra?: { enabled?: boolean; mode?: string; session_id?: string },
   ): Promise<{ ok: boolean; message?: string }> {
     const r = await this.ensureRemote()
@@ -1863,7 +1863,7 @@ export class HttpWsAdapter implements TransportAdapter {
 
   async sendAgentCommand(
     agentId: string,
-    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION',
+    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION' | 'SET_MODE',
     extra?: { enabled?: boolean; mode?: string; session_id?: string },
   ): Promise<{ ok: boolean; message?: string }> {
     const res = await this.apiFetch(`/api/v1/agents/${encodeURIComponent(agentId)}/command`, {

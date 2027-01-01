@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: '回滚',
   bundleRollbackConfirm: '确认将全局生效规则包回滚至 v{version} 并广播热更新？',
   bundleRolledBackMsg: '已回滚至规则包 v{version} 并广播至边缘节点。',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: '防护模式',
+  govNodeModeMonitorTip: '切换为观察模式（只记录不拦截）',
+  govNodeModeActiveTip: '切换为拦截模式（实时主动防御）',
 }
 
 

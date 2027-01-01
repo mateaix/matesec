@@ -80,6 +80,7 @@ pub async fn register_with_hub(
     bundle_version: &str,
     bundle_etag: &str,
     join_token: &str,
+    defense_mode: &str,
 ) -> std::result::Result<serde_json::Value, String> {
     let client = new_client();
     let base = hub_url.trim_end_matches('/');
@@ -93,7 +94,7 @@ pub async fn register_with_hub(
             "version": env!("CARGO_PKG_VERSION"),
             "active_bundle_version": bundle_version,
             "active_bundle_etag": bundle_etag,
-            "defense_mode": "active",
+            "defense_mode": if defense_mode.is_empty() { "active" } else { defense_mode },
         },
         "join_token": join_token,
     });
@@ -126,6 +127,7 @@ pub async fn spawn_hub_sync_loop<S>(
         &st.bundle_version,
         &st.bundle_etag,
         "",
+        engine.defense_mode().as_str(),
     )
     .await
     {
@@ -283,6 +285,19 @@ async fn apply_remote_command(
                 let _ = store.save_session_mode(sid, "isolated");
                 tracing::warn!(session_id = %sid, "Applied remote Hub session micro-isolation");
             }
+        }
+        "COMMAND_TYPE_SET_MODE" => {
+            let mode = payload
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("active");
+            let next = if mode.eq_ignore_ascii_case("monitor") {
+                DefenseMode::Monitor
+            } else {
+                DefenseMode::Active
+            };
+            engine.set_defense_mode(next);
+            tracing::warn!(mode = %next.as_str(), "Applied remote Hub defense mode switch");
         }
         "COMMAND_TYPE_RELOAD_BUNDLE" => {
             if let Err(err) =

@@ -223,6 +223,9 @@ enum Commands {
         /// Trusted upstream proxy IPs/CIDRs permitted to set X-Forwarded-For (comma-separated or repeatable)
         #[arg(long, value_delimiter = ',')]
         trusted_proxy: Vec<String>,
+        /// Defense mode on boot: "active" (enforce) or "monitor" (observe/shadow only)
+        #[arg(long, default_value = "active")]
+        mode: String,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1357,6 +1360,7 @@ async fn run(cli: Cli) -> Result<()> {
             sync_secs,
             patrol_secs,
             trusted_proxy,
+            mode,
         } => {
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -1379,6 +1383,14 @@ async fn run(cli: Cli) -> Result<()> {
             );
 
             let engine = Arc::new(HotReloadEngine::from_bundle(&loaded)?);
+            if mode.eq_ignore_ascii_case("monitor") {
+                engine.set_defense_mode(DefenseMode::Monitor);
+                tracing::info!("Starting in monitor (shadow/observe) mode — decisions logged, requests allowed");
+            } else if !mode.eq_ignore_ascii_case("active") {
+                return Err(MateSecError::Config(format!(
+                    "invalid --mode '{mode}': expected 'active' or 'monitor'"
+                )));
+            }
             let store = AuditStore::open(&db_path)?;
             let agent_id = format!("agent-{}", &uuid::Uuid::new_v4().to_string()[..8]);
 
@@ -1489,7 +1501,7 @@ async fn run(cli: Cli) -> Result<()> {
             let agent_id = format!("agent-{}", &uuid::Uuid::new_v4().to_string()[..8]);
             let mut reg_status = "offline".to_string();
             let mut verifying_key_hex = String::new();
-            match hub_sync::register_with_hub(&hub, &agent_id, &name, "1.0.0", "", &token).await {
+            match hub_sync::register_with_hub(&hub, &agent_id, &name, "1.0.0", "", &token, "active").await {
                 Ok(resp) => {
                     reg_status = "registered".to_string();
                     verifying_key_hex = resp

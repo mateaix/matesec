@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: '롤백',
   bundleRollbackConfirm: '활성 번들을 v{version}(으)로 롤백하고 엣지 노드에 재로드를 전파할까요?',
   bundleRolledBackMsg: '번들 v{version}(으)로 롤백되었습니다.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: '모드',
+  govNodeModeMonitorTip: '관찰 모드로 전환 (기록만 수행)',
+  govNodeModeActiveTip: '차단 모드로 전환 (실시간 방어)',
 }
 
 

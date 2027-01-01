@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'Restaurer',
   bundleRollbackConfirm: 'Restaurer le paquet actif en v{version} et notifier les nœuds ?',
   bundleRolledBackMsg: 'Paquet v{version} restauré et diffusé aux nœuds.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'Mode',
+  govNodeModeMonitorTip: 'Passer en mode observation (journal uniquement)',
+  govNodeModeActiveTip: 'Passer en mode actif (défense appliquée)',
 }
 
 

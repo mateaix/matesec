@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'ロールバック',
   bundleRollbackConfirm: '有効なルールパックを v{version} に戻し、エッジへ再読込を通知しますか？',
   bundleRolledBackMsg: 'ルールパック v{version} にロールバックしました。',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'モード',
+  govNodeModeMonitorTip: '監視モードに切替（記録のみ）',
+  govNodeModeActiveTip: '防御モードに切替（即時遮断）',
 }
 
 

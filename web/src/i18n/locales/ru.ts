@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'Откатить',
   bundleRollbackConfirm: 'Откатить активный пакет до v{version} и разослать обновление узлам?',
   bundleRolledBackMsg: 'Пакет откачен до v{version}, обновление отправлено узлам.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'Режим',
+  govNodeModeMonitorTip: 'Переключить в режим наблюдения (только логи)',
+  govNodeModeActiveTip: 'Переключить в активный режим (защита)',
 }
 
 

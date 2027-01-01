@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'Revertir',
   bundleRollbackConfirm: '¿Revertir el paquete activo a v{version} y notificar a los nodos?',
   bundleRolledBackMsg: 'Revertido al paquete v{version} y difundido a los nodos.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'Modo',
+  govNodeModeMonitorTip: 'Cambiar a modo monitor (solo registro)',
+  govNodeModeActiveTip: 'Cambiar a modo activo (aplicar defensa)',
 }
 
 

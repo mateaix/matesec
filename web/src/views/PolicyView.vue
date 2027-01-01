@@ -61,9 +61,16 @@ async function loadGovernance() {
   }
 }
 
-async function handleNodeCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE') {
+async function handleNodeCommand(
+  agentId: string,
+  type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'SET_MODE',
+  extra?: { mode?: string },
+) {
   try {
-    const res = await props.adapter.sendAgentCommand(agentId, type, type === 'PANIC_TOGGLE' ? { enabled: true, mode: 'block_all' } : undefined)
+    const payload = type === 'PANIC_TOGGLE'
+      ? { enabled: true, mode: 'block_all' }
+      : extra
+    const res = await props.adapter.sendAgentCommand(agentId, type, payload)
     if (res.ok) ElMessage.success(t('govNodeCmdSentMsg', { agent: agentId, type }))
     await loadGovernance()
   } catch (err: any) {

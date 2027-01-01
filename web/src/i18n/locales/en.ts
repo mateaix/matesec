@@ -771,6 +771,10 @@ const messages: Messages = {
   bundleRollbackBtn: 'Rollback',
   bundleRollbackConfirm: 'Roll back the active policy bundle to v{version} and broadcast reload?',
   bundleRolledBackMsg: 'Rolled back to bundle v{version} and notified edge nodes.',
+  // Fleet Node Defense Mode Toggle
+  govNodeModeLabel: 'Mode',
+  govNodeModeMonitorTip: 'Switch to monitor mode (log only, no block)',
+  govNodeModeActiveTip: 'Switch to active mode (enforce defense)',
 }
 
 

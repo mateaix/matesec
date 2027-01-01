@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Delete, Refresh, SwitchButton } from '@element-plus/icons-vue'
+import { Delete, Lock, Refresh, SwitchButton, View } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import { useI18n } from '../../i18n'
 import type { AgentNodeItem } from '../../transport/adapter'
@@ -9,9 +9,20 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  command: [agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE']
+  command: [agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'SET_MODE', extra?: { mode?: string }]
   remove: [agentId: string]
 }>()
+
+function isMonitorMode(mode?: string): boolean {
+  return (mode ?? '').toLowerCase() === 'monitor'
+}
+
+function modeTagType(mode?: string): 'success' | 'warning' | 'danger' | 'info' {
+  const m = (mode ?? '').toLowerCase()
+  if (m === 'monitor') return 'warning'
+  if (m.startsWith('panic')) return 'danger'
+  return 'success'
+}
 
 const { t, formatTime } = useI18n()
 
@@ -64,6 +75,13 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column :label="t('govNodeModeLabel')" width="110">
+        <template #default="{ row }">
+          <el-tag size="small" effect="plain" :type="modeTagType(row.defenseMode)">
+            {{ row.defenseMode || 'active' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('colHeartbeat')" width="145" align="right">
         <template #default="{ row }">
           <span class="tabular-nums" style="color: var(--text-muted)">
@@ -71,8 +89,19 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colAction')" width="160" align="right">
+      <el-table-column :label="t('colActions')" width="180" align="right">
         <template #default="{ row }">
+          <el-tooltip :content="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')" placement="top">
+            <el-button
+              size="small"
+              text
+              :type="isMonitorMode(row.defenseMode) ? 'success' : 'warning'"
+              :icon="isMonitorMode(row.defenseMode) ? Lock : View"
+              :title="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
+              :aria-label="isMonitorMode(row.defenseMode) ? t('govNodeModeActiveTip') : t('govNodeModeMonitorTip')"
+              @click="emit('command', row.agentId, 'SET_MODE', { mode: isMonitorMode(row.defenseMode) ? 'active' : 'monitor' })"
+            />
+          </el-tooltip>
           <el-tooltip :content="t('govNodeReloadTip')" placement="top">
             <el-button size="small" text :icon="Refresh" :title="t('govNodeReloadTip')" :aria-label="t('govNodeReloadTip')" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
           </el-tooltip>
