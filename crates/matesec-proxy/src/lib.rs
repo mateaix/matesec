@@ -17,5 +17,5 @@ pub use honey_loot::{
 };
 pub use mcp::McpInspection;
 pub use mcp_guard::{McpGuardOutcome, McpResponseGuard};
-pub use server::ProxyServer;
+pub use server::{ProxyOptions, ProxyServer};
 pub use tarpit::{TarpitBudget, TarpitPermit, TarpitResponder};

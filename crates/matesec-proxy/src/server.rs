@@ -19,15 +19,141 @@ use matesec_core::{MateSecError, MateSecExtension, OcsfSecurityEvent, Result};
 use matesec_engine::{Action, Decision, HotReloadEngine, RequestContext};
 use matesec_storage::AuditStore;
 use std::convert::Infallible;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
-/// Maximum buffered request body size inspected in memory (2 MiB).
+/// Maximum buffered request body size inspected in memory (2 MiB default).
 const MAX_INSPECT_BODY_BYTES: usize = 2 * 1024 * 1024;
+/// Default upstream request timeout in seconds.
+const DEFAULT_UPSTREAM_TIMEOUT_SECS: u64 = 30;
 /// Maximum buffered upstream response body inspected for DLP redaction (1 MiB).
 const MAX_DLP_BODY_BYTES: usize = 1024 * 1024;
+
+/// Runtime options controlling proxy security and resilience defaults.
+#[derive(Debug, Clone)]
+pub struct ProxyOptions {
+    /// Exact IPv4/IPv6 addresses or CIDR blocks allowed to supply `X-Forwarded-For`.
+    pub trusted_proxies: Vec<String>,
+    /// Upstream HTTP request timeout in seconds.
+    pub upstream_timeout_secs: u64,
+    /// Maximum buffered request body bytes for L0–L3 inspection.
+    pub max_body_bytes: usize,
+}
+
+impl Default for ProxyOptions {
+    fn default() -> Self {
+        Self {
+            trusted_proxies: Vec::new(),
+            upstream_timeout_secs: DEFAULT_UPSTREAM_TIMEOUT_SECS,
+            max_body_bytes: MAX_INSPECT_BODY_BYTES,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum TrustedCidr {
+    Exact(IpAddr),
+    V4 { net: u32, mask: u32 },
+    V6 { net: u128, mask: u128 },
+}
+
+impl TrustedCidr {
+    fn parse(raw: &str) -> Option<Self> {
+        let s = raw.trim();
+        if s.is_empty() {
+            return None;
+        }
+        if let Some((ip_part, bits_part)) = s.split_once('/') {
+            let ip: IpAddr = ip_part.trim().parse().ok()?;
+            let bits: u32 = bits_part.trim().parse().ok()?;
+            match ip {
+                IpAddr::V4(v4) if bits <= 32 => {
+                    let mask = if bits == 0 {
+                        0
+                    } else {
+                        u32::MAX << (32 - bits)
+                    };
+                    Some(Self::V4 {
+                        net: u32::from(v4) & mask,
+                        mask,
+                    })
+                }
+                IpAddr::V6(v6) if bits <= 128 => {
+                    let mask = if bits == 0 {
+                        0
+                    } else {
+                        u128::MAX << (128 - bits)
+                    };
+                    Some(Self::V6 {
+                        net: u128::from(v6) & mask,
+                        mask,
+                    })
+                }
+                _ => None,
+            }
+        } else {
+            Some(Self::Exact(s.parse().ok()?))
+        }
+    }
+
+    fn matches(&self, addr: IpAddr) -> bool {
+        match (self, addr) {
+            (Self::Exact(expected), actual) => *expected == actual,
+            (Self::V4 { net, mask }, IpAddr::V4(v4)) => (u32::from(v4) & *mask) == *net,
+            (Self::V6 { net, mask }, IpAddr::V6(v6)) => (u128::from(v6) & *mask) == *net,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TrustedProxyMatcher {
+    entries: Vec<TrustedCidr>,
+}
+
+impl TrustedProxyMatcher {
+    pub(crate) fn from_list(raw: &[String]) -> Self {
+        let entries = raw.iter().filter_map(|s| TrustedCidr::parse(s)).collect();
+        Self { entries }
+    }
+
+    pub(crate) fn is_trusted(&self, ip: IpAddr) -> bool {
+        self.entries.iter().any(|rule| rule.matches(ip))
+    }
+}
+
+/// Resolve client IP safely: ignore `X-Forwarded-For` unless `peer_ip` matches
+/// `--trusted-proxy`, and walk right-to-left skipping trusted hops.
+pub(crate) fn resolve_client_ip(
+    peer_ip: IpAddr,
+    xff: Option<&str>,
+    trusted: &TrustedProxyMatcher,
+) -> String {
+    if !trusted.is_trusted(peer_ip) {
+        return peer_ip.to_string();
+    }
+    let Some(header_val) = xff else {
+        return peer_ip.to_string();
+    };
+    let parsed: Vec<IpAddr> = header_val
+        .split(',')
+        .filter_map(|part| part.trim().parse::<IpAddr>().ok())
+        .collect();
+    if parsed.is_empty() {
+        return peer_ip.to_string();
+    }
+    for ip in parsed.iter().rev() {
+        if !trusted.is_trusted(*ip) {
+            return ip.to_string();
+        }
+    }
+    parsed
+        .first()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| peer_ip.to_string())
+}
 
 type ProxyBody = BoxBody<Bytes, hyper::Error>;
 
@@ -48,6 +174,9 @@ struct ProxyState {
     upstream_host: String,
     agent_id: String,
     demo_headers: bool,
+    trusted_proxies: TrustedProxyMatcher,
+    upstream_timeout_secs: u64,
+    max_body_bytes: usize,
 }
 
 /// Transparent HTTP/SSE/MCP active-defense reverse proxy server.
@@ -63,6 +192,24 @@ impl ProxyServer {
         agent_id: String,
         demo_headers: bool,
     ) -> Self {
+        Self::new_with_options(
+            engine,
+            store,
+            upstream_url,
+            agent_id,
+            demo_headers,
+            ProxyOptions::default(),
+        )
+    }
+
+    pub fn new_with_options(
+        engine: Arc<HotReloadEngine>,
+        store: AuditStore,
+        upstream_url: String,
+        agent_id: String,
+        demo_headers: bool,
+        options: ProxyOptions,
+    ) -> Self {
         let initial_loot = engine.current_state().honey_loot.clone();
         let trimmed = upstream_url.trim_end_matches('/').to_string();
         let upstream_host = trimmed
@@ -73,6 +220,7 @@ impl ProxyServer {
 
         let connector = HttpConnector::new();
         let client = Client::builder(TokioExecutor::new()).build(connector);
+        let trusted_proxies = TrustedProxyMatcher::from_list(&options.trusted_proxies);
 
         Self {
             state: Arc::new(ProxyState {
@@ -86,6 +234,9 @@ impl ProxyServer {
                 upstream_host,
                 agent_id,
                 demo_headers,
+                trusted_proxies,
+                upstream_timeout_secs: options.upstream_timeout_secs.max(1),
+                max_body_bytes: options.max_body_bytes.max(1024),
             }),
         }
     }
@@ -152,14 +303,11 @@ async fn handle_request(
     let path = req.uri().path().to_string();
     let headers = req.headers().clone();
 
-    let source_ip = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| peer_addr.ip().to_string());
+    let source_ip = resolve_client_ip(
+        peer_addr.ip(),
+        headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()),
+        &state.trusted_proxies,
+    );
 
     let session_id = headers
         .get("x-matesec-session")
@@ -494,5 +642,47 @@ fn record_ocsf_event(state: &ProxyState, req: &RequestContext, decision: &Decisi
     );
     if let Err(err) = state.store.record_event(&event) {
         tracing::warn!(error = %err, "failed to persist OCSF audit event");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_client_ip_blocks_spoofed_xff_when_untrusted() {
+        let empty = TrustedProxyMatcher::default();
+        let peer: IpAddr = "203.0.113.50".parse().expect("valid ip");
+        assert_eq!(
+            resolve_client_ip(peer, Some("10.20.0.1"), &empty),
+            "203.0.113.50"
+        );
+
+        let trusted = TrustedProxyMatcher::from_list(&["127.0.0.1".into(), "10.0.0.0/8".into()]);
+        assert_eq!(
+            resolve_client_ip(peer, Some("10.20.0.1"), &trusted),
+            "203.0.113.50"
+        );
+    }
+
+    #[test]
+    fn resolve_client_ip_walks_right_to_left_for_trusted_proxies() {
+        let trusted = TrustedProxyMatcher::from_list(&["127.0.0.1".into(), "10.0.0.0/8".into()]);
+        let peer: IpAddr = "127.0.0.1".parse().expect("valid ip");
+        // Attacker spoofed "192.0.2.99", real client is "198.51.100.7", LB is "10.1.2.3".
+        assert_eq!(
+            resolve_client_ip(peer, Some("192.0.2.99, 198.51.100.7, 10.1.2.3"), &trusted),
+            "198.51.100.7"
+        );
+        // Single-hop trusted Nginx forwarding real client.
+        assert_eq!(
+            resolve_client_ip(peer, Some("203.0.113.9"), &trusted),
+            "203.0.113.9"
+        );
+        // All hops trusted -> fall back to leftmost valid entry.
+        assert_eq!(
+            resolve_client_ip(peer, Some("10.20.0.5, 10.0.0.2"), &trusted),
+            "10.20.0.5"
+        );
     }
 }

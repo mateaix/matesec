@@ -35,7 +35,7 @@ use matesec_core::{
 };
 use matesec_engine::HotReloadEngine;
 use matesec_ipc::{send_request, serve_ipc, IpcRequest, IpcResponse};
-use matesec_proxy::ProxyServer;
+use matesec_proxy::{ProxyOptions, ProxyServer};
 use matesec_storage::AuditStore;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -220,6 +220,9 @@ enum Commands {
         /// Optional interval (seconds) for autonomous ThreatMemory patrol (0 = disabled)
         #[arg(long, default_value_t = 0)]
         patrol_secs: u64,
+        /// Trusted upstream proxy IPs/CIDRs permitted to set X-Forwarded-For (comma-separated or repeatable)
+        #[arg(long, value_delimiter = ',')]
+        trusted_proxy: Vec<String>,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1353,6 +1356,7 @@ async fn run(cli: Cli) -> Result<()> {
             hub,
             sync_secs,
             patrol_secs,
+            trusted_proxy,
         } => {
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -1448,7 +1452,17 @@ async fn run(cli: Cli) -> Result<()> {
                 None
             };
 
-            let proxy = ProxyServer::new(engine, store, upstream, agent_id, demo_headers);
+            let proxy = ProxyServer::new_with_options(
+                engine,
+                store,
+                upstream,
+                agent_id,
+                demo_headers,
+                ProxyOptions {
+                    trusted_proxies: trusted_proxy,
+                    ..ProxyOptions::default()
+                },
+            );
             let proxy_res = proxy
                 .run_until(&listen, async move {
                     shutdown_notify.notified().await;
