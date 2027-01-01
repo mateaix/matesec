@@ -102,6 +102,7 @@ pub fn is_domain_permitted(host: &str, allow_domains: &[String], block_domains: 
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_egress_event(
     store: &AuditStore,
     method: &str,
