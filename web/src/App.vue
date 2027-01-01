@@ -11,6 +11,7 @@ import {
   createTransportAdapter,
   type AgentNodeItem,
   type BundleHistoryItem,
+  type HostTelemetrySnapshot,
   type NodeStatus,
   type SecurityEvent,
   type ThreatIntelSummary,
@@ -22,6 +23,7 @@ import { useI18n, type Messages } from './i18n'
 import { ELEMENT_LOCALE_MAP } from './i18n/elementLocale'
 import { computeEventSeverity } from './utils/security'
 
+const HostMonitorView = defineAsyncComponent(() => import('./views/HostMonitorView.vue'))
 const EventsView = defineAsyncComponent(() => import('./views/EventsView.vue'))
 const IncidentDetailView = defineAsyncComponent(() => import('./views/IncidentDetailView.vue'))
 const AgentStudioView = defineAsyncComponent(() => import('./views/AgentStudioView.vue'))
@@ -72,6 +74,7 @@ const status = ref<NodeStatus>({
 })
 const agents = ref<AgentNodeItem[]>([])
 const events = ref<SecurityEvent[]>([])
+const hostTelemetry = ref<HostTelemetrySnapshot[]>([])
 const intel = ref<ThreatIntelSummary>({
   totalEventsAnalyzed: 0,
   honeyLootHits: 0,
@@ -89,6 +92,16 @@ const highRiskCount = computed(
     return s === 'critical' || s === 'high'
   }).length,
 )
+
+const hostRiskCount = computed(() => {
+  const h = hostTelemetry.value[0]
+  if (!h) return 0
+  return (
+    h.listeners.filter((l) => l.risk === 'high').length +
+    h.outbound.filter((o) => o.risk === 'critical' || o.risk === 'high').length +
+    h.integrity.open_cred_handles.filter((c) => !c.trusted).length
+  )
+})
 
 const transportLabel = computed(() =>
   status.value.transport === 'tauri-ipc' ? t('transportTauri') : t('transportHttp'),
@@ -177,18 +190,20 @@ function onGlobalKeydown(e: KeyboardEvent) {
 
 async function refresh() {
   try {
-    const [s, e, ti, bh, ag] = await Promise.all([
+    const [s, e, ti, bh, ag, ht] = await Promise.all([
       adapter.getStatus(),
       adapter.listEvents(80),
       adapter.getThreatIntel().catch(() => intel.value),
       adapter.listBundleHistory(10).catch(() => bundleHistory.value),
       adapter.listAgents().catch(() => agents.value),
+      adapter.getHostTelemetry().catch(() => ({ hosts: hostTelemetry.value, server_time_ms: Date.now() })),
     ])
     status.value = s
     events.value = e
     intel.value = ti
     bundleHistory.value = bh
     agents.value = ag
+    hostTelemetry.value = ht.hosts
     if (pendingIncidentId.value && (!selectedIncident.value || selectedIncident.value.id !== pendingIncidentId.value)) {
       const matched = e.find((ev) => ev.id === pendingIncidentId.value)
       if (matched) selectedIncident.value = matched
@@ -346,6 +361,7 @@ onUnmounted(() => {
           :transport-label="transportLabel"
           :event-count="events.length"
           :high-risk-count="highRiskCount"
+          :host-risk-count="hostRiskCount"
           :collapsed="sidebarCollapsed"
           @select="selectView"
           @toggle-collapse="toggleSidebarCollapse"
@@ -360,6 +376,7 @@ onUnmounted(() => {
           :transport-label="transportLabel"
           :event-count="events.length"
           :high-risk-count="highRiskCount"
+          :host-risk-count="hostRiskCount"
           in-drawer
           @select="selectView"
         />
@@ -381,6 +398,11 @@ onUnmounted(() => {
         @investigate="openIncident"
         @navigate="selectView"
         @switch-model="openModelsStudio"
+      />
+      <HostMonitorView
+        v-else-if="activeView === 'host'"
+        :hosts="hostTelemetry"
+        @refresh="refresh"
       />
       <EventsView
         v-else-if="activeView === 'events'"

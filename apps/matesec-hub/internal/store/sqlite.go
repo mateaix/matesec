@@ -85,6 +85,11 @@ func Open(dbPath string) (*Store, error) {
 			signature_hex TEXT NOT NULL,
 			created_at_ms INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS host_telemetry (
+			hostname TEXT PRIMARY KEY,
+			updated_at_ms INTEGER NOT NULL,
+			payload_json TEXT NOT NULL
+		);`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -174,6 +179,60 @@ func (s *Store) RecentEvents(limit int) ([]json.RawMessage, error) {
 		out = append(out, json.RawMessage(payload))
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) UpsertHostTelemetry(hostname string, updatedAtMs int64, raw json.RawMessage) error {
+	if updatedAtMs == 0 {
+		updatedAtMs = time.Now().UnixMilli()
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO host_telemetry (hostname, updated_at_ms, payload_json)
+		 VALUES (?, ?, ?)
+		 ON CONFLICT(hostname) DO UPDATE SET
+		   updated_at_ms=excluded.updated_at_ms,
+		   payload_json=excluded.payload_json`,
+		hostname, updatedAtMs, string(raw),
+	)
+	return err
+}
+
+func (s *Store) ListHostTelemetry() ([]json.RawMessage, error) {
+	rows, err := s.db.Query(`SELECT payload_json FROM host_telemetry ORDER BY updated_at_ms DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]json.RawMessage, 0)
+	for rows.Next() {
+		var payload string
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		out = append(out, json.RawMessage(payload))
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteEventsByFilter(scope string) (int64, error) {
+	var (
+		res sql.Result
+		err error
+	)
+	switch scope {
+	case "all":
+		res, err = s.db.Exec(`DELETE FROM ocsf_events`)
+	case "sim":
+		res, err = s.db.Exec(`DELETE FROM ocsf_events WHERE agent_id = 'agent-sim-01'`)
+	default:
+		res, err = s.db.Exec(
+			`DELETE FROM ocsf_events WHERE payload_json LIKE '%WATCH_NEW_SIDEDOOR_53664%' OR payload_json LIKE '%matesec-watch-verify%'`,
+		)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) RecordBundle(rec BundleHistoryRecord) error {

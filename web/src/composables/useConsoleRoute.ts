@@ -28,6 +28,9 @@ export function parsePathname(pathname: string): ParsedRoute {
   if (parts.length === 0 || parts[0] === 'overview') {
     return { view: 'overview', agentTab: 'experts', incidentId: null }
   }
+  if (parts[0] === 'host') {
+    return { view: 'host', agentTab: 'experts', incidentId: null }
+  }
   if (parts[0] === 'events') {
     return { view: 'events', agentTab: 'experts', incidentId: null }
   }
@@ -47,6 +50,7 @@ export function parsePathname(pathname: string): ParsedRoute {
 
 export function buildPathname(route: ParsedRoute): string {
   if (route.view === 'overview') return '/overview'
+  if (route.view === 'host') return '/host'
   if (route.view === 'events') return '/events'
   if (route.view === 'incident') {
     return route.incidentId

@@ -175,6 +175,16 @@ fn mitre_for_kind(kind: &str) -> (&'static str, &'static str) {
     }
 }
 
+fn clean_proc_name(raw: &str) -> String {
+    let mut s = raw.replace("\\x20", " ");
+    s = s.trim().to_string();
+    if s.is_empty() {
+        raw.to_string()
+    } else {
+        s
+    }
+}
+
 /// Pure parser for macOS `lsof -nP -iTCP -sTCP:ESTABLISHED`.
 pub fn parse_established_sockets(output: &str) -> Vec<ActiveSocket> {
     let mut out = Vec::new();
@@ -183,7 +193,7 @@ pub fn parse_established_sockets(output: &str) -> Vec<ActiveSocket> {
         if cols.len() < 9 {
             continue;
         }
-        let process = cols[0].to_string();
+        let process = clean_proc_name(cols[0]);
         let pid = cols[1].to_string();
         let conn_field = cols.iter().rev().nth(1).copied().unwrap_or_default();
         let Some((lhs, rhs)) = conn_field.split_once("->") else {
@@ -207,6 +217,7 @@ pub fn parse_established_sockets(output: &str) -> Vec<ActiveSocket> {
 }
 
 /// Pure parser returning `(wildcard_listeners_with_pid, all_listening_ports)` from `lsof -nP -iTCP -sTCP:LISTEN`.
+#[cfg(test)]
 pub fn parse_listening_snapshot(output: &str) -> (BTreeMap<(String, u16), String>, BTreeSet<u16>) {
     let mut wildcards = BTreeMap::new();
     let mut all_ports = BTreeSet::new();
@@ -257,6 +268,7 @@ fn parse_ss_process(field: &str) -> (String, String) {
 }
 
 /// Pure parser for Linux `ss -tlnpH`.
+#[cfg(test)]
 pub fn parse_ss_listening_snapshot(
     output: &str,
 ) -> (BTreeMap<(String, u16), String>, BTreeSet<u16>) {
@@ -693,6 +705,531 @@ pub fn parse_cred_openers(output: &str) -> Vec<BypassAlert> {
     alerts
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryListener {
+    pub process: String,
+    pub pid: String,
+    pub bind_addr: String,
+    pub port: u16,
+    pub exposure: String, // "wildcard" | "loopback"
+    pub protected: bool,
+    pub system_daemon: bool,
+    pub risk: String, // "high" | "medium" | "safe"
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryOutbound {
+    pub direction: String, // "inbound" | "outbound"
+    pub process: String,
+    pub pid: String,
+    pub local_addr: String,
+    pub local_port: u16,
+    pub remote_ip: String,
+    pub remote_port: u16,
+    pub via_egress: bool,
+    pub risk: String, // "critical" | "high" | "medium" | "normal"
+    pub risk_reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryProcessFanout {
+    pub process: String,
+    pub pid: String,
+    pub peer_count: usize,
+    pub sample_ports: Vec<u16>,
+    pub cleartext_count: usize,
+    pub is_browser: bool,
+    pub is_script_agent: bool,
+    pub exceeds_fanout: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryMetaItem {
+    pub name: String,
+    pub path: String,
+    pub category: String,
+    pub size: u64,
+    pub mode_octal: String,
+    pub modified_secs: u64,
+    pub risk: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryCredHandle {
+    pub process: String,
+    pub pid: String,
+    pub filename: String,
+    pub trusted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TelemetryIntegrity {
+    pub persistence_count: usize,
+    pub shell_rc_count: usize,
+    pub cred_dir_count: usize,
+    pub persistence_items: Vec<TelemetryMetaItem>,
+    pub shell_rc_items: Vec<TelemetryMetaItem>,
+    pub cred_items: Vec<TelemetryMetaItem>,
+    pub open_cred_handles: Vec<TelemetryCredHandle>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HostTelemetrySnapshot {
+    pub hostname: String,
+    pub os: String,
+    pub arch: String,
+    pub updated_at_ms: i64,
+    pub interval_secs: u64,
+    pub egress_port: u16,
+    pub fanout_threshold: usize,
+    pub firewall_enabled: Option<bool>,
+    pub listeners: Vec<TelemetryListener>,
+    pub outbound: Vec<TelemetryOutbound>,
+    pub outbound_summary: Vec<TelemetryProcessFanout>,
+    pub integrity: TelemetryIntegrity,
+}
+
+pub struct TelemetryInput<'a> {
+    pub hostname: &'a str,
+    pub interval_secs: u64,
+    pub policy: &'a WatchPolicy<'a>,
+    pub firewall_enabled: Option<bool>,
+    pub raw_listeners: &'a [(String, String, String, u16, bool)],
+    pub listening_ports: &'a BTreeSet<u16>,
+    pub sockets: &'a [ActiveSocket],
+    pub persistence: &'a MetaSnapshot,
+    pub shell_rcs: &'a MetaSnapshot,
+    pub cred_dir: &'a MetaSnapshot,
+    pub cred_handles: &'a [TelemetryCredHandle],
+}
+
+fn is_sensitive_local_port(port: u16) -> Option<&'static str> {
+    match port {
+        11434 => Some("Ollama local LLM API"),
+        6379 => Some("Redis port"),
+        5432 => Some("PostgreSQL port"),
+        3306 => Some("MySQL port"),
+        27017 => Some("MongoDB port"),
+        9200 => Some("Elasticsearch port"),
+        2375 => Some("Unencrypted Docker API"),
+        5900 => Some("VNC remote desktop"),
+        _ => None,
+    }
+}
+
+fn listener_risk_rank(risk: &str) -> u8 {
+    match risk {
+        "high" => 0,
+        "medium" => 1,
+        _ => 2,
+    }
+}
+
+fn conn_risk_rank(risk: &str) -> u8 {
+    match risk {
+        "critical" => 0,
+        "high" => 1,
+        "medium" => 2,
+        _ => 3,
+    }
+}
+
+/// Pure parser returning deduplicated `(process, pid, bind_addr, port, is_wildcard)` from `lsof -nP -iTCP -sTCP:LISTEN`.
+pub fn parse_all_listeners(output: &str) -> Vec<(String, String, String, u16, bool)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for line in output.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 9 {
+            continue;
+        }
+        let proc_name = clean_proc_name(cols[0]);
+        let pid = cols[1];
+        let name_field = cols.iter().rev().nth(1).copied().unwrap_or_default();
+        let Some((bind_ip, port)) = split_host_port(name_field) else {
+            continue;
+        };
+        let is_wildcard = name_field.starts_with("*:")
+            || name_field.starts_with("0.0.0.0:")
+            || name_field.starts_with("[::]:")
+            || bind_ip == "*"
+            || bind_ip == "0.0.0.0"
+            || bind_ip == "::";
+        let norm_bind = if is_wildcard {
+            "*".to_string()
+        } else {
+            bind_ip
+        };
+        let key = (proc_name.clone(), pid.to_string(), norm_bind.clone(), port);
+        if seen.insert(key) {
+            out.push((proc_name, pid.to_string(), norm_bind, port, is_wildcard));
+        }
+    }
+    out
+}
+
+/// Pure parser returning deduplicated `(process, pid, bind_addr, port, is_wildcard)` from Linux `ss -tlnpH`.
+pub fn parse_ss_all_listeners(output: &str) -> Vec<(String, String, String, u16, bool)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for line in output.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        let Some((ip, port)) = split_host_port(cols[3]) else {
+            continue;
+        };
+        let is_wildcard = ip == "*" || ip == "0.0.0.0" || ip == "::" || ip == "[::]";
+        let norm_bind = if is_wildcard { "*".to_string() } else { ip };
+        let (proc_name, pid) = cols
+            .get(5)
+            .map(|f| parse_ss_process(f))
+            .unwrap_or_else(|| ("unknown".to_string(), String::new()));
+        let key = (proc_name.clone(), pid.clone(), norm_bind.clone(), port);
+        if seen.insert(key) {
+            out.push((proc_name, pid, norm_bind, port, is_wildcard));
+        }
+    }
+    out
+}
+
+fn meta_snapshot_to_items(snap: &MetaSnapshot, category: &str) -> Vec<TelemetryMetaItem> {
+    let mut items = Vec::with_capacity(snap.len());
+    for (path, m) in snap {
+        let name = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.clone());
+        let perm = m.mode & 0o777;
+        let is_world_or_group_readable = (perm & 0o044) != 0;
+        let risk = if category == "cred_dir"
+            && (name.contains(".bak")
+                || ((name.starts_with("id_") || name.contains("credentials"))
+                    && !name.ends_with(".pub")
+                    && is_world_or_group_readable))
+        {
+            "high"
+        } else {
+            "normal"
+        };
+        items.push(TelemetryMetaItem {
+            name,
+            path: path.clone(),
+            category: category.to_string(),
+            size: m.len,
+            mode_octal: format!("{perm:04o}"),
+            modified_secs: m.modified_secs,
+            risk: risk.to_string(),
+        });
+    }
+    items.sort_by(|a, b| {
+        let ra = u8::from(a.risk != "high");
+        let rb = u8::from(b.risk != "high");
+        ra.cmp(&rb).then_with(|| a.name.cmp(&b.name))
+    });
+    items
+}
+
+/// Pure parser returning all open credential file handles (`trusted = true` for ssh/git/etc.).
+pub fn parse_all_cred_handles(output: &str) -> Vec<TelemetryCredHandle> {
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for line in output.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 9 || cols[4] != "REG" {
+            continue;
+        }
+        let process = cols[0];
+        let pid = cols[1];
+        let Some(full_path) = cols.last().copied() else {
+            continue;
+        };
+        let filename = Path::new(full_path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| full_path.to_string());
+        let key = (process.to_string(), pid.to_string(), filename.clone());
+        if seen.insert(key) {
+            out.push(TelemetryCredHandle {
+                process: process.to_string(),
+                pid: pid.to_string(),
+                filename,
+                trusted: is_legit_cred_tool(process),
+            });
+        }
+    }
+    out
+}
+
+/// Pure builder producing a structured `HostTelemetrySnapshot` for Hub `/api/v1/host/telemetry`.
+pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot {
+    let mut listeners: Vec<TelemetryListener> = input
+        .raw_listeners
+        .iter()
+        .map(|(process, pid, bind_addr, port, is_wildcard)| {
+            let protected = is_protected_port(*port, input.policy.protected_ports);
+            let system_daemon = is_system_ephemeral_daemon(process);
+            let (risk, note) = if protected {
+                ("safe", "MateSec guarded")
+            } else if system_daemon {
+                if *is_wildcard {
+                    ("medium", "macOS system service")
+                } else {
+                    ("safe", "macOS system service")
+                }
+            } else if *is_wildcard {
+                ("high", "Exposed to LAN/network")
+            } else if let Some(label) = is_sensitive_local_port(*port) {
+                ("high", label)
+            } else {
+                ("safe", "Loopback only")
+            };
+            TelemetryListener {
+                process: process.clone(),
+                pid: pid.clone(),
+                bind_addr: bind_addr.clone(),
+                port: *port,
+                exposure: if *is_wildcard { "wildcard" } else { "loopback" }.to_string(),
+                protected,
+                system_daemon,
+                risk: risk.to_string(),
+                note: note.to_string(),
+            }
+        })
+        .collect();
+    listeners.sort_by(|a, b| {
+        listener_risk_rank(&a.risk)
+            .cmp(&listener_risk_rank(&b.risk))
+            .then_with(|| a.port.cmp(&b.port))
+            .then_with(|| a.process.cmp(&b.process))
+    });
+
+    // Aggregate per-process outbound fan-out across non-loopback outbound sockets.
+    type FanoutBucket = (BTreeSet<(String, u16)>, usize);
+    let mut fanout_agg: BTreeMap<(String, String), FanoutBucket> = BTreeMap::new();
+    for s in input.sockets {
+        if is_loopback_ip(&s.remote_ip) || input.listening_ports.contains(&s.local_port) {
+            continue;
+        }
+        let entry = fanout_agg
+            .entry((s.process.clone(), s.pid.clone()))
+            .or_insert_with(|| (BTreeSet::new(), 0));
+        entry.0.insert((s.remote_ip.clone(), s.remote_port));
+        if s.remote_port == 80 {
+            entry.1 += 1;
+        }
+    }
+
+    let mut outbound_summary: Vec<TelemetryProcessFanout> = fanout_agg
+        .iter()
+        .map(|((process, pid), (peers, cleartext_count))| {
+            let is_browser = is_browser_proc(process);
+            let is_script_agent = is_script_or_agent_proc(process);
+            let exceeds_fanout = input.policy.fanout_threshold > 0
+                && !is_browser
+                && peers.len() >= input.policy.fanout_threshold;
+            let sample_ports: Vec<u16> = peers
+                .iter()
+                .map(|(_, p)| *p)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .take(6)
+                .collect();
+            TelemetryProcessFanout {
+                process: process.clone(),
+                pid: pid.clone(),
+                peer_count: peers.len(),
+                sample_ports,
+                cleartext_count: *cleartext_count,
+                is_browser,
+                is_script_agent,
+                exceeds_fanout,
+            }
+        })
+        .collect();
+    outbound_summary.sort_by(|a, b| {
+        b.exceeds_fanout
+            .cmp(&a.exceeds_fanout)
+            .then_with(|| b.peer_count.cmp(&a.peer_count))
+            .then_with(|| a.process.cmp(&b.process))
+    });
+    outbound_summary.truncate(30);
+
+    let exceeds_set: HashSet<(String, String)> = outbound_summary
+        .iter()
+        .filter(|item| item.exceeds_fanout)
+        .map(|item| (item.process.clone(), item.pid.clone()))
+        .collect();
+
+    let mut outbound = Vec::new();
+    for s in input.sockets {
+        let remote_loopback = is_loopback_ip(&s.remote_ip);
+        let via_egress = s.remote_port == input.policy.egress_port
+            || s.local_port == input.policy.egress_port
+            || s.remote_port == 11435
+            || s.local_port == 11435;
+        if remote_loopback && !via_egress {
+            continue;
+        }
+        let is_inbound = input.listening_ports.contains(&s.local_port);
+        let direction = if is_inbound { "inbound" } else { "outbound" };
+
+        let (risk, risk_reason) = if via_egress {
+            ("normal", "Routed via MateSec proxy".to_string())
+        } else if !is_inbound && is_suspicious_c2_port(s.remote_port) {
+            (
+                "critical",
+                format!("Suspicious C2/reverse-shell port {}", s.remote_port),
+            )
+        } else if !is_inbound && s.remote_ip == "169.254.169.254" {
+            ("critical", "Cloud metadata SSRF target".to_string())
+        } else if is_inbound
+            && !is_protected_port(s.local_port, input.policy.protected_ports)
+            && !is_system_ephemeral_daemon(&s.process)
+        {
+            (
+                "high",
+                format!("Direct inbound on unprotected port {}", s.local_port),
+            )
+        } else if !is_inbound && is_script_or_agent_proc(&s.process) && s.remote_port == 80 {
+            (
+                "high",
+                format!("Cleartext HTTP :80 bypassing :{}", input.policy.egress_port),
+            )
+        } else if !is_inbound && is_script_or_agent_proc(&s.process) {
+            (
+                "medium",
+                format!("Bypassing egress proxy :{}", input.policy.egress_port),
+            )
+        } else if !is_inbound && exceeds_set.contains(&(s.process.clone(), s.pid.clone())) {
+            ("medium", "High outbound peer fan-out".to_string())
+        } else {
+            ("normal", "Normal".to_string())
+        };
+
+        outbound.push(TelemetryOutbound {
+            direction: direction.to_string(),
+            process: s.process.clone(),
+            pid: s.pid.clone(),
+            local_addr: s.local_ip.clone(),
+            local_port: s.local_port,
+            remote_ip: s.remote_ip.clone(),
+            remote_port: s.remote_port,
+            via_egress,
+            risk: risk.to_string(),
+            risk_reason,
+        });
+    }
+    outbound.sort_by(|a, b| {
+        conn_risk_rank(&a.risk)
+            .cmp(&conn_risk_rank(&b.risk))
+            .then_with(|| a.process.cmp(&b.process))
+            .then_with(|| a.remote_ip.cmp(&b.remote_ip))
+    });
+    outbound.truncate(200);
+
+    let persistence_items = meta_snapshot_to_items(input.persistence, "persistence");
+    let shell_rc_items = meta_snapshot_to_items(input.shell_rcs, "shell_rc");
+    let cred_items = meta_snapshot_to_items(input.cred_dir, "cred_dir");
+
+    HostTelemetrySnapshot {
+        hostname: input.hostname.to_string(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        updated_at_ms: chrono::Utc::now().timestamp_millis(),
+        interval_secs: input.interval_secs,
+        egress_port: input.policy.egress_port,
+        fanout_threshold: input.policy.fanout_threshold,
+        firewall_enabled: input.firewall_enabled,
+        listeners,
+        outbound,
+        outbound_summary,
+        integrity: TelemetryIntegrity {
+            persistence_count: persistence_items.len(),
+            shell_rc_count: shell_rc_items.len(),
+            cred_dir_count: cred_items.len(),
+            persistence_items,
+            shell_rc_items,
+            cred_items,
+            open_cred_handles: input.cred_handles.to_vec(),
+        },
+    }
+}
+
+fn detect_firewall_enabled() -> Option<bool> {
+    if cfg!(target_os = "macos") {
+        if let Ok(out) = Command::new("/usr/libexec/ApplicationFirewall/socketfilterfw")
+            .arg("--getglobalstate")
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
+            if text.contains("enabled") {
+                return Some(true);
+            }
+            if text.contains("disabled") {
+                return Some(false);
+            }
+        }
+    }
+    None
+}
+
+fn capture_all_cred_handles(dirs: &[PathBuf]) -> Vec<TelemetryCredHandle> {
+    let existing: Vec<&PathBuf> = dirs.iter().filter(|d| d.is_dir()).collect();
+    if existing.is_empty() {
+        return Vec::new();
+    }
+    let mut cmd = Command::new("lsof");
+    cmd.args(["-nP"]);
+    for d in existing {
+        cmd.arg("+d").arg(d);
+    }
+    if let Ok(out) = cmd.output() {
+        return parse_all_cred_handles(&String::from_utf8_lossy(&out.stdout));
+    }
+    Vec::new()
+}
+
+fn capture_raw_listeners() -> Vec<(String, String, String, u16, bool)> {
+    if cfg!(target_os = "macos") {
+        if let Ok(out) = Command::new("lsof")
+            .args(["-nP", "-iTCP", "-sTCP:LISTEN"])
+            .output()
+        {
+            return parse_all_listeners(&String::from_utf8_lossy(&out.stdout));
+        }
+    } else if cfg!(target_os = "linux") {
+        if let Ok(out) = Command::new("ss").args(["-tlnpH"]).output() {
+            return parse_ss_all_listeners(&String::from_utf8_lossy(&out.stdout));
+        }
+    }
+    Vec::new()
+}
+
+async fn push_telemetry_to_hub(hub_url: &str, snapshot: &HostTelemetrySnapshot) {
+    let base = hub_url.trim_end_matches('/');
+    let url = format!("{base}/api/v1/host/telemetry");
+    let Ok(uri) = url.parse::<Uri>() else { return };
+    let Ok(body) = serde_json::to_string(snapshot) else {
+        return;
+    };
+    let client: Client<HttpConnector, Full<Bytes>> =
+        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+    if let Ok(req) = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Full::new(Bytes::from(body)))
+    {
+        if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(3), client.request(req)).await
+        {
+            let _ = resp.into_body().collect().await;
+        }
+    }
+}
+
 fn capture_cred_openers(dirs: &[PathBuf]) -> Vec<BypassAlert> {
     let existing: Vec<&PathBuf> = dirs.iter().filter(|d| d.is_dir()).collect();
     if existing.is_empty() {
@@ -707,22 +1244,6 @@ fn capture_cred_openers(dirs: &[PathBuf]) -> Vec<BypassAlert> {
         return parse_cred_openers(&String::from_utf8_lossy(&out.stdout));
     }
     Vec::new()
-}
-
-fn capture_listeners() -> (BTreeMap<(String, u16), String>, BTreeSet<u16>) {
-    if cfg!(target_os = "macos") {
-        if let Ok(out) = Command::new("lsof")
-            .args(["-nP", "-iTCP", "-sTCP:LISTEN"])
-            .output()
-        {
-            return parse_listening_snapshot(&String::from_utf8_lossy(&out.stdout));
-        }
-    } else if cfg!(target_os = "linux") {
-        if let Ok(out) = Command::new("ss").args(["-tlnpH"]).output() {
-            return parse_ss_listening_snapshot(&String::from_utf8_lossy(&out.stdout));
-        }
-    }
-    (BTreeMap::new(), BTreeSet::new())
 }
 
 fn capture_established() -> Vec<ActiveSocket> {
@@ -882,7 +1403,15 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
         })
         .unwrap_or_else(|_| "local-host".to_string());
 
-    let (baseline_wildcards, _) = capture_listeners();
+    let init_listeners = capture_raw_listeners();
+    let mut baseline_wildcards = BTreeMap::new();
+    for (proc_name, pid, _, port, is_wildcard) in &init_listeners {
+        if *is_wildcard {
+            baseline_wildcards
+                .entry((proc_name.clone(), *port))
+                .or_insert_with(|| pid.clone());
+        }
+    }
     let (persistence_dirs, shell_rcs, cred_dirs) =
         default_watch_targets(cfg.watch_persistence, &cfg.extra_watch_dirs);
     let mut persistence_baseline = snapshot_dirs_meta(&persistence_dirs);
@@ -910,6 +1439,8 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
 
     let mut cooldowns: HashMap<String, Instant> = HashMap::new();
     let mut active_stateful_keys: HashSet<String> = HashSet::new();
+    let mut cached_fw: Option<bool> = detect_firewall_enabled();
+    let mut last_fw_check = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_secs(cfg.interval_secs.max(1)));
 
     loop {
@@ -921,7 +1452,17 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                 break;
             }
             _ = interval.tick() => {
-                let (current_wildcards, listening_ports) = capture_listeners();
+                let raw_listeners = capture_raw_listeners();
+                let mut current_wildcards: BTreeMap<(String, u16), String> = BTreeMap::new();
+                let mut listening_ports: BTreeSet<u16> = BTreeSet::new();
+                for (proc_name, pid, _, port, is_wildcard) in &raw_listeners {
+                    listening_ports.insert(*port);
+                    if *is_wildcard {
+                        current_wildcards
+                            .entry((proc_name.clone(), *port))
+                            .or_insert_with(|| pid.clone());
+                    }
+                }
                 let sockets = capture_established();
                 let mut alerts = detect_bypass_alerts(
                     &baseline_wildcards,
@@ -948,14 +1489,39 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                         alerts.extend(diff);
                     }
                 }
-                if !cred_dirs.is_empty() {
+                let cred_handles = if !cred_dirs.is_empty() {
                     let cur = snapshot_dirs_meta(&cred_dirs);
                     let diff = diff_meta_snapshots("cred_dir", "critical", &cred_dir_baseline, &cur);
                     if !diff.is_empty() {
                         cred_dir_baseline = cur;
                         alerts.extend(diff);
                     }
+                    let handles = capture_all_cred_handles(&cred_dirs);
                     alerts.extend(capture_cred_openers(&cred_dirs));
+                    handles
+                } else {
+                    Vec::new()
+                };
+
+                if let Some(ref hub_url) = cfg.hub {
+                    if last_fw_check.elapsed() >= Duration::from_secs(30) {
+                        cached_fw = detect_firewall_enabled();
+                        last_fw_check = Instant::now();
+                    }
+                    let snapshot = build_host_telemetry(&TelemetryInput {
+                        hostname: &hostname,
+                        interval_secs: cfg.interval_secs.max(1),
+                        policy: &policy,
+                        firewall_enabled: cached_fw,
+                        raw_listeners: &raw_listeners,
+                        listening_ports: &listening_ports,
+                        sockets: &sockets,
+                        persistence: &persistence_baseline,
+                        shell_rcs: &shell_rc_baseline,
+                        cred_dir: &cred_dir_baseline,
+                        cred_handles: &cred_handles,
+                    });
+                    push_telemetry_to_hub(hub_url, &snapshot).await;
                 }
 
                 let mut current_stateful_keys = HashSet::new();
@@ -1220,5 +1786,113 @@ ESTAB 0 0 10.0.0.2:44321 93.184.216.34:443 users:((\"curl\",pid=5555,fd=6))
         assert_eq!(sockets[0].pid, "5555");
         assert_eq!(sockets[0].remote_ip, "93.184.216.34");
         assert_eq!(sockets[0].remote_port, 443);
+    }
+
+    #[test]
+    fn builds_host_telemetry_with_ports_outbound_and_metadata() {
+        let listen_out = "\
+COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+taiyi-des 21720 mate  15u  IPv4 0x1    0t0      TCP *:27425 (LISTEN)
+ollama    23873 mate   4u  IPv4 0x2    0t0      TCP 127.0.0.1:11434 (LISTEN)
+matesec-c 23131 mate  15u  IPv4 0x3    0t0      TCP 127.0.0.1:11435 (LISTEN)
+rapportd  21656 mate  13u  IPv4 0x4    0t0      TCP *:49634 (LISTEN)
+rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
+";
+        let raw_listeners = parse_all_listeners(listen_out);
+        assert_eq!(raw_listeners.len(), 4); // IPv4/IPv6 duplicate *:49634 deduplicated
+
+        let listening_ports: BTreeSet<u16> = raw_listeners.iter().map(|l| l.3).collect();
+        let mut sockets = vec![
+            ActiveSocket {
+                process: "codex".into(),
+                pid: "23812".into(),
+                local_ip: "198.18.0.1".into(),
+                local_port: 55001,
+                remote_ip: "198.18.0.19".into(),
+                remote_port: 443,
+            },
+            ActiveSocket {
+                process: "curl".into(),
+                pid: "900".into(),
+                local_ip: "127.0.0.1".into(),
+                local_port: 55002,
+                remote_ip: "127.0.0.1".into(),
+                remote_port: 18123,
+            },
+        ];
+        for i in 1..=16 {
+            sockets.push(ActiveSocket {
+                process: "baidunetd".into(),
+                pid: "3266".into(),
+                local_ip: "198.18.0.1".into(),
+                local_port: 56000 + i,
+                remote_ip: format!("203.0.113.{i}"),
+                remote_port: 18000,
+            });
+        }
+
+        let mut persistence = BTreeMap::new();
+        persistence.insert(
+            "/Users/mate/Library/LaunchAgents/a.plist".into(),
+            FileMeta {
+                modified_secs: 100,
+                len: 420,
+                mode: 0o644,
+            },
+        );
+        let mut cred_dir = BTreeMap::new();
+        cred_dir.insert(
+            "/Users/mate/.ssh/id_ed25519.bak-123".into(),
+            FileMeta {
+                modified_secs: 90,
+                len: 419,
+                mode: 0o644,
+            },
+        );
+        let policy = WatchPolicy {
+            egress_port: 18123,
+            protected_ports: &[],
+            fanout_threshold: 15,
+        };
+        let snap = build_host_telemetry(&TelemetryInput {
+            hostname: "mbp-m3.local",
+            interval_secs: 3,
+            policy: &policy,
+            firewall_enabled: Some(false),
+            raw_listeners: &raw_listeners,
+            listening_ports: &listening_ports,
+            sockets: &sockets,
+            persistence: &persistence,
+            shell_rcs: &BTreeMap::new(),
+            cred_dir: &cred_dir,
+            cred_handles: &[],
+        });
+        assert_eq!(snap.firewall_enabled, Some(false));
+        assert!(snap
+            .listeners
+            .iter()
+            .any(|l| l.port == 27425 && l.risk == "high" && l.exposure == "wildcard"));
+        assert!(snap
+            .listeners
+            .iter()
+            .any(|l| l.port == 11434 && l.risk == "high" && l.note.contains("Ollama")));
+        assert!(snap
+            .listeners
+            .iter()
+            .any(|l| l.port == 11435 && l.protected && l.risk == "safe"));
+        assert!(snap
+            .outbound
+            .iter()
+            .any(|o| o.process == "curl" && o.via_egress && o.risk == "normal"));
+        assert!(snap
+            .outbound
+            .iter()
+            .any(|o| o.process == "codex" && !o.via_egress && o.risk == "medium"));
+        assert!(snap
+            .outbound_summary
+            .iter()
+            .any(|f| f.process == "baidunetd" && f.exceeds_fanout && f.peer_count == 16));
+        assert_eq!(snap.integrity.persistence_count, 1);
+        assert_eq!(snap.integrity.cred_items[0].risk, "high");
     }
 }

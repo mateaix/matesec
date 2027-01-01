@@ -101,6 +101,92 @@ export interface AlertWebhookItem {
   cooldown_secs: number
 }
 
+export interface TelemetryListener {
+  process: string
+  pid: string
+  bind_addr: string
+  port: number
+  exposure: 'wildcard' | 'loopback' | string
+  protected: boolean
+  system_daemon: boolean
+  risk: 'high' | 'medium' | 'safe' | string
+  note: string
+}
+
+export interface TelemetryOutbound {
+  direction: 'inbound' | 'outbound' | string
+  process: string
+  pid: string
+  local_addr: string
+  local_port: number
+  remote_ip: string
+  remote_port: number
+  via_egress: boolean
+  risk: 'critical' | 'high' | 'medium' | 'normal' | string
+  risk_reason: string
+}
+
+export interface TelemetryProcessFanout {
+  process: string
+  pid: string
+  peer_count: number
+  sample_ports: number[]
+  cleartext_count: number
+  is_browser: boolean
+  is_script_agent: boolean
+  exceeds_fanout: boolean
+}
+
+export interface TelemetryMetaItem {
+  name: string
+  path: string
+  category: string
+  size: number
+  mode_octal: string
+  modified_secs: number
+  risk: 'high' | 'normal' | string
+}
+
+export interface TelemetryCredHandle {
+  process: string
+  pid: string
+  filename: string
+  trusted: boolean
+}
+
+export interface TelemetryIntegrity {
+  persistence_count: number
+  shell_rc_count: number
+  cred_dir_count: number
+  persistence_items: TelemetryMetaItem[]
+  shell_rc_items: TelemetryMetaItem[]
+  cred_items: TelemetryMetaItem[]
+  open_cred_handles: TelemetryCredHandle[]
+}
+
+export interface HostTelemetrySnapshot {
+  hostname: string
+  os: string
+  arch: string
+  updated_at_ms: number
+  received_at_ms?: number
+  online?: boolean
+  age_secs?: number
+  interval_secs: number
+  egress_port: number
+  fanout_threshold: number
+  firewall_enabled: boolean | null
+  listeners: TelemetryListener[]
+  outbound: TelemetryOutbound[]
+  outbound_summary: TelemetryProcessFanout[]
+  integrity: TelemetryIntegrity
+}
+
+export interface HostTelemetryResponse {
+  hosts: HostTelemetrySnapshot[]
+  server_time_ms: number
+}
+
 export interface PolicyDryRunResult {
   ok: boolean
   matched: boolean
@@ -839,6 +925,7 @@ export interface TransportAdapter {
   sendAgentCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION' | 'SET_MODE', extra?: { enabled?: boolean; mode?: string; session_id?: string }): Promise<{ ok: boolean; message?: string }>
   deleteAgent(agentId: string): Promise<{ ok: boolean }>
   listAdminAuditLogs(limit?: number): Promise<AdminAuditLogItem[]>
+  getHostTelemetry(): Promise<HostTelemetryResponse>
 
   // Desktop Sidecar & Dual-Mode Bridge (Milestone 3)
   getDesktopDaemonStatus?(): Promise<DesktopDaemonStatusItem>
@@ -1184,6 +1271,10 @@ export class TauriIpcAdapter implements TransportAdapter {
   async listAdminAuditLogs(limit = 50): Promise<AdminAuditLogItem[]> {
     const r = await this.ensureRemote()
     return r ? r.listAdminAuditLogs(limit) : []
+  }
+  async getHostTelemetry(): Promise<HostTelemetryResponse> {
+    const r = await this.ensureRemote()
+    return r ? r.getHostTelemetry() : { hosts: [], server_time_ms: Date.now() }
   }
 }
 
@@ -1929,6 +2020,16 @@ export class HttpWsAdapter implements TransportAdapter {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return Array.isArray(data.logs) ? data.logs : []
+  }
+
+  async getHostTelemetry(): Promise<HostTelemetryResponse> {
+    const res = await this.apiFetch(`/api/v1/host/telemetry`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return {
+      hosts: Array.isArray(data.hosts) ? data.hosts : [],
+      server_time_ms: Number(data.server_time_ms ?? Date.now()),
+    }
   }
 }
 

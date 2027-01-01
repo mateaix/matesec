@@ -996,6 +996,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerAuthEndpoints(mux)
 	h.registerGovernanceRoutes(mux)
 	h.registerPolicyTemplateRoutes(mux)
+	h.registerHostTelemetryRoutes(mux)
 	h.registerOpsEndpoints(mux)
 
 	mux.Handle("/", webui.Handler())

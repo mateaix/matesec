@@ -1,1 +1,1 @@
-export type ConsoleView = 'overview' | 'events' | 'incident' | 'agents' | 'policy'
+export type ConsoleView = 'overview' | 'host' | 'events' | 'incident' | 'agents' | 'policy'

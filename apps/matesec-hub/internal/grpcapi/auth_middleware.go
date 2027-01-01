@@ -14,8 +14,11 @@ func isProtectedAdminRoute(method, path string) bool {
 	if path == "/api/v1/auth/status" {
 		return false
 	}
-	// Edge agent enrollment/heartbeat/event ingest are governed by Join Tokens / fleet transport.
-	if path == "/api/v1/agents/register" || path == "/api/v1/agents/heartbeat" || path == "/api/v1/events" {
+	// Edge agent enrollment/heartbeat/event/telemetry ingest are governed by Join Tokens / fleet transport.
+	if path == "/api/v1/agents/register" ||
+		path == "/api/v1/agents/heartbeat" ||
+		path == "/api/v1/events" ||
+		(path == "/api/v1/host/telemetry" && method == http.MethodPost) {
 		return false
 	}
 	if strings.HasPrefix(path, "/api/v1/policies/") && path != "/api/v1/policies/templates" {
@@ -25,6 +28,7 @@ func isProtectedAdminRoute(method, path string) bool {
 		strings.HasPrefix(path, "/api/v1/audit/") ||
 		strings.HasPrefix(path, "/api/v1/control/") ||
 		strings.HasPrefix(path, "/api/v1/alerts/") ||
+		path == "/api/v1/events/clear" ||
 		path == "/api/v1/bundles/rollback" {
 		return true
 	}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { Aim, Cpu, Document, Menu, Odometer, Setting } from '@element-plus/icons-vue'
+import { Aim, Cpu, Document, Menu, Monitor, Odometer, Setting } from '@element-plus/icons-vue'
 import MateSecLogo from '../brand/MateSecLogo.vue'
 import HeaderToolbar from './HeaderToolbar.vue'
 import type { ConsoleView } from './sidebar/types'
@@ -22,6 +22,7 @@ const { t } = useI18n()
 
 const navItems = computed<{ id: ConsoleView; label: string; icon: Component }[]>(() => [
   { id: 'overview', label: t('navOverview'), icon: Odometer },
+  { id: 'host', label: t('navHostMonitor'), icon: Monitor },
   { id: 'events', label: t('navForensics'), icon: Document },
   { id: 'incident', label: t('navIncident'), icon: Aim },
   { id: 'agents', label: t('navAgents'), icon: Cpu },

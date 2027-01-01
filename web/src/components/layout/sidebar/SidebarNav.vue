@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Aim, Cpu, Document, Expand, Fold, Odometer, Setting } from '@element-plus/icons-vue'
+import { Aim, Cpu, Document, Expand, Fold, Monitor, Odometer, Setting } from '@element-plus/icons-vue'
 import SidebarStatus from './SidebarStatus.vue'
 import type { ConsoleView } from './types'
 import { useI18n } from '../../../i18n'
@@ -15,10 +15,12 @@ const props = withDefaults(
     transportLabel: string
     eventCount: number
     highRiskCount: number
+    hostRiskCount?: number
     collapsed?: boolean
     inDrawer?: boolean
   }>(),
   {
+    hostRiskCount: 0,
     collapsed: false,
     inDrawer: false,
   },
@@ -58,6 +60,26 @@ function onSelect(index: string) {
             <el-icon :size="16"><Odometer /></el-icon>
             <template #title>
               <span class="flex-1 truncate">{{ t('navOverview') }}</span>
+            </template>
+          </el-menu-item>
+
+          <el-menu-item index="host">
+            <el-icon :size="16"><Monitor /></el-icon>
+            <template #title>
+              <div class="flex items-center justify-between w-full min-w-0 gap-2">
+                <span class="truncate">{{ t('navHostMonitor') }}</span>
+                <el-tag
+                  v-if="hostRiskCount > 0"
+                  size="small"
+                  round
+                  type="warning"
+                  effect="plain"
+                  class="!h-5 !px-1.5 !text-[11px] tabular-nums shrink-0"
+                  :style="activeView === 'host' ? { color: '#fff', borderColor: 'rgba(255,255,255,0.35)', backgroundColor: 'rgba(255,255,255,0.16)' } : undefined"
+                >
+                  {{ formatNumber(hostRiskCount) }}
+                </el-tag>
+              </div>
             </template>
           </el-menu-item>
 

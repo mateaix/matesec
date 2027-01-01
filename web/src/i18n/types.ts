@@ -871,4 +871,66 @@ export interface Messages {
   webhookSaveBtn: string
   webhookSavedMsg: string
   webhookTestSentMsg: string
+
+  // Real-Time Host Port & Security Monitor
+  navHostMonitor: string
+  hostEmptyTitle: string
+  hostEmptyDesc: string
+  hostStatusOnline: string
+  hostStatusStale: string
+  hostFwEnabled: string
+  hostFwDisabled: string
+  hostEgressLabel: string
+  hostRefreshBtn: string
+  hostKpiListeners: string
+  hostKpiWildcardSub: string
+  hostKpiConnections: string
+  hostKpiRiskySub: string
+  hostKpiOutboundProcs: string
+  hostKpiFanoutSub: string
+  hostKpiIntegrity: string
+  hostKpiHandleAlertSub: string
+  hostPortsTitle: string
+  hostPortsSubtitle: string
+  hostFilterAll: string
+  hostFilterWildcard: string
+  hostFilterHighRisk: string
+  hostFilterLoopback: string
+  hostFilterRisky: string
+  hostFilterInbound: string
+  hostFilterEgress: string
+  hostPortsSearchPlaceholder: string
+  hostConnsSearchPlaceholder: string
+  hostEmptyTable: string
+  hostColRisk: string
+  hostColBindPort: string
+  hostColExposure: string
+  hostColProcess: string
+  hostColNote: string
+  hostColDirection: string
+  hostColEndpoint: string
+  hostColReason: string
+  hostExposureWildcard: string
+  hostExposureLoopback: string
+  hostRiskProtected: string
+  hostRiskCritical: string
+  hostRiskHigh: string
+  hostRiskMedium: string
+  hostRiskSafe: string
+  hostDirInbound: string
+  hostDirOutbound: string
+  hostFanoutTitle: string
+  hostFanoutSubtitle: string
+  hostFanoutAlertBadge: string
+  hostPeersUnit: string
+  hostPortsLabel: string
+  hostConnsTitle: string
+  hostConnsSubtitle: string
+  hostIntegrityTitle: string
+  hostIntegritySubtitle: string
+  hostPrivacyBadge: string
+  hostOpenHandlesTitle: string
+  hostPersistenceLabel: string
+  hostShellRcLabel: string
+  hostCredDirLabel: string
 }
