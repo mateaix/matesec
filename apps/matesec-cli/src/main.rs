@@ -21,6 +21,7 @@ mod hub_commands;
 mod hub_sync;
 mod i18n;
 mod killchain_commands;
+mod mcp_wrap;
 mod repl;
 mod runtime_commands;
 mod service_commands;
@@ -306,6 +307,19 @@ enum Commands {
         requests: usize,
         #[arg(long, default_value_t = false)]
         json: bool,
+    },
+    /// Wrap a local stdio MCP server process with real-time L0-L3 & DLP protection
+    McpWrap {
+        #[arg(long, default_value = "bundles/default")]
+        bundle: PathBuf,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value = "active")]
+        mode: String,
+        #[arg(long, default_value = "stdio-mcp")]
+        session: String,
+        #[arg(required = true, last = true)]
+        cmd: Vec<String>,
     },
 }
 
@@ -1699,6 +1713,22 @@ async fn run(cli: Cli) -> Result<()> {
             requests,
             json,
         } => bench_commands::run_bench_command(bundle, requests, json),
+        Commands::McpWrap {
+            bundle,
+            db,
+            mode,
+            session,
+            cmd,
+        } => {
+            mcp_wrap::run_mcp_wrap(mcp_wrap::McpWrapConfig {
+                bundle,
+                db,
+                mode,
+                session_id: session,
+                cmd,
+            })
+            .await
+        }
     }
 }
 
