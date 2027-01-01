@@ -345,6 +345,10 @@ func (h *HubServer) registerAgentStudioRoutes(mux *http.ServeMux) {
 				writeJSON(w, http.StatusNotFound, map[string]any{"error": "provider not found"})
 				return
 			}
+			if err := validateOutboundProbeURL(p.BaseURL); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
 			res := fetchProviderModels(*p)
 			if res.OK && len(res.Models) > 0 {
 				p.Models = mergeModelSpecs(p.Models, res.Models)
@@ -500,6 +504,13 @@ func probeProviderEndpoint(p store.ModelProviderRecord) probeResponse {
 			OK:      false,
 			Status:  "offline",
 			Message: fmt.Sprintf("Invalid base URL '%s'", p.BaseURL),
+		}
+	}
+	if err := validateOutboundProbeURL(p.BaseURL); err != nil {
+		return probeResponse{
+			OK:      false,
+			Status:  "offline",
+			Message: err.Error(),
 		}
 	}
 	host := u.Host
