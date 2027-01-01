@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Aim, Cpu, Document, Moon, Odometer, Search, Setting, VideoPlay } from '@element-plus/icons-vue'
+import { Aim, Cpu, Document, Odometer, Search, Setting, VideoPlay } from '@element-plus/icons-vue'
+import { ThemeMoonIcon } from '../icons/ThemeIcons'
 import SeverityTag from './SeverityTag.vue'
 import { useI18n } from '../../i18n'
 import { computeEventSeverity } from '../../utils/security'
@@ -152,7 +153,7 @@ function runAction(action: 'simulate' | 'theme') {
           style="color: var(--text-primary)"
           @click="runAction('theme')"
         >
-          <el-icon :size="15" style="color: var(--accent-text)"><Moon /></el-icon>
+          <el-icon :size="15" style="color: var(--accent-text)"><ThemeMoonIcon /></el-icon>
           <span>{{ t('toggleThemeAction') }}</span>
         </button>
       </div>

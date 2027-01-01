@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { Monitor, Moon, Sunny } from '@element-plus/icons-vue'
+import { ThemeMoonIcon, ThemeSunIcon, ThemeSystemIcon } from '../icons/ThemeIcons'
 import { useTheme, type ThemePreference } from '../../composables/useTheme'
 import { useI18n } from '../../i18n'
 
@@ -8,9 +8,9 @@ const { theme, setTheme } = useTheme()
 const { t } = useI18n()
 
 const options = computed<{ value: ThemePreference; label: string; icon: Component }[]>(() => [
-  { value: 'light', label: t('themeLight'), icon: Sunny },
-  { value: 'dark', label: t('themeDark'), icon: Moon },
-  { value: 'system', label: t('themeSystem'), icon: Monitor },
+  { value: 'light', label: t('themeLight'), icon: ThemeSunIcon },
+  { value: 'dark', label: t('themeDark'), icon: ThemeMoonIcon },
+  { value: 'system', label: t('themeSystem'), icon: ThemeSystemIcon },
 ])
 
 function onChange(val: string | number) {
@@ -36,7 +36,7 @@ function onChange(val: string | number) {
           class="inline-flex items-center justify-center w-full h-full"
           :aria-label="item.label"
         >
-          <el-icon :size="14">
+          <el-icon :size="15">
             <component :is="item.icon" />
           </el-icon>
         </span>
