@@ -232,6 +232,12 @@ enum Commands {
         /// Optional hostname/label override reported to Hub
         #[arg(long)]
         agent_name: Option<String>,
+        /// Upstream HTTP request timeout in seconds
+        #[arg(long, default_value_t = 30)]
+        upstream_timeout_secs: u64,
+        /// Maximum buffered request body bytes for L0-L3 inspection
+        #[arg(long, default_value_t = 2 * 1024 * 1024)]
+        max_body_bytes: usize,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1369,6 +1375,8 @@ async fn run(cli: Cli) -> Result<()> {
             mode,
             join_token,
             agent_name,
+            upstream_timeout_secs,
+            max_body_bytes,
         } => {
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -1488,7 +1496,8 @@ async fn run(cli: Cli) -> Result<()> {
                 demo_headers,
                 ProxyOptions {
                     trusted_proxies: trusted_proxy,
-                    ..ProxyOptions::default()
+                    upstream_timeout_secs,
+                    max_body_bytes,
                 },
             );
             let proxy_res = proxy

@@ -15,13 +15,14 @@ use hyper::{Request, Response, StatusCode, Uri};
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use matesec_core::{MateSecError, MateSecExtension, OcsfSecurityEvent, Result};
+use matesec_core::{DefenseMode, MateSecError, MateSecExtension, OcsfSecurityEvent, Result};
 use matesec_engine::{Action, Decision, HotReloadEngine, RequestContext};
 use matesec_storage::AuditStore;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
 
 /// Maximum buffered request body size inspected in memory (2 MiB default).
@@ -169,7 +170,7 @@ struct ProxyState {
     tarpit: TarpitResponder,
     dlp: DlpScanner,
     mcp_guard: McpResponseGuard,
-    client: Client<HttpConnector, Full<Bytes>>,
+    client: Client<HttpConnector, ProxyBody>,
     upstream_base: String,
     upstream_host: String,
     agent_id: String,
@@ -303,6 +304,24 @@ async fn handle_request(
     let path = req.uri().path().to_string();
     let headers = req.headers().clone();
 
+    // Local proxy health & readiness probes (never hit upstream).
+    if path == "/_matesec/healthz" || path == "/_matesec/readyz" {
+        let snap = state.engine.current_state();
+        let body = serde_json::json!({
+            "status": "ok",
+            "agent_id": state.agent_id,
+            "mode": state.engine.defense_mode().as_str(),
+            "bundle_version": snap.bundle_version,
+            "bundle_etag": snap.bundle_etag,
+        })
+        .to_string();
+        let mut resp = Response::new(full_body(Bytes::from(body)));
+        *resp.status_mut() = StatusCode::OK;
+        resp.headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        return Ok(resp);
+    }
+
     let source_ip = resolve_client_ip(
         peer_addr.ip(),
         headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()),
@@ -334,17 +353,36 @@ async fn handle_request(
         }
     }
 
-    let body_bytes = match Limited::new(req.into_body(), MAX_INSPECT_BODY_BYTES)
+    // Allowlisted paths/CIDRs bypass request-body buffering so large uploads stream cleanly.
+    let policy_snap = state.engine.current_state();
+    if state.engine.defense_mode() != DefenseMode::PanicBlockAll
+        && policy_snap.l0.is_allowlisted(&source_ip, &path)
+    {
+        state.engine.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+        state.engine.metrics.allowed_total.fetch_add(1, Ordering::Relaxed);
+        return forward_streaming_to_upstream(
+            &state,
+            &method,
+            &path_and_query,
+            &headers,
+            req.into_body().boxed(),
+        )
+        .await;
+    }
+
+    let body_bytes = match Limited::new(req.into_body(), state.max_body_bytes)
         .collect()
         .await
     {
         Ok(collected) => collected.to_bytes(),
         Err(e) => {
-            tracing::warn!(error = %e, "request body read failed or exceeded 2MiB limit");
+            tracing::warn!(error = %e, limit = state.max_body_bytes, "request body read failed or exceeded limit");
             let mut resp = Response::new(full_body(Bytes::from(
                 r#"{"error":"request body too large or unreadable"}"#,
             )));
             *resp.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
             return Ok(resp);
         }
     };
@@ -365,7 +403,6 @@ async fn handle_request(
         mcp_args: mcp.args_json.clone(),
     };
 
-    let policy_snap = state.engine.current_state();
     let decision = state.engine.evaluate(&req_ctx);
 
     tracing::info!(
@@ -470,7 +507,7 @@ async fn forward_to_upstream(
     }
     builder = builder.header(HOST, &state.upstream_host);
 
-    let out_req = match builder.body(Full::new(body_bytes)) {
+    let out_req = match builder.body(full_body(body_bytes)) {
         Ok(r) => r,
         Err(e) => {
             tracing::error!(error = %e, "failed to build upstream request");
@@ -482,7 +519,22 @@ async fn forward_to_upstream(
         }
     };
 
-    match state.client.request(out_req).await {
+    let timeout_dur = Duration::from_secs(state.upstream_timeout_secs);
+    let upstream_res = match tokio::time::timeout(timeout_dur, state.client.request(out_req)).await {
+        Ok(res) => res,
+        Err(_) => {
+            tracing::warn!(upstream = %target_url, timeout_secs = state.upstream_timeout_secs, "upstream request timed out");
+            let mut resp = Response::new(full_body(Bytes::from(
+                r#"{"error":"upstream_timeout"}"#,
+            )));
+            *resp.status_mut() = StatusCode::GATEWAY_TIMEOUT;
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            return Ok(resp);
+        }
+    };
+
+    match upstream_res {
         Ok(upstream_resp) => {
             let (mut parts, body) = upstream_resp.into_parts();
             let content_type = parts
@@ -611,6 +663,74 @@ async fn forward_to_upstream(
     }
 }
 
+async fn forward_streaming_to_upstream(
+    state: &ProxyState,
+    method: &str,
+    path_and_query: &str,
+    orig_headers: &hyper::HeaderMap,
+    body: ProxyBody,
+) -> std::result::Result<Response<ProxyBody>, Infallible> {
+    let target_url = format!("{}{}", state.upstream_base, path_and_query);
+    let uri: Uri = match target_url.parse() {
+        Ok(u) => u,
+        Err(_) => {
+            let mut resp = Response::new(full_body(Bytes::from(r#"{"error":"invalid upstream"}"#)));
+            *resp.status_mut() = StatusCode::BAD_GATEWAY;
+            return Ok(resp);
+        }
+    };
+    let hyper_method: hyper::Method = method.parse().unwrap_or(hyper::Method::GET);
+    let mut builder = Request::builder().method(hyper_method).uri(uri);
+    for (k, v) in orig_headers {
+        let name = k.as_str();
+        if name.eq_ignore_ascii_case("host")
+            || name.eq_ignore_ascii_case("connection")
+            || name.eq_ignore_ascii_case("transfer-encoding")
+        {
+            continue;
+        }
+        builder = builder.header(k, v);
+    }
+    builder = builder.header(HOST, &state.upstream_host);
+
+    let out_req = match builder.body(body) {
+        Ok(r) => r,
+        Err(_) => {
+            let mut resp = Response::new(full_body(Bytes::from(
+                r#"{"error":"proxy request build failed"}"#,
+            )));
+            *resp.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+            return Ok(resp);
+        }
+    };
+
+    let timeout_dur = Duration::from_secs(state.upstream_timeout_secs);
+    match tokio::time::timeout(timeout_dur, state.client.request(out_req)).await {
+        Ok(Ok(upstream_resp)) => {
+            let (parts, body) = upstream_resp.into_parts();
+            Ok(Response::from_parts(parts, body.boxed()))
+        }
+        Ok(Err(e)) => {
+            let mut resp = Response::new(full_body(Bytes::from(
+                serde_json::json!({"error":"upstream_unreachable","detail":e.to_string()}).to_string(),
+            )));
+            *resp.status_mut() = StatusCode::BAD_GATEWAY;
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            Ok(resp)
+        }
+        Err(_) => {
+            let mut resp = Response::new(full_body(Bytes::from(
+                r#"{"error":"upstream_timeout"}"#,
+            )));
+            *resp.status_mut() = StatusCode::GATEWAY_TIMEOUT;
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            Ok(resp)
+        }
+    }
+}
+
 fn record_ocsf_event(state: &ProxyState, req: &RequestContext, decision: &Decision) {
     let event = OcsfSecurityEvent::new(
         state.agent_id.clone(),
@@ -684,5 +804,78 @@ mod tests {
             resolve_client_ip(peer, Some("10.20.0.5, 10.0.0.2"), &trusted),
             "10.20.0.5"
         );
+    }
+
+    #[tokio::test]
+    async fn healthz_returns_200_and_slow_upstream_times_out_504() {
+        use matesec_core::load_bundle_from_dir;
+        use std::path::PathBuf;
+
+        // Spin up a slow upstream TCP listener that never responds quickly.
+        let slow_lis = TcpListener::bind("127.0.0.1:0").await.expect("bind slow upstream");
+        let slow_addr = slow_lis.local_addr().expect("local addr");
+        let slow_task = tokio::spawn(async move {
+            if let Ok((_sock, _)) = slow_lis.accept().await {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+
+        let bundle_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("bundles")
+            .join("default");
+        let bundle = load_bundle_from_dir(&bundle_dir).expect("load default bundle");
+        let engine = Arc::new(HotReloadEngine::from_bundle(&bundle).expect("init engine"));
+        let store = AuditStore::open_in_memory().expect("init memory store");
+
+        let proxy_lis = TcpListener::bind("127.0.0.1:0").await.expect("bind proxy probe");
+        let proxy_addr = proxy_lis.local_addr().expect("proxy addr");
+        drop(proxy_lis);
+
+        let proxy = ProxyServer::new_with_options(
+            engine,
+            store,
+            format!("http://{slow_addr}"),
+            "agent-test".into(),
+            false,
+            ProxyOptions {
+                trusted_proxies: vec![],
+                upstream_timeout_secs: 1,
+                max_body_bytes: 64 * 1024,
+            },
+        );
+        let shutdown = Arc::new(tokio::sync::Notify::new());
+        let sd = Arc::clone(&shutdown);
+        let server_task = tokio::spawn(async move {
+            let _ = proxy
+                .run_until(&proxy_addr.to_string(), async move {
+                    sd.notified().await;
+                })
+                .await;
+        });
+
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let client: Client<HttpConnector, Full<Bytes>> =
+            Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+
+        // 1. /_matesec/healthz returns 200 OK JSON without touching upstream.
+        let health_uri: Uri = format!("http://{proxy_addr}/_matesec/healthz")
+            .parse()
+            .expect("uri");
+        let resp = client.get(health_uri).await.expect("healthz req");
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("\"status\":\"ok\""), "unexpected body: {text}");
+
+        // 2. Slow upstream triggers 504 Gateway Timeout.
+        let api_uri: Uri = format!("http://{proxy_addr}/api/slow").parse().expect("uri");
+        let resp2 = client.get(api_uri).await.expect("slow req");
+        assert_eq!(resp2.status(), StatusCode::GATEWAY_TIMEOUT);
+
+        shutdown.notify_waiters();
+        let _ = server_task.await;
+        slow_task.abort();
     }
 }
