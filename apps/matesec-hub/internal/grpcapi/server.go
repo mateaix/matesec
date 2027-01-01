@@ -912,7 +912,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerKillChainRoutes(mux)
 
 	mux.Handle("/", webui.Handler())
-	return mux
+	return withHardening(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

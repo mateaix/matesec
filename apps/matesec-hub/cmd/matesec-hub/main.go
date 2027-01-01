@@ -89,8 +89,12 @@ func main() {
 	hub.RegisterGRPC(grpcSrv)
 
 	httpSrv := &http.Server{
-		Addr:    *httpAddr,
-		Handler: hub.HTTPHandler(),
+		Addr:              *httpAddr,
+		Handler:           hub.HTTPHandler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+		// WriteTimeout kept 0 so long-lived SSE (/api/v1/harness/events) stays open.
 	}
 
 	go func() {
