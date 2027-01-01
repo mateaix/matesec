@@ -7,6 +7,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod alerts;
+pub mod compaction;
 pub mod connectors;
 pub mod experts;
 pub mod fusion;
@@ -20,6 +21,7 @@ pub mod slm_catalog;
 pub mod team;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
+pub use compaction::{compact_turns, CompactionPolicy, CompactionResult, ContextTurn};
 pub use connectors::{
     builtin_vendor_catalog, format_vendor_payload, EcosystemStore, McpServerBinding,
     SecurityVendorTemplate, VendorConnectorConfig,
