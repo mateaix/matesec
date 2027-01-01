@@ -943,6 +943,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerHarnessRuntimeRoutes(mux)
 	h.registerKillChainRoutes(mux)
 	h.registerGovernanceRoutes(mux)
+	h.registerOpsEndpoints(mux)
 
 	mux.Handle("/", webui.Handler())
 	return withHardening(mux)
