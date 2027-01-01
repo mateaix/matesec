@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { Delete, Link, Plus, Refresh } from '@element-plus/icons-vue'
+import { Check, Delete, Link, Plus, Refresh } from '@element-plus/icons-vue'
 import { useI18n } from '../../i18n'
+import {
+  getLocalizedPresetDescription,
+  pickRecommendedModels,
+  type ProviderSaveOptions,
+} from '../../utils/providerScenario'
 import type { ModelProviderItem, ModelSpecItem, ProviderPresetItem } from '../../transport/adapter'
 
 const open = defineModel<boolean>({ default: false })
@@ -13,7 +18,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [provider: ModelProviderItem, isNew: boolean]
+  save: [provider: ModelProviderItem, isNew: boolean, options: ProviderSaveOptions]
   fetchModels: [id: string]
 }>()
 
@@ -40,11 +45,29 @@ const newModelName = ref('')
 const newModelCtx = ref(65536)
 const newModelReasoning = ref(false)
 
+const autoSetPrimary = ref(true)
+const autoSetFast = ref(true)
+const keepOfflineFallback = ref(true)
+
+const isOffline = computed(() => form.id === 'offline-heuristic')
+const recommended = computed(() => pickRecommendedModels(form.models))
+
 const keyPlaceholder = computed(() => {
   const prefix = props.preset?.api_key_prefix?.trim()
   if (prefix) return `${prefix}...`
   return t('providerApiKeyKeepHint')
 })
+
+const keyFormatMatched = computed(() => {
+  const prefix = props.preset?.api_key_prefix?.trim()
+  const val = form.api_key.trim()
+  if (!prefix || !val || val.includes('••••')) return false
+  return val.startsWith(prefix)
+})
+
+const presetDesc = computed(() =>
+  props.preset ? getLocalizedPresetDescription(props.preset, locale.value) : '',
+)
 
 watch(
   () => [open.value, props.provider],
@@ -55,6 +78,9 @@ watch(
     newModelName.value = ''
     newModelCtx.value = 65536
     newModelReasoning.value = false
+    autoSetPrimary.value = props.isNew
+    autoSetFast.value = props.isNew
+    keepOfflineFallback.value = true
   },
   { immediate: true },
 )
@@ -81,9 +107,19 @@ function removeModel(idx: number) {
   form.models.splice(idx, 1)
 }
 
-function handleSave() {
+function handleSave(probeAfterSave: boolean) {
   if (!form.id.trim() || !form.name.trim()) return
-  emit('save', JSON.parse(JSON.stringify(form)), props.isNew)
+  const payload: ModelProviderItem = JSON.parse(JSON.stringify(form))
+  payload.id = payload.id.trim()
+  payload.name = payload.name.trim()
+  payload.base_url = payload.base_url.trim()
+  payload.api_key = payload.api_key.trim()
+  emit('save', payload, props.isNew, {
+    probeAfterSave: !isOffline.value && probeAfterSave,
+    autoSetPrimary: !isOffline.value && autoSetPrimary.value,
+    autoSetFast: !isOffline.value && autoSetFast.value,
+    keepOfflineFallback: keepOfflineFallback.value,
+  })
 }
 </script>
 
@@ -96,14 +132,31 @@ function handleSave() {
     class="soc-inspector-drawer"
   >
     <template #header>
-      <div class="text-[15px] font-semibold" style="color: var(--text-primary)">
-        {{ isNew ? t('providerAddPresetBtn') : t('providerConfigBtn') }} — {{ form.name || form.id }}
+      <div class="min-w-0">
+        <div class="text-[15px] font-semibold truncate" style="color: var(--text-primary)">
+          {{ isNew ? t('providerAddPresetBtn') : t('providerConfigBtn') }} — {{ form.name || form.id }}
+        </div>
+        <div v-if="presetDesc" class="text-[11.5px] mt-0.5 line-clamp-1" style="color: var(--text-muted)">
+          {{ presetDesc }}
+        </div>
       </div>
     </template>
 
+    <el-alert
+      v-if="isNew && !isOffline"
+      type="info"
+      :closable="false"
+      show-icon
+      class="!mb-3 !py-2"
+    >
+      <template #default>
+        <span class="text-[11.5px] leading-snug">{{ t('providerOnboardGuide') }}</span>
+      </template>
+    </el-alert>
+
     <el-form label-position="top" size="small" class="space-y-1">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <el-form-item :label="t('colEtag')">
+        <el-form-item :label="t('providerIdLabel')">
           <el-input v-model="form.id" :disabled="!isNew" class="font-mono-tech" />
         </el-form-item>
         <el-form-item :label="t('providerNameLabel')">
@@ -113,7 +166,7 @@ function handleSave() {
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <el-form-item :label="t('providerProtocolLabel')">
-          <el-select v-model="form.protocol" class="w-full" :disabled="form.id === 'offline-heuristic'">
+          <el-select v-model="form.protocol" class="w-full" :disabled="isOffline">
             <el-option value="offline" label="offline" />
             <el-option value="ollama" label="ollama" />
             <el-option value="openai-compatible" label="openai-compatible" />
@@ -127,10 +180,10 @@ function handleSave() {
       </div>
 
       <el-form-item :label="t('providerBaseUrlLabel')">
-        <el-input v-model="form.base_url" class="font-mono-tech" :disabled="form.id === 'offline-heuristic'" />
+        <el-input v-model="form.base_url" class="font-mono-tech" :disabled="isOffline" />
       </el-form-item>
 
-      <el-form-item v-if="form.id !== 'offline-heuristic'">
+      <el-form-item v-if="!isOffline">
         <template #label>
           <div class="flex items-center justify-between gap-2 w-full">
             <span>{{ t('providerApiKeyLabel') }}</span>
@@ -158,8 +211,40 @@ function handleSave() {
           <span v-if="preset?.api_key_prefix" class="font-mono-tech">
             {{ t('providerKeyPrefixHint', { prefix: preset.api_key_prefix }) }}
           </span>
+          <el-tag v-if="keyFormatMatched" size="small" type="success" effect="light">
+            <el-icon class="me-0.5"><Check /></el-icon>
+            {{ t('providerKeyPrefixOk') }}
+          </el-tag>
         </div>
       </el-form-item>
+
+      <!-- Auto-activate & safe fallback -->
+      <div
+        v-if="!isOffline && form.models.length"
+        class="p-3 rounded-lg border space-y-1.5 mb-2"
+        style="background-color: var(--bg-subtle); border-color: var(--border-hairline)"
+      >
+        <div class="text-[12px] font-semibold" style="color: var(--text-primary)">
+          {{ t('providerQuickSetupTitle') }}
+        </div>
+        <div class="flex flex-col gap-1">
+          <el-checkbox v-model="autoSetPrimary" size="small">
+            <span>{{ t('providerAutoSetPrimary') }}</span>
+            <span v-if="recommended.primary" class="ms-1.5 font-mono-tech text-[11px]" style="color: var(--text-muted)">
+              ({{ recommended.primary.id }})
+            </span>
+          </el-checkbox>
+          <el-checkbox v-model="autoSetFast" size="small">
+            <span>{{ t('providerAutoSetFast') }}</span>
+            <span v-if="recommended.fast" class="ms-1.5 font-mono-tech text-[11px]" style="color: var(--text-muted)">
+              ({{ recommended.fast.id }})
+            </span>
+          </el-checkbox>
+          <el-checkbox v-model="keepOfflineFallback" size="small">
+            <span>{{ t('providerKeepOfflineFallback') }}</span>
+          </el-checkbox>
+        </div>
+      </div>
 
       <div class="pt-2 hairline-t">
         <div class="flex items-center justify-between gap-2 mb-2">
@@ -167,7 +252,7 @@ function handleSave() {
             {{ t('providerModelsLabel') }} ({{ form.models.length }})
           </div>
           <el-button
-            v-if="!isNew && form.id !== 'offline-heuristic'"
+            v-if="!isNew && !isOffline"
             size="small"
             plain
             :icon="Refresh"
@@ -195,7 +280,7 @@ function handleSave() {
               </div>
             </div>
             <el-button
-              v-if="form.id !== 'offline-heuristic'"
+              v-if="!isOffline"
               text
               type="danger"
               size="small"
@@ -205,7 +290,7 @@ function handleSave() {
           </div>
         </div>
 
-        <div v-if="form.id !== 'offline-heuristic'" class="grid grid-cols-12 gap-2 items-center">
+        <div v-if="!isOffline" class="grid grid-cols-12 gap-2 items-center">
           <el-input v-model="newModelId" placeholder="model-id" size="small" class="col-span-5 font-mono-tech" />
           <el-input v-model="newModelName" placeholder="Display Name" size="small" class="col-span-4" />
           <el-checkbox v-model="newModelReasoning" size="small" class="col-span-1" />
@@ -217,10 +302,22 @@ function handleSave() {
     </el-form>
 
     <template #footer>
-      <div class="flex items-center justify-end gap-2 w-full">
+      <div class="flex items-center justify-end gap-2 w-full flex-wrap">
         <el-button @click="open = false">{{ t('expertsCancelBtn') }}</el-button>
-        <el-button type="primary" :disabled="!form.id.trim() || !form.name.trim()" @click="handleSave">
+        <el-button
+          v-if="!isOffline"
+          plain
+          :disabled="!form.id.trim() || !form.name.trim()"
+          @click="handleSave(false)"
+        >
           {{ t('expertsSaveBtn') }}
+        </el-button>
+        <el-button
+          type="primary"
+          :disabled="!form.id.trim() || !form.name.trim()"
+          @click="handleSave(!isOffline)"
+        >
+          {{ isOffline ? t('expertsSaveBtn') : t('providerSaveAndTestBtn') }}
         </el-button>
       </div>
     </template>

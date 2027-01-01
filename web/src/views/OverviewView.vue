@@ -12,11 +12,13 @@ defineProps<{
   status: NodeStatus
   events: SecurityEvent[]
   intel: ThreatIntelSummary
+  activeModelLabel?: string
 }>()
 
 const emit = defineEmits<{
   investigate: [event: SecurityEvent]
   navigate: [view: ConsoleView]
+  switchModel: []
 }>()
 </script>
 
@@ -30,7 +32,13 @@ const emit = defineEmits<{
       </div>
       <div class="xl:col-span-4 flex flex-col gap-4">
         <TopThreatsDonutCard :intel="intel" />
-        <AiCopilotCard :events="events" @investigate="(ev) => emit('investigate', ev)" class="flex-1" />
+        <AiCopilotCard
+          :events="events"
+          :active-model-label="activeModelLabel"
+          @investigate="(ev) => emit('investigate', ev)"
+          @switch-model="emit('switchModel')"
+          class="flex-1"
+        />
       </div>
     </section>
 

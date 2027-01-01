@@ -30,6 +30,8 @@ const { toggleTheme } = useTheme()
 
 const elLocale = computed(() => ELEMENT_LOCALE_MAP[locale.value] ?? ELEMENT_LOCALE_MAP.en)
 const activeView = ref<ConsoleView>('overview')
+const agentsInitialTab = ref<'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'>('experts')
+const activeModelLabel = ref('matesec-l3-guard')
 const selectedIncident = ref<SecurityEvent | null>(null)
 const simulating = ref(false)
 const searchOpen = ref(false)
@@ -100,6 +102,13 @@ const modeLabel = computed(() => {
 
 function selectView(view: ConsoleView) {
   activeView.value = view
+  mobileNavOpen.value = false
+  if (view === 'overview') refreshModelLabel()
+}
+
+function openModelsStudio() {
+  agentsInitialTab.value = 'models'
+  activeView.value = 'agents'
   mobileNavOpen.value = false
 }
 
@@ -224,8 +233,20 @@ async function handleExecutePlaybook(actions: string[], ev: SecurityEvent) {
   await refresh()
 }
 
+async function refreshModelLabel() {
+  try {
+    const pool = await adapter.getActiveModelPool()
+    if (pool?.primary?.model_id) {
+      activeModelLabel.value = pool.primary.model_id
+    }
+  } catch {
+    // keep default offline label
+  }
+}
+
 onMounted(() => {
   refresh()
+  refreshModelLabel()
   window.addEventListener('keydown', onGlobalKeydown)
   timer = window.setInterval(refresh, 3000)
 })
@@ -289,8 +310,10 @@ onUnmounted(() => {
         :status="status"
         :events="events"
         :intel="intel"
+        :active-model-label="activeModelLabel"
         @investigate="openIncident"
         @navigate="selectView"
+        @switch-model="openModelsStudio"
       />
       <EventsView
         v-else-if="activeView === 'events'"
@@ -310,6 +333,7 @@ onUnmounted(() => {
       <AgentStudioView
         v-else-if="activeView === 'agents'"
         :adapter="adapter"
+        :initial-tab="agentsInitialTab"
       />
       <PolicyView
         v-else

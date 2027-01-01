@@ -628,6 +628,17 @@ body {
   direction: ltr;
 }
 
+/* Keep Element Plus toasts clear of the sticky 56px top navigation bar */
+.el-message {
+  top: 68px !important;
+}
+
+/* Give Arabic RTL search input prefix icon breathing room from placeholder text */
+[dir="rtl"] .el-input__prefix {
+  margin-left: 6px;
+  margin-right: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

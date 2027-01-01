@@ -477,4 +477,32 @@ export interface Messages {
   providerTagEmbedding: string
   providerTagNoKey: string
   providerModelsCount: string
+
+  // Scenario-driven UX Optimization
+  providerIdLabel: string
+  providerConnectedTag: string
+  providerManageBtn: string
+  providerActivePrimaryBadge: string
+  providerActiveFastBadge: string
+  providerActiveFallbackBadge: string
+  providerQuickSetupTitle: string
+  providerAutoSetPrimary: string
+  providerAutoSetFast: string
+  providerKeepOfflineFallback: string
+  providerSaveAndTestBtn: string
+  providerOnboardGuide: string
+  providerKeyPrefixOk: string
+  providerRoutingSummary: string
+  scenarioSectionTitle: string
+  scenarioClearFilter: string
+  scenarioIntranetTitle: string
+  scenarioIntranetDesc: string
+  scenarioCnValueTitle: string
+  scenarioCnValueDesc: string
+  scenarioCnEnterpriseTitle: string
+  scenarioCnEnterpriseDesc: string
+  scenarioMultiModelTitle: string
+  scenarioMultiModelDesc: string
+  aiCopilotEngineLabel: string
+  aiCopilotSwitchModelBtn: string
 }

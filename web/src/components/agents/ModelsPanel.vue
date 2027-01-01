@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Connection, Delete, Link, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
+import { Check, Connection, Delete, Link, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
 import ProviderEditorDrawer from './ProviderEditorDrawer.vue'
 import { useI18n } from '../../i18n'
+import {
+  getLocalizedPresetDescription,
+  SCENARIO_PRESETS,
+  type ProviderSaveOptions,
+  type ScenarioPreset,
+} from '../../utils/providerScenario'
 import type {
   ActiveModelPoolItem,
   ModelProviderItem,
@@ -16,21 +22,25 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  saveProvider: [provider: ModelProviderItem, isNew: boolean]
+  saveProvider: [provider: ModelProviderItem, isNew: boolean, options?: ProviderSaveOptions]
   deleteProvider: [id: string]
   probeProvider: [id: string]
   fetchModels: [id: string]
   savePool: [pool: ActiveModelPoolItem]
 }>()
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 
 const drawerOpen = ref(false)
 const editingProvider = ref<ModelProviderItem | null>(null)
 const editingPreset = ref<ProviderPresetItem | null>(null)
 const isNewProvider = ref(false)
 
-const regionFilter = ref<'all' | 'cn' | 'global' | 'local'>('all')
+const defaultRegion = (loc: string): 'all' | 'cn' | 'global' | 'local' =>
+  loc === 'zh-CN' || loc === 'zh-TW' ? 'cn' : 'all'
+
+const regionFilter = ref<'all' | 'cn' | 'global' | 'local'>(defaultRegion(locale.value))
+const activeScenario = ref<ScenarioPreset['id'] | null>(null)
 const query = ref('')
 
 const primaryKey = ref('')
@@ -39,6 +49,15 @@ const embedKey = ref('')
 const fallbackKeys = ref<string[]>([])
 
 const quickPresets = computed(() => props.presets.filter((x) => x.id !== 'offline-heuristic'))
+
+const connectedProviderMap = computed(() => {
+  const map = new Map<string, ModelProviderItem>()
+  for (const p of props.providers) {
+    map.set(p.id, p)
+    if (p.preset_id && !map.has(p.preset_id)) map.set(p.preset_id, p)
+  }
+  return map
+})
 
 function presetRegion(p: ProviderPresetItem): string {
   if (p.region) return p.region
@@ -57,17 +76,51 @@ const regionOptions = computed(() => [
   { value: 'local', label: `${t('providerRegionLocal')} (${localCount.value})` },
 ])
 
+function selectScenario(sc: ScenarioPreset) {
+  if (activeScenario.value === sc.id) {
+    activeScenario.value = null
+    return
+  }
+  activeScenario.value = sc.id
+  regionFilter.value = 'all'
+}
+
+function onRegionChange(val: string | number | boolean) {
+  regionFilter.value = String(val) as 'all' | 'cn' | 'global' | 'local'
+  activeScenario.value = null
+}
+
+function scenarioTitle(id: ScenarioPreset['id']): string {
+  if (id === 'intranet') return t('scenarioIntranetTitle')
+  if (id === 'cn-value') return t('scenarioCnValueTitle')
+  if (id === 'cn-enterprise') return t('scenarioCnEnterpriseTitle')
+  return t('scenarioMultiModelTitle')
+}
+
+function scenarioDesc(id: ScenarioPreset['id']): string {
+  if (id === 'intranet') return t('scenarioIntranetDesc')
+  if (id === 'cn-value') return t('scenarioCnValueDesc')
+  if (id === 'cn-enterprise') return t('scenarioCnEnterpriseDesc')
+  return t('scenarioMultiModelDesc')
+}
+
 const filteredPresets = computed(() => {
   const q = query.value.trim().toLowerCase()
+  const scenario = activeScenario.value
+    ? SCENARIO_PRESETS.find((s) => s.id === activeScenario.value) ?? null
+    : null
   return quickPresets.value.filter((p) => {
+    if (scenario && !scenario.providerIds.includes(p.id)) return false
     const reg = presetRegion(p)
-    if (regionFilter.value !== 'all' && reg !== regionFilter.value) return false
+    if (!scenario && regionFilter.value !== 'all' && reg !== regionFilter.value) return false
     if (!q) return true
+    const locDesc = getLocalizedPresetDescription(p, locale.value).toLowerCase()
     return (
       p.id.toLowerCase().includes(q) ||
       p.name.toLowerCase().includes(q) ||
       p.protocol.toLowerCase().includes(q) ||
       p.description.toLowerCase().includes(q) ||
+      locDesc.includes(q) ||
       p.models.some((m) => m.id.toLowerCase().includes(q) || m.display_name.toLowerCase().includes(q))
     )
   })
@@ -93,19 +146,50 @@ function hasCapability(p: ProviderPresetItem, cap: string): boolean {
   return p.tags?.includes(cap) || p.models.some((m) => m.capabilities?.includes(cap))
 }
 
+function isPrimaryProvider(id: string): boolean {
+  return props.pool.primary?.provider_id === id
+}
+
+function isFastProvider(id: string): boolean {
+  return props.pool.fast?.provider_id === id
+}
+
+function isFallbackProvider(id: string): boolean {
+  return (props.pool.fallback_chain ?? []).some((r) => r.provider_id === id)
+}
+
+const routingSummaryText = computed(() =>
+  t('providerRoutingSummary', {
+    primary: props.pool.primary?.model_id || '-',
+    fast: props.pool.fast?.model_id || '-',
+    fallback: props.pool.fallback_chain?.[0]?.model_id || '-',
+  }),
+)
+
 const allModelChoices = computed(() => {
-  const out: { value: string; label: string }[] = []
+  const out: { value: string; label: string; isEmbed: boolean }[] = []
   for (const p of props.providers) {
     if (!p.enabled) continue
     for (const m of p.models) {
+      const isEmbed = Boolean(m.capabilities?.includes('embedding'))
       out.push({
         value: `${p.id}::${m.id}`,
         label: `${p.name} / ${m.display_name || m.id}`,
+        isEmbed,
       })
     }
   }
   return out
 })
+
+const embedModelChoices = computed(() =>
+  [...allModelChoices.value]
+    .sort((a, b) => Number(b.isEmbed) - Number(a.isEmbed))
+    .map((c) => ({
+      value: c.value,
+      label: c.isEmbed ? `[${t('providerTagEmbedding')}] ${c.label}` : c.label,
+    })),
+)
 
 function toKey(providerId?: string, modelId?: string) {
   return providerId && modelId ? `${providerId}::${modelId}` : ''
@@ -151,6 +235,11 @@ function healthLabel(status: string): string {
 }
 
 function openFromPreset(preset: ProviderPresetItem) {
+  const existing = connectedProviderMap.value.get(preset.id)
+  if (existing) {
+    openEditProvider(existing)
+    return
+  }
   editingPreset.value = preset
   editingProvider.value = {
     id: preset.id === 'custom-openai' ? `custom-${Date.now() % 1000}` : preset.id,
@@ -177,8 +266,8 @@ function openEditProvider(p: ModelProviderItem) {
   drawerOpen.value = true
 }
 
-function onSaveProvider(p: ModelProviderItem, isNew: boolean) {
-  emit('saveProvider', p, isNew)
+function onSaveProvider(p: ModelProviderItem, isNew: boolean, options: ProviderSaveOptions) {
+  emit('saveProvider', p, isNew, options)
   drawerOpen.value = false
 }
 
@@ -191,9 +280,14 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
   <div class="space-y-5">
     <!-- Active Model Pool -->
     <el-card shadow="never" class="soc-card">
-      <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
-          {{ t('poolSectionTitle') }}
+      <div class="flex items-start justify-between gap-3 mb-3 flex-wrap">
+        <div class="min-w-0">
+          <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
+            {{ t('poolSectionTitle') }}
+          </div>
+          <div class="text-[11.5px] mt-0.5 truncate font-mono-tech" style="color: var(--text-muted)">
+            {{ routingSummaryText }}
+          </div>
         </div>
         <el-button type="primary" size="small" @click="savePool">
           {{ t('poolSaveBtn') }}
@@ -216,7 +310,7 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
         <div>
           <div class="text-[11.5px] mb-1" style="color: var(--text-muted)">{{ t('poolEmbeddingLabel') }}</div>
           <el-select v-model="embedKey" size="small" class="w-full" clearable filterable>
-            <el-option v-for="c in allModelChoices" :key="c.value" :value="c.value" :label="c.label" />
+            <el-option v-for="c in embedModelChoices" :key="c.value" :value="c.value" :label="c.label" />
           </el-select>
         </div>
         <div>
@@ -274,6 +368,20 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
           </div>
 
           <div class="px-5 py-3 flex-1 space-y-2">
+            <div
+              v-if="isPrimaryProvider(p.id) || isFastProvider(p.id) || isFallbackProvider(p.id)"
+              class="flex flex-wrap gap-1.5"
+            >
+              <el-tag v-if="isPrimaryProvider(p.id)" size="small" type="primary" effect="dark">
+                {{ t('providerActivePrimaryBadge') }}
+              </el-tag>
+              <el-tag v-if="isFastProvider(p.id)" size="small" type="warning" effect="light">
+                {{ t('providerActiveFastBadge') }}
+              </el-tag>
+              <el-tag v-if="isFallbackProvider(p.id)" size="small" type="success" effect="plain">
+                {{ t('providerActiveFallbackBadge') }}
+              </el-tag>
+            </div>
             <div class="flex flex-wrap gap-1.5 text-[11.5px]">
               <el-tag size="small" effect="plain" class="font-mono-tech">{{ p.protocol }}</el-tag>
               <el-tag size="small" effect="plain" type="info" class="tabular-nums">{{ p.last_latency_ms }}ms</el-tag>
@@ -350,6 +458,49 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
       </div>
     </div>
 
+    <!-- Scenario Quick-Pick Strip -->
+    <div class="space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
+          {{ t('scenarioSectionTitle') }}
+        </div>
+        <el-button
+          v-if="activeScenario"
+          text
+          type="primary"
+          size="small"
+          @click="activeScenario = null"
+        >
+          {{ t('scenarioClearFilter') }}
+        </el-button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <button
+          v-for="sc in SCENARIO_PRESETS"
+          :key="sc.id"
+          type="button"
+          class="text-start rounded-lg px-3.5 py-2.5 border transition-colors cursor-pointer"
+          :class="activeScenario === sc.id ? 'soc-card-active' : ''"
+          :style="activeScenario === sc.id
+            ? { borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }
+            : { borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }"
+          @click="selectScenario(sc)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[12.5px] font-semibold truncate" style="color: var(--text-primary)">
+              {{ scenarioTitle(sc.id) }}
+            </span>
+            <el-tag size="small" effect="plain" :type="sc.accent" class="tabular-nums shrink-0">
+              {{ sc.providerIds.length }}
+            </el-tag>
+          </div>
+          <div class="text-[11px] mt-1 line-clamp-2 leading-snug" style="color: var(--text-secondary)">
+            {{ scenarioDesc(sc.id) }}
+          </div>
+        </button>
+      </div>
+    </div>
+
     <!-- Preset Quick-Add Gallery with CN / Global / Local Filter -->
     <div class="space-y-3">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -358,7 +509,13 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
         </div>
         <div class="flex items-center gap-2 flex-wrap max-w-full">
           <div class="overflow-x-auto max-w-full">
-            <el-segmented v-model="regionFilter" :options="regionOptions" size="small" class="soc-region-segmented" />
+            <el-segmented
+              :model-value="regionFilter"
+              :options="regionOptions"
+              size="small"
+              class="soc-region-segmented"
+              @change="onRegionChange"
+            />
           </div>
           <el-input
             v-model="query"
@@ -389,14 +546,30 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
                 {{ preset.protocol }}
               </div>
             </div>
-            <el-tag size="small" effect="light" :type="regionTagType(presetRegion(preset))" class="shrink-0">
+            <el-tag
+              v-if="connectedProviderMap.has(preset.id)"
+              size="small"
+              effect="light"
+              type="success"
+              class="shrink-0"
+            >
+              <el-icon class="me-0.5"><Check /></el-icon>
+              {{ t('providerConnectedTag') }}
+            </el-tag>
+            <el-tag
+              v-else
+              size="small"
+              effect="light"
+              :type="regionTagType(presetRegion(preset))"
+              class="shrink-0"
+            >
               {{ regionLabel(presetRegion(preset)) }}
             </el-tag>
           </div>
 
           <div class="px-4 py-2.5 flex-1 flex flex-col justify-between gap-2">
-            <p class="text-[11.5px] line-clamp-2" style="color: var(--text-secondary)">
-              {{ preset.description }}
+            <p class="text-[11.5px] line-clamp-2 leading-snug" style="color: var(--text-secondary)">
+              {{ getLocalizedPresetDescription(preset, locale) }}
             </p>
             <div class="flex flex-wrap gap-1">
               <el-tag v-if="hasCapability(preset, 'reasoning')" size="small" effect="plain" type="warning">
@@ -434,13 +607,13 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
             </div>
             <el-button
               size="small"
-              type="primary"
+              :type="connectedProviderMap.has(preset.id) ? 'success' : 'primary'"
               plain
-              :icon="Plus"
+              :icon="connectedProviderMap.has(preset.id) ? Setting : Plus"
               class="shrink-0 whitespace-nowrap !px-2"
               @click.stop="openFromPreset(preset)"
             >
-              {{ t('providerAddPresetBtn') }}
+              {{ connectedProviderMap.has(preset.id) ? t('providerManageBtn') : t('providerAddPresetBtn') }}
             </el-button>
           </div>
         </el-card>
@@ -457,9 +630,3 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
     />
   </div>
 </template>
-
-<style scoped>
-[dir="rtl"] .soc-region-segmented {
-  direction: ltr;
-}
-</style>

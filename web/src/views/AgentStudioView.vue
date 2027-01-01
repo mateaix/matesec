@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
 import ModelsPanel from '../components/agents/ModelsPanel.vue'
@@ -7,6 +7,7 @@ import HarnessPanel from '../components/agents/HarnessPanel.vue'
 import McpSlmPanel from '../components/agents/McpSlmPanel.vue'
 import VendorConnectorsPanel from '../components/agents/VendorConnectorsPanel.vue'
 import { useI18n } from '../i18n'
+import { pickRecommendedModels, type ProviderSaveOptions } from '../utils/providerScenario'
 import type {
   ActiveModelPoolItem,
   HarnessConfigItem,
@@ -27,13 +28,23 @@ import type {
   VendorConnectorItem,
 } from '../transport/adapter'
 
+type StudioTab = 'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'
+
 const props = defineProps<{
   adapter: TransportAdapter
+  initialTab?: StudioTab
 }>()
 
 const { t } = useI18n()
 
-const activeTab = ref<'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'>('experts')
+const activeTab = ref<StudioTab>(props.initialTab ?? 'experts')
+
+watch(
+  () => props.initialTab,
+  (next) => {
+    if (next) activeTab.value = next
+  },
+)
 const slms = ref<SecuritySlmItem[]>([])
 const activeSlm = ref<SlmActiveConfigItem>({
   active_model_id: 'qwen3guard-stream-0.6b',
@@ -279,10 +290,38 @@ async function handleRunTeam(id: string) {
   }
 }
 
-async function handleSaveProvider(p: ModelProviderItem, isNew: boolean) {
+async function handleSaveProvider(p: ModelProviderItem, isNew: boolean, options?: ProviderSaveOptions) {
   try {
-    await props.adapter.saveModelProvider(p, isNew)
-    ElMessage.success(t('providerSavedMsg'))
+    const saved = await props.adapter.saveModelProvider(p, isNew)
+    if (options && (options.autoSetPrimary || options.autoSetFast) && saved.models.length) {
+      const rec = pickRecommendedModels(saved.models)
+      const nextPool: ActiveModelPoolItem = {
+        primary: options.autoSetPrimary && rec.primary
+          ? { provider_id: saved.id, model_id: rec.primary.id }
+          : pool.value.primary,
+        fast: options.autoSetFast && rec.fast
+          ? { provider_id: saved.id, model_id: rec.fast.id }
+          : pool.value.fast,
+        embedding: rec.embedding && !pool.value.embedding
+          ? { provider_id: saved.id, model_id: rec.embedding.id }
+          : pool.value.embedding,
+        fallback_chain: [...(pool.value.fallback_chain ?? [])],
+      }
+      if (
+        options.keepOfflineFallback &&
+        !nextPool.fallback_chain.some((r) => r.provider_id === 'offline-heuristic')
+      ) {
+        nextPool.fallback_chain.push({ provider_id: 'offline-heuristic', model_id: 'matesec-l3-guard' })
+      }
+      pool.value = await props.adapter.saveActiveModelPool(nextPool)
+    }
+    if (options?.probeAfterSave) {
+      const probe = await props.adapter.probeModelProvider(saved.id)
+      if (probe.ok) ElMessage.success(`${saved.name}: ${probe.status} (${probe.latency_ms}ms)`)
+      else ElMessage.warning(`${saved.name}: ${probe.message}`)
+    } else {
+      ElMessage.success(t('providerSavedMsg'))
+    }
     await loadAll()
   } catch (err: any) {
     ElMessage.error(String(err?.message ?? err))
