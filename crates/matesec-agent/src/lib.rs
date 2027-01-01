@@ -14,6 +14,7 @@ pub mod harness;
 pub mod memory;
 pub mod models;
 pub mod patrol;
+pub mod runtime_exec;
 pub mod skills;
 pub mod slm_catalog;
 pub mod team;
@@ -37,6 +38,11 @@ pub use models::{
     OFFLINE_PROVIDER_ID,
 };
 pub use patrol::{run_patrol_cycle, spawn_patrol_loop};
+pub use runtime_exec::{
+    ActionCheckpoint, HarnessRunRecord, HitlSessionMode, ModelFailoverCircuit, PendingApproval,
+    ProviderHealthState, RapidResponseRuntime, ResponseRunRequest, RunStageRecord,
+    RuntimeExecStore,
+};
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
 pub use slm_catalog::{builtin_security_slms, SecuritySlmSpec, SlmActiveConfig, SlmRegistryStore};
 pub use team::{builtin_teams, IncidentPlaybookReport, SecurityTeamCoordinator, SecurityTeamProfile, TeamStore};
