@@ -35,7 +35,8 @@ type BundleHistoryRecord struct {
 }
 
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	dbPath string
 }
 
 func Open(dbPath string) (*Store, error) {
@@ -52,6 +53,9 @@ func Open(dbPath string) (*Store, error) {
 		`PRAGMA journal_mode = WAL;`,
 		`PRAGMA synchronous = NORMAL;`,
 		`PRAGMA busy_timeout = 5000;`,
+		`PRAGMA cache_size = -16000;`,
+		`PRAGMA temp_store = MEMORY;`,
+		`PRAGMA mmap_size = 67108864;`,
 		`CREATE TABLE IF NOT EXISTS agents (
 			agent_id TEXT PRIMARY KEY,
 			hostname TEXT NOT NULL,
@@ -92,7 +96,7 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, dbPath: dbPath}, nil
 }
 
 func (s *Store) Close() error {
