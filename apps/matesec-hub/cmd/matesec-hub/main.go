@@ -75,6 +75,11 @@ func main() {
 	defer emitter.Close()
 
 	hub := grpcapi.NewHubServer("hub-local-01", st, comp, emitter, compiled)
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		hub.StopRuntime(stopCtx)
+	}()
 
 	grpcLis, err := net.Listen("tcp", *grpcAddr)
 	if err != nil {

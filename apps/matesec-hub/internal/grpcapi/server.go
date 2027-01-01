@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/matesec/matesec-hub/internal/compiler"
+	"github.com/matesec/matesec-hub/internal/harness"
 	"github.com/matesec/matesec-hub/internal/siem"
 	"github.com/matesec/matesec-hub/internal/store"
 	"github.com/matesec/matesec-hub/internal/webui"
@@ -130,6 +131,7 @@ type HubServer struct {
 	agentMetrics map[string]AgentMetricsSnapshot
 	panicEnabled bool
 	panicMode    string
+	runtime      *harness.Manager
 }
 
 func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitter *siem.Emitter, initial *compiler.CompiledBundle) *HubServer {
@@ -143,7 +145,7 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 			SignatureHex: initial.Manifest.Signature,
 		})
 	}
-	return &HubServer{
+	h := &HubServer{
 		hubID:        hubID,
 		store:        st,
 		compiler:     comp,
@@ -152,6 +154,54 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 		commands:     make(map[string][]ControlCommand),
 		agentMetrics: make(map[string]AgentMetricsSnapshot),
 		panicMode:    "active",
+	}
+	h.runtime = harness.NewManager(st, harness.Callbacks{
+		Evaluate: func(toolName, payload, sessionID string) harness.EvaluationResult {
+			hCfg, _ := h.store.GetHarnessConfig()
+			slmCfg, _ := h.store.GetSlmActiveConfig()
+			vendors, _ := h.store.ListVendorConnectors()
+			f := h.evaluateMcpFusion(mcpInspectRequest{
+				ServerID:  store.LocalMcpServerID,
+				Method:    "tools/call",
+				ToolName:  toolName,
+				Payload:   payload,
+				SessionID: sessionID,
+			}, slmCfg.ActiveModelID, hCfg, vendors)
+			return harness.EvaluationResult{
+				RiskScore:          f.RiskScore,
+				Action:             f.Action,
+				HarnessOutcome:     f.HarnessOutcome,
+				Explanation:        f.Explanation,
+				AssignedExpertID:   f.AssignedExpertID,
+				AssignedExpertName: f.AssignedExpertName,
+			}
+		},
+		ResolveRoute:   h.resolveHealthyModelRoute,
+		EnqueueCommand: h.enqueueCommand,
+		SetPanic: func(enabled bool, mode string) {
+			h.mu.Lock()
+			h.panicEnabled = enabled
+			if mode != "" {
+				h.panicMode = mode
+			}
+			h.mu.Unlock()
+		},
+	})
+	h.runtime.Start(context.Background())
+	return h
+}
+
+// StartRuntime boots the managed Harness Runtime Supervisor with the provided root context.
+func (h *HubServer) StartRuntime(ctx context.Context) {
+	if h.runtime != nil {
+		h.runtime.Start(ctx)
+	}
+}
+
+// StopRuntime gracefully drains worker goroutines, SSE streams, and the patrol scheduler.
+func (h *HubServer) StopRuntime(ctx context.Context) {
+	if h.runtime != nil {
+		h.runtime.Stop(ctx)
 	}
 }
 

@@ -2,6 +2,7 @@ package grpcapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,27 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/matesec/matesec-hub/internal/harness"
 	"github.com/matesec/matesec-hub/internal/store"
 )
-
-type rapidRespondRequest struct {
-	ScenarioID string `json:"scenario_id"`
-	SessionID  string `json:"session_id"`
-	SourceIP   string `json:"source_ip"`
-	ToolName   string `json:"tool_name"`
-	Payload    string `json:"payload"`
-	HitlMode   string `json:"hitl_mode"` // ask | smart | allow_tools | allow_all
-	TargetHost string `json:"target_host"`
-}
-
-func isNonRetryableHTTPStatus(code int) bool {
-	switch code {
-	case 400, 401, 402, 403, 404, 422:
-		return true
-	default:
-		return false
-	}
-}
 
 func (h *HubServer) resolveHealthyModelRoute() (string, bool, string) {
 	pool, err := h.store.GetActiveModelPool()
@@ -75,6 +58,181 @@ func (h *HubServer) enqueueCommand(agentID, cmdType string, payload map[string]a
 }
 
 func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
+	// --- Managed Runtime Supervisor Controls & Live SSE Stream ---
+	mux.HandleFunc("/api/v1/harness/manager/status", func(w http.ResponseWriter, r *http.Request) {
+		route, failover, _ := h.resolveHealthyModelRoute()
+		sum, err := h.store.GetRuntimeSummary(route, failover)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		snap := h.runtime.Snapshot()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"state":            snap.State,
+			"uptime_sec":       snap.UptimeSec,
+			"worker_count":     snap.WorkerCount,
+			"active_count":     snap.ActiveCount,
+			"queue_depth":      snap.QueueDepth,
+			"total_dispatched": snap.TotalDispatched,
+			"total_completed":  snap.TotalCompleted,
+			"total_cancelled":  snap.TotalCancelled,
+			"sse_subscribers":  snap.SSESubscribers,
+			"active_handles":   snap.ActiveHandles,
+			"recent_events":    snap.RecentEvents,
+			"summary":          sum,
+		})
+	})
+
+	mux.HandleFunc("/api/v1/harness/manager/pause", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		h.runtime.Pause()
+		writeJSON(w, http.StatusOK, h.runtime.Snapshot())
+	})
+
+	mux.HandleFunc("/api/v1/harness/manager/resume", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		h.runtime.Resume()
+		writeJSON(w, http.StatusOK, h.runtime.Snapshot())
+	})
+
+	mux.HandleFunc("/api/v1/harness/manager/workers", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var body struct {
+			WorkerCount int `json:"worker_count"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		actual := h.runtime.ScaleWorkers(body.WorkerCount)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"worker_count": actual,
+			"snapshot":     h.runtime.Snapshot(),
+		})
+	})
+
+	mux.HandleFunc("/api/v1/harness/events", func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "streaming unsupported"})
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		w.Header().Set("X-Accel-Buffering", "no")
+
+		ch, unsub := h.runtime.Subscribe()
+		defer unsub()
+
+		_, _ = fmt.Fprint(w, "retry: 2000\n\n")
+		snapJSON, _ := json.Marshal(h.runtime.Snapshot())
+		_, _ = fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", snapJSON)
+		flusher.Flush()
+
+		heartbeat := time.NewTicker(15 * time.Second)
+		defer heartbeat.Stop()
+
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-h.runtime.Done():
+				return
+			case ev, open := <-ch:
+				if !open {
+					return
+				}
+				raw, err := json.Marshal(ev)
+				if err != nil {
+					continue
+				}
+				_, _ = fmt.Fprintf(w, "event: runtime\ndata: %s\n\n", raw)
+				flusher.Flush()
+			case <-heartbeat.C:
+				_, _ = fmt.Fprint(w, ": heartbeat\n\n")
+				flusher.Flush()
+			}
+		}
+	})
+
+	// --- 24x7 Autonomous Defense Patrol Jobs ---
+	mux.HandleFunc("/api/v1/harness/patrols", func(w http.ResponseWriter, r *http.Request) {
+		jobs, err := h.store.ListPatrolJobs()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"patrols": jobs})
+	})
+
+	mux.HandleFunc("/api/v1/harness/patrols/", func(w http.ResponseWriter, r *http.Request) {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/v1/harness/patrols/")
+		parts := strings.Split(strings.Trim(rest, "/"), "/")
+		if len(parts) == 0 || parts[0] == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "patrol id required"})
+			return
+		}
+		id := parts[0]
+		if len(parts) > 1 && parts[1] == "run" && r.Method == http.MethodPost {
+			job, err := h.runtime.TriggerPatrolNow(id)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			if job == nil {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": "patrol job not found"})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "patrol": job})
+			return
+		}
+		if r.Method == http.MethodPut {
+			existing, err := h.store.GetPatrolJob(id)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			if existing == nil {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": "patrol job not found"})
+				return
+			}
+			var body struct {
+				Enabled     *bool `json:"enabled"`
+				IntervalSec *int  `json:"interval_sec"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+			if body.Enabled != nil {
+				existing.Enabled = *body.Enabled
+			}
+			if body.IntervalSec != nil && *body.IntervalSec >= 5 {
+				existing.IntervalSec = *body.IntervalSec
+				existing.NextRunMs = time.Now().UnixMilli() + int64(*body.IntervalSec)*1000
+			}
+			if err := h.store.UpsertPatrolJob(*existing); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, existing)
+			return
+		}
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+	})
+
+	// --- Existing Runtime Summary / Execution / Checkpoints / Approvals / Failover ---
 	mux.HandleFunc("/api/v1/harness/runtime/summary", func(w http.ResponseWriter, r *http.Request) {
 		route, failover, _ := h.resolveHealthyModelRoute()
 		sum, err := h.store.GetRuntimeSummary(route, failover)
@@ -90,197 +248,42 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 			return
 		}
-		var req rapidRespondRequest
+		var req harness.RespondInput
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
-		if req.SessionID == "" {
-			req.SessionID = fmt.Sprintf("sess-live-%d", time.Now().Unix()%1000)
-		}
-		if req.ScenarioID == "" {
-			req.ScenarioID = "custom-response"
-		}
-		if req.ToolName == "" {
-			req.ToolName = "read_file"
-		}
-		if req.TargetHost == "" {
-			req.TargetHost = "gateway-edge-01"
-		}
-		if req.HitlMode == "" {
-			req.HitlMode = "smart"
-		}
-
-		started := time.Now()
-		now := started.UnixMilli()
-		runID := fmt.Sprintf("run-%d-%d", now, len(req.Payload)%97)
-		stages := make([]store.RunStageRecord, 0, 5)
-		cpIDs := make([]string, 0, 2)
-		apprIDs := make([]string, 0, 1)
-
-		// Stage 1: Reflex SLM Triage
-		s1 := time.Now()
-		hCfg, _ := h.store.GetHarnessConfig()
-		slmCfg, _ := h.store.GetSlmActiveConfig()
-		vendors, _ := h.store.ListVendorConnectors()
-		fusion := h.evaluateMcpFusion(mcpInspectRequest{
-			ServerID:  store.LocalMcpServerID,
-			Method:    "tools/call",
-			ToolName:  req.ToolName,
-			Payload:   req.Payload,
-			SessionID: req.SessionID,
-		}, slmCfg.ActiveModelID, hCfg, vendors)
-		stages = append(stages, store.RunStageRecord{
-			Stage:     "reflex_slm_triage",
-			Status:    ternaryStr(fusion.RiskScore >= 55, "warn", "pass"),
-			Detail:    fmt.Sprintf("risk=%d/100 action=%s expert=%s", fusion.RiskScore, fusion.Action, fusion.AssignedExpertName),
-			LatencyUs: time.Since(s1).Microseconds(),
-		})
-
-		// Stage 2: Host Dispatch Guard & Failover Route Selection
-		s2 := time.Now()
-		route, failover, routeReason := h.resolveHealthyModelRoute()
-		stages = append(stages, store.RunStageRecord{
-			Stage:     "host_dispatch_guard",
-			Status:    ternaryStr(fusion.HarnessOutcome == "blocked", "block", ternaryStr(failover, "warn", "pass")),
-			Detail:    fmt.Sprintf("host=%s guard=%s route=%s (%s)", req.TargetHost, fusion.HarnessOutcome, route, routeReason),
-			LatencyUs: time.Since(s2).Microseconds(),
-		})
-
-		// Stage 3: Reflex Containment (real COMMAND_TYPE_ISOLATE_SESSION + Checkpoint)
-		s3 := time.Now()
-		reflexAction := "allow"
-		runStatus := "allowed"
-		if fusion.RiskScore >= 55 || fusion.HarnessOutcome == "blocked" {
-			reflexAction = ternaryStr(fusion.Action == "tarpit", "tarpit_divert", "isolate_session")
-			runStatus = "contained"
-			h.enqueueCommand("*", "COMMAND_TYPE_ISOLATE_SESSION", map[string]any{
-				"session_id": req.SessionID,
-				"reason":     fusion.Explanation,
-				"run_id":     runID,
-			})
-			cpID := fmt.Sprintf("cp-%d-1", now)
-			_ = h.store.SaveActionCheckpoint(store.ActionCheckpointRecord{
-				CheckpointID:    cpID,
-				RunID:           runID,
-				ActionKind:      "isolate_session",
-				Target:          req.SessionID,
-				BeforeStateJSON: fmt.Sprintf(`{"session_id":%q,"isolated":false}`, req.SessionID),
-				AfterStateJSON:  fmt.Sprintf(`{"session_id":%q,"isolated":true,"mode":%q}`, req.SessionID, reflexAction),
-				Reversible:      true,
-				Reverted:        false,
-				CreatedAtMs:     now,
-			})
-			cpIDs = append(cpIDs, cpID)
-			stages = append(stages, store.RunStageRecord{
-				Stage:     "reflex_containment",
-				Status:    "executed",
-				Detail:    fmt.Sprintf("Queued %s on session '%s' (checkpoint=%s)", reflexAction, req.SessionID, cpID),
-				LatencyUs: time.Since(s3).Microseconds(),
-			})
-		} else {
-			stages = append(stages, store.RunStageRecord{
-				Stage:     "reflex_containment",
-				Status:    "pass",
-				Detail:    "Risk below containment threshold; request allowed.",
-				LatencyUs: time.Since(s3).Microseconds(),
-			})
-		}
-
-		// Stage 4: HITL Escalation Gate (fleet_panic_block)
-		s4 := time.Now()
-		if fusion.RiskScore >= 80 {
-			if strings.EqualFold(req.HitlMode, "allow_all") {
-				h.mu.Lock()
-				h.panicEnabled = true
-				h.panicMode = "block_all"
-				h.mu.Unlock()
-				cpPanic := fmt.Sprintf("cp-%d-2", now)
-				_ = h.store.SaveActionCheckpoint(store.ActionCheckpointRecord{
-					CheckpointID:    cpPanic,
-					RunID:           runID,
-					ActionKind:      "fleet_panic_block",
-					Target:          "fleet-global",
-					BeforeStateJSON: `{"panic_enabled":false}`,
-					AfterStateJSON:  `{"panic_enabled":true,"mode":"block_all"}`,
-					Reversible:      true,
-					CreatedAtMs:     now,
-				})
-				cpIDs = append(cpIDs, cpPanic)
-				runStatus = "completed"
-				stages = append(stages, store.RunStageRecord{
-					Stage:     "hitl_escalation_gate",
-					Status:    "executed",
-					Detail:    fmt.Sprintf("allow_all bypassed pause -> executed fleet_panic_block (checkpoint=%s)", cpPanic),
-					LatencyUs: time.Since(s4).Microseconds(),
-				})
-			} else {
-				apprID := fmt.Sprintf("appr-%d-1", now)
-				_ = h.store.SavePendingApproval(store.PendingApprovalRecord{
-					ApprovalID:  apprID,
-					RunID:       runID,
-					ActionKind:  "fleet_panic_block",
-					Target:      req.SessionID,
-					RiskScore:   fusion.RiskScore,
-					Reason:      fmt.Sprintf("Critical threat (%d/100) requires approval before fleet panic block.", fusion.RiskScore),
-					Status:      "pending",
-					CreatedAtMs: now,
-				})
-				apprIDs = append(apprIDs, apprID)
-				runStatus = "awaiting_approval"
-				stages = append(stages, store.RunStageRecord{
-					Stage:     "hitl_escalation_gate",
-					Status:    "paused",
-					Detail:    fmt.Sprintf("Paused fleet_panic_block under hitl_mode=%s (approval=%s)", req.HitlMode, apprID),
-					LatencyUs: time.Since(s4).Microseconds(),
-				})
+		if r.URL.Query().Get("async") == "1" {
+			runID, err := h.runtime.SubmitAsync(req)
+			if errors.Is(err, harness.ErrRuntimePaused) {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+				return
 			}
-		} else {
-			stages = append(stages, store.RunStageRecord{
-				Stage:     "hitl_escalation_gate",
-				Status:    "pass",
-				Detail:    fmt.Sprintf("No fleet escalation required (mode=%s)", req.HitlMode),
-				LatencyUs: time.Since(s4).Microseconds(),
-			})
-		}
-
-		// Stage 5: Connected Security Vendor SIEM Fan-out
-		s5 := time.Now()
-		dispatches := 0
-		if fusion.RiskScore >= 55 {
-			for _, v := range vendors {
-				if v.Enabled {
-					v.DispatchedCount++
-					_, _ = h.store.UpsertVendorConnector(v)
-					dispatches++
-				}
+			if errors.Is(err, harness.ErrQueueFull) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+				return
 			}
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "run_id": runID, "status": "queued"})
+			return
 		}
-		stages = append(stages, store.RunStageRecord{
-			Stage:     "vendor_siem_fanout",
-			Status:    ternaryStr(dispatches > 0, "executed", "pass"),
-			Detail:    fmt.Sprintf("Dispatched alerts to %d connected security vendor(s).", dispatches),
-			LatencyUs: time.Since(s5).Microseconds(),
-		})
 
-		rec := store.HarnessRunRecord{
-			RunID:            runID,
-			CreatedAtMs:      now,
-			ScenarioID:       req.ScenarioID,
-			SessionID:        req.SessionID,
-			RiskScore:        fusion.RiskScore,
-			ReflexAction:     reflexAction,
-			Status:           runStatus,
-			TotalDurationUs:  time.Since(started).Microseconds(),
-			RoutedModel:      route,
-			FailoverUsed:     failover,
-			AssignedExpertID: fusion.AssignedExpertID,
-			Stages:           stages,
-			CheckpointIDs:    cpIDs,
-			ApprovalIDs:      apprIDs,
-			VendorDispatches: dispatches,
+		rec, err := h.runtime.SubmitSync(r.Context(), req)
+		if errors.Is(err, harness.ErrRuntimePaused) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+			return
 		}
-		_ = h.store.SaveHarnessRun(rec)
+		if errors.Is(err, harness.ErrQueueFull) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusOK, rec)
 	})
 
@@ -292,6 +295,25 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"runs": list})
+	})
+
+	mux.HandleFunc("/api/v1/harness/runs/", func(w http.ResponseWriter, r *http.Request) {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/v1/harness/runs/")
+		parts := strings.Split(strings.Trim(rest, "/"), "/")
+		if len(parts) < 2 || parts[1] != "cancel" || r.Method != http.MethodPost {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "POST /api/v1/harness/runs/{id}/cancel expected"})
+			return
+		}
+		rec, err := h.runtime.CancelRun(parts[0])
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		if rec == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "run not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "run": rec})
 	})
 
 	mux.HandleFunc("/api/v1/harness/checkpoints", func(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +333,7 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "POST /api/v1/harness/checkpoints/{id}/rollback expected"})
 			return
 		}
-		cp, err := h.store.MarkCheckpointReverted(parts[0])
+		cp, err := h.runtime.RollbackCheckpoint(parts[0])
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
@@ -319,17 +341,6 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 		if cp == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "checkpoint not found"})
 			return
-		}
-		if cp.ActionKind == "fleet_panic_block" {
-			h.mu.Lock()
-			h.panicEnabled = false
-			h.panicMode = "active"
-			h.mu.Unlock()
-		} else {
-			h.enqueueCommand("*", "COMMAND_TYPE_RESET_SESSION", map[string]any{
-				"session_id":    cp.Target,
-				"checkpoint_id": cp.CheckpointID,
-			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "checkpoint": cp})
 	})
@@ -360,7 +371,7 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			return
 		}
 		approve := strings.EqualFold(body.Decision, "approve") || strings.EqualFold(body.Decision, "approved")
-		appr, err := h.store.ResolvePendingApproval(parts[0], approve, body.DecidedBy)
+		appr, cp, run, err := h.runtime.ResumeAfterApproval(parts[0], approve, body.DecidedBy)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
@@ -369,34 +380,7 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "approval not found"})
 			return
 		}
-		var cp *store.ActionCheckpointRecord
-		if approve {
-			if appr.ActionKind == "fleet_panic_block" {
-				h.mu.Lock()
-				h.panicEnabled = true
-				h.panicMode = "block_all"
-				h.mu.Unlock()
-			} else {
-				h.enqueueCommand("*", "COMMAND_TYPE_ISOLATE_SESSION", map[string]any{
-					"session_id":  appr.Target,
-					"approval_id": appr.ApprovalID,
-				})
-			}
-			now := time.Now().UnixMilli()
-			rec := store.ActionCheckpointRecord{
-				CheckpointID:    fmt.Sprintf("cp-%d-appr", now),
-				RunID:           appr.RunID,
-				ActionKind:      appr.ActionKind,
-				Target:          appr.Target,
-				BeforeStateJSON: `{"panic_enabled":false}`,
-				AfterStateJSON:  `{"panic_enabled":true,"mode":"block_all"}`,
-				Reversible:      true,
-				CreatedAtMs:     now,
-			}
-			_ = h.store.SaveActionCheckpoint(rec)
-			cp = &rec
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "approval": appr, "checkpoint": cp})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "approval": appr, "checkpoint": cp, "run": run})
 	})
 
 	mux.HandleFunc("/api/v1/harness/failover/trip", func(w http.ResponseWriter, r *http.Request) {
@@ -410,39 +394,11 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			Reason     string `json:"reason"`
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
-		if body.ProviderID == "" {
-			pool, err := h.store.GetActiveModelPool()
-			if err == nil && pool.Primary.ProviderID != "" {
-				body.ProviderID = pool.Primary.ProviderID
-			} else {
-				body.ProviderID = "primary-cloud"
-			}
-		}
-		if body.StatusCode == 0 {
-			body.StatusCode = 401
-		}
-		if body.Reason == "" {
-			body.Reason = fmt.Sprintf("HTTP %d upstream error", body.StatusCode)
-		}
-		now := time.Now().UnixMilli()
-		failures := 1
-		if isNonRetryableHTTPStatus(body.StatusCode) {
-			failures = 1
-		}
-		rec := store.ProviderCircuitRecord{
-			ProviderID:          body.ProviderID,
-			State:               "open",
-			ConsecutiveFailures: failures,
-			LastError:           body.Reason,
-			LastStatusCode:      body.StatusCode,
-			TrippedAtMs:         now,
-			CooldownUntilMs:     now + 120_000,
-		}
-		if err := h.store.UpsertProviderCircuit(rec); err != nil {
+		rec, route, failover, err := h.runtime.TripCircuit(body.ProviderID, body.StatusCode, body.Reason)
+		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		route, failover, _ := h.resolveHealthyModelRoute()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":              true,
 			"circuit":         rec,
@@ -460,26 +416,11 @@ func (h *HubServer) registerHarnessRuntimeRoutes(mux *http.ServeMux) {
 			ProviderID string `json:"provider_id"`
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
-		if body.ProviderID != "" {
-			_ = h.store.ResetProviderCircuit(body.ProviderID)
-		} else {
-			circuits, _ := h.store.ListProviderCircuits()
-			for _, c := range circuits {
-				_ = h.store.ResetProviderCircuit(c.ProviderID)
-			}
-		}
-		route, failover, _ := h.resolveHealthyModelRoute()
+		route, failover := h.runtime.ResetCircuit(body.ProviderID)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":              true,
 			"active_route":    route,
 			"failover_active": failover,
 		})
 	})
-}
-
-func ternaryStr(cond bool, a, b string) string {
-	if cond {
-		return a
-	}
-	return b
 }
