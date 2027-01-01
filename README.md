@@ -110,6 +110,9 @@ MateSec Data-Plane Benchmark (bundles/default)
 - **Reverse Proxy Examples**: Drop-in configs for [Nginx](deploy/examples/nginx-matesec.conf) (`X-Forwarded-For` + unbuffered SSE) and [Caddy](deploy/examples/Caddyfile) (auto-TLS).
 - **Kubernetes Probes & Manifests**: Ready-to-apply `GET /healthz`, `GET /readyz`, [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml), and [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml).
 - **Opt-In Admin Auth**: Start Hub with `--admin-token <secret>` (or `MATESEC_ADMIN_TOKEN=<secret>`) to protect management routes with constant-time Bearer / `X-MateSec-Token` authentication.
+- **Real-Time Alert Webhook**: Start Hub with `--alert-webhook <URL>` (or configure under `/policies`) to push high-severity blocks, Honey-LOOT replays, and panic toggles to Feishu, DingTalk, WeCom, Slack, or generic JSON endpoints with cooldown dedup.
+- **Persistent Signing Key**: Hub automatically persists its Ed25519 signing seed to `data/signing.key` (`0600`) across restarts (override via `--sign-key-file` or `--sign-key`).
+- **Production Edge Config & Shadow Rollout**: Configure `matesec-cli up` with a single YAML file ([deploy/examples/agent.yaml](deploy/examples/agent.yaml)), start safely in `--mode monitor`, whitelist reverse-proxy CIDRs with `--trusted-proxy`, probe edge health at `/_matesec/healthz`, and pass `--upstream-timeout-secs` / `--max-body-bytes`.
 - **Enterprise Rule Templates**: 1-click import 6 pre-validated CEL templates (SQLi tarpit, path traversal, admin brute-force, cloud metadata SSRF, secret exfiltration, dangerous shell) under `/policies`.
 - **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md).
 

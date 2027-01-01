@@ -13,6 +13,7 @@
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+mod agent_config;
 mod bench_commands;
 mod commands;
 mod ecosystem_commands;
@@ -195,37 +196,40 @@ enum Commands {
     },
     /// Start the local active-defense reverse proxy and IPC control daemon
     Up {
-        #[arg(long, default_value = "127.0.0.1:18080")]
-        listen: String,
-        #[arg(long, default_value = "127.0.0.1:19000")]
-        upstream: String,
-        #[arg(long, default_value = "bundles/default")]
-        bundle: PathBuf,
+        /// Optional YAML config file (CLI flags override file values)
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        listen: Option<String>,
+        #[arg(long)]
+        upstream: Option<String>,
+        #[arg(long)]
+        bundle: Option<PathBuf>,
         #[arg(long)]
         socket: Option<PathBuf>,
         #[arg(long)]
         db: Option<PathBuf>,
         #[arg(long)]
         verifying_key: Option<String>,
-        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
-        allow_unsigned: bool,
-        #[arg(long, default_value_t = false)]
-        demo_headers: bool,
+        #[arg(long, action = clap::ArgAction::Set)]
+        allow_unsigned: Option<bool>,
+        #[arg(long)]
+        demo_headers: Option<bool>,
         /// Optional Go Hub URL to register, send heartbeats, sync OCSF events, and poll remote commands
         #[arg(long)]
         hub: Option<String>,
         /// Optional interval (seconds) for Hub sync loop
-        #[arg(long, default_value_t = 3)]
-        sync_secs: u64,
+        #[arg(long)]
+        sync_secs: Option<u64>,
         /// Optional interval (seconds) for autonomous ThreatMemory patrol (0 = disabled)
-        #[arg(long, default_value_t = 0)]
-        patrol_secs: u64,
+        #[arg(long)]
+        patrol_secs: Option<u64>,
         /// Trusted upstream proxy IPs/CIDRs permitted to set X-Forwarded-For (comma-separated or repeatable)
         #[arg(long, value_delimiter = ',')]
         trusted_proxy: Vec<String>,
         /// Defense mode on boot: "active" (enforce) or "monitor" (observe/shadow only)
-        #[arg(long, default_value = "active")]
-        mode: String,
+        #[arg(long)]
+        mode: Option<String>,
         /// Optional Hub enrollment token (falls back to MATESEC_JOIN_TOKEN env var)
         #[arg(long)]
         join_token: Option<String>,
@@ -233,11 +237,11 @@ enum Commands {
         #[arg(long)]
         agent_name: Option<String>,
         /// Upstream HTTP request timeout in seconds
-        #[arg(long, default_value_t = 30)]
-        upstream_timeout_secs: u64,
+        #[arg(long)]
+        upstream_timeout_secs: Option<u64>,
         /// Maximum buffered request body bytes for L0-L3 inspection
-        #[arg(long, default_value_t = 2 * 1024 * 1024)]
-        max_body_bytes: usize,
+        #[arg(long)]
+        max_body_bytes: Option<usize>,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1360,6 +1364,7 @@ async fn run(cli: Cli) -> Result<()> {
             .await
         }
         Commands::Up {
+            config,
             listen,
             upstream,
             bundle,
@@ -1378,6 +1383,44 @@ async fn run(cli: Cli) -> Result<()> {
             upstream_timeout_secs,
             max_body_bytes,
         } => {
+            let file_cfg = match config.as_deref() {
+                Some(path) => agent_config::AgentFileConfig::load(path)?,
+                None => agent_config::AgentFileConfig::default(),
+            };
+            let listen = listen
+                .or(file_cfg.listen)
+                .unwrap_or_else(|| "127.0.0.1:18080".to_string());
+            let upstream = upstream
+                .or(file_cfg.upstream)
+                .unwrap_or_else(|| "127.0.0.1:19000".to_string());
+            let bundle = bundle
+                .or(file_cfg.bundle)
+                .unwrap_or_else(|| PathBuf::from("bundles/default"));
+            let socket = socket.or(file_cfg.socket);
+            let db = db.or(file_cfg.db);
+            let verifying_key = verifying_key.or(file_cfg.verifying_key);
+            let allow_unsigned = allow_unsigned.or(file_cfg.allow_unsigned).unwrap_or(true);
+            let demo_headers = demo_headers.or(file_cfg.demo_headers).unwrap_or(false);
+            let hub = hub.or(file_cfg.hub);
+            let sync_secs = sync_secs.or(file_cfg.sync_secs).unwrap_or(3);
+            let patrol_secs = patrol_secs.or(file_cfg.patrol_secs).unwrap_or(0);
+            let trusted_proxy = if !trusted_proxy.is_empty() {
+                trusted_proxy
+            } else {
+                file_cfg.trusted_proxies
+            };
+            let mode = mode
+                .or(file_cfg.mode)
+                .unwrap_or_else(|| "active".to_string());
+            let join_token = join_token.or(file_cfg.join_token);
+            let agent_name = agent_name.or(file_cfg.agent_name);
+            let upstream_timeout_secs = upstream_timeout_secs
+                .or(file_cfg.upstream_timeout_secs)
+                .unwrap_or(30);
+            let max_body_bytes = max_body_bytes
+                .or(file_cfg.max_body_bytes)
+                .unwrap_or(2 * 1024 * 1024);
+
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
             let sock_path = resolve_socket(socket);

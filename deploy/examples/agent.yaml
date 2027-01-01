@@ -1,0 +1,27 @@
+# MateSec Edge Agent Production Config Example
+# Usage: matesec-cli up --config /etc/matesec/agent.yaml
+
+listen: 0.0.0.0:8080
+upstream: http://127.0.0.1:3000
+bundle: /etc/matesec/active.tar.zst
+
+# Start in "monitor" (log-only shadow rollout) for week 1, then switch to "active"
+# either here or remotely from the Hub console (/policies -> Fleet Nodes).
+mode: monitor
+
+# Only trust X-Forwarded-For when the TCP peer matches these IPs / CIDRs
+trusted_proxies:
+  - 127.0.0.1
+  - 10.0.0.0/8
+
+# Proxy resilience defaults
+upstream_timeout_secs: 30
+max_body_bytes: 2097152
+
+# Control plane enrollment & hot reload sync
+hub: http://hub.internal:9443
+agent_name: prod-api-01
+sync_secs: 3
+# Prefer MATESEC_JOIN_TOKEN env var instead of storing secrets in YAML
+# join_token: mst_xxx
+allow_unsigned: false

@@ -107,6 +107,9 @@ MateSec Data-Plane Benchmark (bundles/default)
 - **反向代理集成示例**：提供 [Nginx 示例](deploy/examples/nginx-matesec.conf)（透传真实客户端 IP + 关闭 SSE 缓冲）与 [Caddy 示例](deploy/examples/Caddyfile)（自动 HTTPS）。
 - **Kubernetes 探针与清单**：内置 `/healthz`、`/readyz`，提供开箱即用 [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml) 与 [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml)。
 - **可选管理面鉴权**：启动 Hub 时传入 `--admin-token <secret>` 或环境变量 `MATESEC_ADMIN_TOKEN`，以常量时间 Bearer / `X-MateSec-Token` 保护策略、令牌、审计与节点指令接口。
+- **实时群告警 Webhook**：支持 `--alert-webhook <URL>` 或控制台 `/policies` 一键配置，高危拦截、Honey-LOOT 重放与全局熔断自动推送至飞书、钉钉、企业微信、Slack（内置冷却去重）。
+- **签名私钥自动持久化**：Hub 首次启动自动将 Ed25519 私钥以 `0600` 权限持久化至 `data/signing.key`，重启后边缘节点验签不断连（也支持 `--sign-key-file` / `--sign-key`）。
+- **生产单文件配置与灰度上线**：支持 [deploy/examples/agent.yaml](deploy/examples/agent.yaml) 单文件托管、`--mode monitor` 观察模式灰度、`--trusted-proxy` 防伪造 `X-Forwarded-For`、本地探活 `/_matesec/healthz` 以及上游超时/请求体阈值配置。
 - **企业规则模板库**：控制台 `/policies` 支持一键导入 6 套 `cel-go` 预校验实战模板（SQL 注入、路径穿越、后台爆破、SSRF、敏感数据外发、危险 Shell）。
 - **参与贡献**：详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
