@@ -40,6 +40,7 @@ impl SessionMode {
 #[derive(Debug, Clone)]
 struct SessionState {
     timestamps: VecDeque<Instant>,
+    last_seen: Instant,
     recent_tools: VecDeque<String>,
     unique_paths: HashSet<String>,
     chain_edges: VecDeque<ChainEdge>,
@@ -56,6 +57,7 @@ impl Default for SessionState {
     fn default() -> Self {
         Self {
             timestamps: VecDeque::new(),
+            last_seen: Instant::now(),
             recent_tools: VecDeque::new(),
             unique_paths: HashSet::new(),
             chain_edges: VecDeque::new(),
@@ -158,13 +160,27 @@ impl SessionTracker {
 
         let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
         if map.len() >= self.max_sessions && !map.contains_key(session_id) {
-            // Simple bounded eviction to prevent unbounded memory growth under flood.
-            if let Some(evict_key) = map.keys().next().cloned() {
-                map.remove(&evict_key);
+            // LRU eviction that protects actively isolated sessions from being displaced by flood traffic.
+            let evict_key = map
+                .iter()
+                .filter(|(_, st)| {
+                    !(st.mode == SessionMode::Isolated
+                        && st.isolated_until.map(|u| now < u).unwrap_or(true))
+                })
+                .min_by_key(|(_, st)| st.last_seen)
+                .map(|(k, _)| k.clone())
+                .or_else(|| {
+                    map.iter()
+                        .min_by_key(|(_, st)| st.last_seen)
+                        .map(|(k, _)| k.clone())
+                });
+            if let Some(key) = evict_key {
+                map.remove(&key);
             }
         }
 
         let state = map.entry(session_id.to_string()).or_default();
+        state.last_seen = now;
 
         // Expire old isolation if timer elapsed.
         if let Some(until) = state.isolated_until {
@@ -359,5 +375,63 @@ impl SessionTracker {
                 .then_with(|| a.session_id.cmp(&b.session_id))
         });
         out
+    }
+
+    /// Current number of sessions retained in memory.
+    pub fn session_count(&self) -> usize {
+        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        map.len()
+    }
+
+    /// Evict non-isolated sessions (and expired isolations) idle longer than `idle_ttl`.
+    pub fn sweep_idle(&self, idle_ttl: Duration) -> usize {
+        let now = Instant::now();
+        let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+        let before = map.len();
+        map.retain(|_, state| {
+            let active_iso = state.mode == SessionMode::Isolated
+                && state.isolated_until.map(|u| now < u).unwrap_or(true);
+            if active_iso {
+                return true;
+            }
+            now.duration_since(state.last_seen) <= idle_ttl
+        });
+        before.saturating_sub(map.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lru_eviction_protects_isolated_sessions_from_flood() {
+        let tracker = SessionTracker::new(3);
+        tracker.record_request("attacker", 60, "/mcp", "read_file", true);
+        tracker.isolate("attacker", Some(300));
+        std::thread::sleep(Duration::from_millis(2));
+        tracker.record_request("user-old", 60, "/api/health", "", false);
+        std::thread::sleep(Duration::from_millis(2));
+        tracker.record_request("user-new", 60, "/api/health", "", false);
+        std::thread::sleep(Duration::from_millis(2));
+        // Triggers eviction of oldest non-isolated (`user-old`), preserving `attacker`.
+        tracker.record_request("user-flood", 60, "/api/health", "", false);
+
+        assert_eq!(tracker.session_count(), 3);
+        let ids: Vec<String> = tracker.list_sessions().into_iter().map(|s| s.session_id).collect();
+        assert!(ids.contains(&"attacker".to_string()), "isolated session must survive flood");
+        assert!(!ids.contains(&"user-old".to_string()), "oldest non-isolated should be evicted");
+    }
+
+    #[test]
+    fn sweep_idle_frees_stale_but_keeps_isolated() {
+        let tracker = SessionTracker::new(10);
+        tracker.record_request("stale", 60, "/docs", "", false);
+        tracker.record_request("isolated", 60, "/mcp", "bash", true);
+        tracker.isolate("isolated", Some(60));
+        std::thread::sleep(Duration::from_millis(15));
+        let evicted = tracker.sweep_idle(Duration::from_millis(5));
+        assert_eq!(evicted, 1);
+        assert_eq!(tracker.session_count(), 1);
     }
 }
