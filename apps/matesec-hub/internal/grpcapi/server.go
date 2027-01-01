@@ -133,6 +133,7 @@ type HubServer struct {
 	panicMode    string
 	bundleDir    string
 	adminToken   string
+	webhook      *siem.WebhookNotifier
 	runtime      *harness.Manager
 }
 
@@ -177,6 +178,7 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 			_ = st.SeedPolicyRulesIfEmpty(seeds)
 		}
 	}
+	whRec, _ := st.GetAlertWebhookConfig()
 	h := &HubServer{
 		hubID:        hubID,
 		store:        st,
@@ -186,6 +188,12 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 		commands:     make(map[string][]ControlCommand),
 		agentMetrics: make(map[string]AgentMetricsSnapshot),
 		panicMode:    "active",
+		webhook: siem.NewWebhookNotifier(siem.WebhookConfig{
+			URL:          whRec.URL,
+			Enabled:      whRec.Enabled,
+			MinSeverity:  whRec.MinSeverity,
+			CooldownSecs: whRec.CooldownSecs,
+		}),
 	}
 	h.runtime = harness.NewManager(st, harness.Callbacks{
 		Evaluate: func(toolName, payload, sessionID string) harness.EvaluationResult {
@@ -373,6 +381,16 @@ func (h *HubServer) ReportEvents(ctx context.Context, req *ReportEventsRequest) 
 			continue
 		}
 		_, _ = h.siem.EmitOCSF(req.AgentID, parsed.MateSecExt.Action, parsed.MateSecExt.EngineStage, parsed.SeverityID, raw)
+		if h.webhook != nil && parsed.SeverityID >= 4 {
+			h.webhook.Notify(siem.WebhookAlert{
+				DedupKey: fmt.Sprintf("%s:%s:%s:%d", req.AgentID, parsed.MateSecExt.Action, parsed.MateSecExt.EngineStage, parsed.SeverityID),
+				AgentID:  req.AgentID,
+				Action:   parsed.MateSecExt.Action,
+				Stage:    parsed.MateSecExt.EngineStage,
+				Severity: parsed.SeverityID,
+				Summary:  fmt.Sprintf("High-risk event (%s) at stage %s", parsed.MateSecExt.Action, parsed.MateSecExt.EngineStage),
+			})
+		}
 		accepted++
 	}
 	return &ReportEventsResponse{
@@ -824,6 +842,16 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			IssuedAtMs:    time.Now().UnixMilli(),
 		})
 		h.mu.Unlock()
+		if h.webhook != nil {
+			h.webhook.Notify(siem.WebhookAlert{
+				DedupKey: fmt.Sprintf("panic:%t:%s", body.Enabled, body.Mode),
+				AgentID:  h.hubID,
+				Action:   "panic_toggle",
+				Stage:    "control_plane",
+				Severity: 5,
+				Summary:  fmt.Sprintf("Global panic switch set enabled=%t mode=%s", body.Enabled, body.Mode),
+			})
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"message": fmt.Sprintf("Broadcast panic enabled=%t mode=%s", body.Enabled, body.Mode),

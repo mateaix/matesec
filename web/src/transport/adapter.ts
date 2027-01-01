@@ -94,6 +94,13 @@ export interface AllowlistItem {
   created_at_ms: number
 }
 
+export interface AlertWebhookItem {
+  url: string
+  enabled: boolean
+  min_severity: number
+  cooldown_secs: number
+}
+
 export interface PolicyDryRunResult {
   ok: boolean
   matched: boolean
@@ -823,6 +830,9 @@ export interface TransportAdapter {
   listAllowlist(): Promise<AllowlistItem[]>
   addAllowlistEntry(input: { kind: 'ip' | 'path_prefix'; value: string; note?: string }): Promise<{ ok: boolean; entry?: AllowlistItem; error?: string }>
   deleteAllowlistEntry(id: string): Promise<{ ok: boolean }>
+  getAlertWebhook(): Promise<AlertWebhookItem>
+  saveAlertWebhook(cfg: AlertWebhookItem): Promise<{ ok: boolean; config?: AlertWebhookItem; error?: string }>
+  testAlertWebhook(): Promise<{ ok: boolean; error?: string }>
   listJoinTokens(): Promise<JoinTokenItem[]>
   createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult>
   revokeJoinToken(id: string): Promise<{ ok: boolean }>
@@ -1133,6 +1143,18 @@ export class TauriIpcAdapter implements TransportAdapter {
   async deleteAllowlistEntry(id: string): Promise<{ ok: boolean }> {
     const r = await this.ensureRemote()
     return r ? r.deleteAllowlistEntry(id) : { ok: false }
+  }
+  async getAlertWebhook(): Promise<AlertWebhookItem> {
+    const r = await this.ensureRemote()
+    return r ? r.getAlertWebhook() : { url: '', enabled: false, min_severity: 4, cooldown_secs: 60 }
+  }
+  async saveAlertWebhook(cfg: AlertWebhookItem): Promise<{ ok: boolean; config?: AlertWebhookItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.saveAlertWebhook(cfg) : { ok: false, error: 'hub-only' }
+  }
+  async testAlertWebhook(): Promise<{ ok: boolean; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.testAlertWebhook() : { ok: false, error: 'hub-only' }
   }
   async listJoinTokens(): Promise<JoinTokenItem[]> {
     const r = await this.ensureRemote()
@@ -1835,6 +1857,27 @@ export class HttpWsAdapter implements TransportAdapter {
   async deleteAllowlistEntry(id: string): Promise<{ ok: boolean }> {
     const res = await this.apiFetch(`/api/v1/policies/allowlist/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async getAlertWebhook(): Promise<AlertWebhookItem> {
+    const res = await this.apiFetch(`/api/v1/alerts/webhook`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return data.config ?? { url: '', enabled: false, min_severity: 4, cooldown_secs: 60 }
+  }
+
+  async saveAlertWebhook(cfg: AlertWebhookItem): Promise<{ ok: boolean; config?: AlertWebhookItem; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/alerts/webhook`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    })
+    return await res.json()
+  }
+
+  async testAlertWebhook(): Promise<{ ok: boolean; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/alerts/webhook/test`, { method: 'POST' })
     return await res.json()
   }
 

@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'Режим',
   govNodeModeMonitorTip: 'Переключить в режим наблюдения (только логи)',
   govNodeModeActiveTip: 'Переключить в активный режим (защита)',
+  // Real-Time Alert Webhook
+  webhookTitle: 'Webhook оповещений в реальном времени',
+  webhookSubtitle: 'Отправляет критические блокировки, Honey-LOOT и аварийный режим в Slack, Feishu, DingTalk или JSON с дедупликацией.',
+  webhookEnabledLabel: 'Включено',
+  webhookMinSeverityLabel: 'Мин. уровень',
+  webhookCooldownLabel: 'Пауза',
+  webhookTestBtn: 'Тест',
+  webhookSaveBtn: 'Сохранить',
+  webhookSavedMsg: 'Настройки webhook сохранены.',
+  webhookTestSentMsg: 'Тестовое оповещение отправлено.',
 }
 
 

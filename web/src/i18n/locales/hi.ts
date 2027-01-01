@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'मोड',
   govNodeModeMonitorTip: 'मॉनिटर मोड पर स्विच करें (केवल लॉग)',
   govNodeModeActiveTip: 'सक्रिय मोड पर स्विच करें (सुरक्षा लागू)',
+  // Real-Time Alert Webhook
+  webhookTitle: 'रीयल-टाइम अलर्ट Webhook',
+  webhookSubtitle: 'उच्च-गंभीर अवरोध, Honey-LOOT और आपात रोक को कूलडाउन डिडुप्लीकेशन के साथ Slack/Feishu/DingTalk/JSON पर भेजता है।',
+  webhookEnabledLabel: 'सक्रिय',
+  webhookMinSeverityLabel: 'न्यूनतम गंभीरता',
+  webhookCooldownLabel: 'कूलडाउन',
+  webhookTestBtn: 'परीक्षण भेजें',
+  webhookSaveBtn: 'सहेजें',
+  webhookSavedMsg: 'Webhook सेटिंग्स सहेजी गईं।',
+  webhookTestSentMsg: 'परीक्षण अलर्ट भेजा गया।',
 }
 
 

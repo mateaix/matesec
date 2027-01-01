@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'Mode',
   govNodeModeMonitorTip: 'Switch to monitor mode (log only, no block)',
   govNodeModeActiveTip: 'Switch to active mode (enforce defense)',
+  // Real-Time Alert Webhook
+  webhookTitle: 'Real-Time Alert Webhook',
+  webhookSubtitle: 'Push high-severity blocks, Honey-LOOT replays, and panic toggles to Feishu, DingTalk, WeCom, Slack, or JSON webhooks with cooldown dedup.',
+  webhookEnabledLabel: 'Enabled',
+  webhookMinSeverityLabel: 'Min severity',
+  webhookCooldownLabel: 'Cooldown',
+  webhookTestBtn: 'Send Test',
+  webhookSaveBtn: 'Save',
+  webhookSavedMsg: 'Alert webhook settings saved.',
+  webhookTestSentMsg: 'Test alert delivered.',
 }
 
 

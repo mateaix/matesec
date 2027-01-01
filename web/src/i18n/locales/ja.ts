@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'モード',
   govNodeModeMonitorTip: '監視モードに切替（記録のみ）',
   govNodeModeActiveTip: '防御モードに切替（即時遮断）',
+  // Real-Time Alert Webhook
+  webhookTitle: 'リアルタイム通知 Webhook',
+  webhookSubtitle: '高リスク遮断・Honey-LOOT 再利用・緊急停止を Slack / Feishu / DingTalk / JSON へ重複抑制付きで送信します。',
+  webhookEnabledLabel: '有効',
+  webhookMinSeverityLabel: '最小重要度',
+  webhookCooldownLabel: 'クールダウン',
+  webhookTestBtn: 'テスト送信',
+  webhookSaveBtn: '保存',
+  webhookSavedMsg: 'Webhook 設定を保存しました。',
+  webhookTestSentMsg: 'テスト通知を送信しました。',
 }
 
 

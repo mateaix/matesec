@@ -30,6 +30,7 @@ func main() {
 	signKeyHex := flag.String("sign-key", "", "Optional Ed25519 signing seed hex (64 chars)")
 	signKeyFile := flag.String("sign-key-file", "", "Path to persist Ed25519 signing seed across restarts (defaults to <db-dir>/signing.key)")
 	adminToken := flag.String("admin-token", os.Getenv("MATESEC_ADMIN_TOKEN"), "Optional bearer token protecting admin API routes (or set MATESEC_ADMIN_TOKEN)")
+	alertWebhook := flag.String("alert-webhook", os.Getenv("MATESEC_ALERT_WEBHOOK"), "Optional webhook URL (Feishu/DingTalk/WeCom/Slack/JSON) for high-severity alerts")
 	exportBundle := flag.String("export-bundle", "", "Optional path to write compiled .tar.zst and exit (for CI/cross-lang checks)")
 	exportPubKey := flag.String("export-pubkey", "", "Optional path to write verifying public key hex when using --export-bundle")
 	flag.Parse()
@@ -103,6 +104,15 @@ func main() {
 	if *adminToken != "" {
 		hub.SetAdminToken(*adminToken)
 		log.Printf("Admin API authentication enabled via --admin-token / MATESEC_ADMIN_TOKEN")
+	}
+	if strings.TrimSpace(*alertWebhook) != "" {
+		_ = hub.SetAlertWebhook(siem.WebhookConfig{
+			URL:          strings.TrimSpace(*alertWebhook),
+			Enabled:      true,
+			MinSeverity:  4,
+			CooldownSecs: 60,
+		})
+		log.Printf("Alert webhook enabled via --alert-webhook / MATESEC_ALERT_WEBHOOK")
 	}
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

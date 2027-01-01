@@ -860,4 +860,15 @@ export interface Messages {
   govNodeModeLabel: string
   govNodeModeMonitorTip: string
   govNodeModeActiveTip: string
+
+  // Real-Time Alert Webhook
+  webhookTitle: string
+  webhookSubtitle: string
+  webhookEnabledLabel: string
+  webhookMinSeverityLabel: string
+  webhookCooldownLabel: string
+  webhookTestBtn: string
+  webhookSaveBtn: string
+  webhookSavedMsg: string
+  webhookTestSentMsg: string
 }

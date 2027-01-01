@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'الوضع',
   govNodeModeMonitorTip: 'التبديل إلى وضع المراقبة (تسجيل فقط)',
   govNodeModeActiveTip: 'التبديل إلى الوضع النشط (تطبيق الحماية)',
+  // Real-Time Alert Webhook
+  webhookTitle: 'ويب هوك التنبيهات الفورية',
+  webhookSubtitle: 'إرسال التنبيهات الحرجة وHoney-LOOT والإيقاف العام إلى Slack أو Feishu أو DingTalk أو JSON مع منع التكرار.',
+  webhookEnabledLabel: 'مفعل',
+  webhookMinSeverityLabel: 'الحد الأدنى',
+  webhookCooldownLabel: 'فترة التهدئة',
+  webhookTestBtn: 'إرسال اختبار',
+  webhookSaveBtn: 'حفظ',
+  webhookSavedMsg: 'تم حفظ إعدادات Webhook.',
+  webhookTestSentMsg: 'تم إرسال تنبيه الاختبار.',
 }
 
 

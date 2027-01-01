@@ -11,8 +11,22 @@ import (
 	"time"
 
 	"github.com/matesec/matesec-hub/internal/compiler"
+	"github.com/matesec/matesec-hub/internal/siem"
 	"github.com/matesec/matesec-hub/internal/store"
 )
+
+// SetAlertWebhook updates and persists the single-channel real-time alert webhook.
+func (h *HubServer) SetAlertWebhook(cfg siem.WebhookConfig) error {
+	if h.webhook != nil {
+		h.webhook.SetConfig(cfg)
+	}
+	return h.store.SaveAlertWebhookConfig(store.AlertWebhookRecord{
+		URL:          cfg.URL,
+		Enabled:      cfg.Enabled,
+		MinSeverity:  cfg.MinSeverity,
+		CooldownSecs: cfg.CooldownSecs,
+	})
+}
 
 func (h *HubServer) SetBundleDir(dir string) {
 	h.mu.Lock()
@@ -546,6 +560,53 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 			"version":    restored.Manifest.Version,
 			"rule_count": restored.RuleCount,
 		})
+	})
+
+	mux.HandleFunc("/api/v1/alerts/webhook", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			cfg := siem.WebhookConfig{MinSeverity: 4, CooldownSecs: 60}
+			if h.webhook != nil {
+				cfg = h.webhook.Config()
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"config": cfg})
+		case http.MethodPut, http.MethodPost:
+			var cfg siem.WebhookConfig
+			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&cfg); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			cfg.URL = strings.TrimSpace(cfg.URL)
+			if cfg.URL != "" && !strings.HasPrefix(cfg.URL, "http://") && !strings.HasPrefix(cfg.URL, "https://") {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "webhook url must start with http:// or https://"})
+				return
+			}
+			if err := h.SetAlertWebhook(cfg); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			h.store.RecordAdminAudit("console-admin", "webhook.update", cfg.URL, "ok", fmt.Sprintf("enabled=%v min_sev=%d cooldown=%ds", cfg.Enabled, cfg.MinSeverity, cfg.CooldownSecs))
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": h.webhook.Config()})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		}
+	})
+
+	mux.HandleFunc("/api/v1/alerts/webhook/test", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+			return
+		}
+		if h.webhook == nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "webhook notifier unavailable"})
+			return
+		}
+		if err := h.webhook.SendTest(r.Context()); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.store.RecordAdminAudit("console-admin", "webhook.test", h.webhook.Config().URL, "ok", "test alert delivered")
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
 
 	mux.HandleFunc("/api/v1/audit/export", func(w http.ResponseWriter, r *http.Request) {

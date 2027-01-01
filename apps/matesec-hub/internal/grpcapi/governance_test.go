@@ -309,4 +309,36 @@ func TestGovernancePolicyDryRunPublishTokensAudit(t *testing.T) {
 	if hub.ActiveBundle().ETag != initialETag {
 		t.Fatalf("expected active ETag restored to %s, got %s", initialETag, hub.ActiveBundle().ETag)
 	}
+
+	// 8. Alert webhook config CRUD & validation.
+	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer whSrv.Close()
+	rr = doJSONReq(t, handler, http.MethodPut, "/api/v1/alerts/webhook", map[string]any{
+		"url":           "ftp://bad",
+		"enabled":       true,
+		"min_severity":  4,
+		"cooldown_secs": 30,
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid webhook scheme, got %d", rr.Code)
+	}
+	rr = doJSONReq(t, handler, http.MethodPut, "/api/v1/alerts/webhook", map[string]any{
+		"url":           whSrv.URL,
+		"enabled":       true,
+		"min_severity":  4,
+		"cooldown_secs": 30,
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("save webhook HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/alerts/webhook/test", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("test webhook HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodGet, "/api/v1/alerts/webhook", nil)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), whSrv.URL) {
+		t.Fatalf("get webhook unexpected: %d %s", rr.Code, rr.Body.String())
+	}
 }

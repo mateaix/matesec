@@ -67,6 +67,13 @@ type BundleArchiveRecord struct {
 	CreatedAtMs  int64
 }
 
+type AlertWebhookRecord struct {
+	URL          string `json:"url"`
+	Enabled      bool   `json:"enabled"`
+	MinSeverity  int    `json:"min_severity"`
+	CooldownSecs int    `json:"cooldown_secs"`
+}
+
 func initGovernanceSchema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS policy_rules (
@@ -123,6 +130,14 @@ func initGovernanceSchema(db *sql.DB) error {
 			archive_blob BLOB NOT NULL,
 			policies_json TEXT NOT NULL DEFAULT '[]',
 			created_at_ms INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS alert_webhook_config (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			url TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 0,
+			min_severity INTEGER NOT NULL DEFAULT 4,
+			cooldown_secs INTEGER NOT NULL DEFAULT 60,
+			updated_at_ms INTEGER NOT NULL DEFAULT 0
 		);`,
 	}
 	for _, stmt := range stmts {
@@ -474,4 +489,48 @@ func (s *Store) GetBundleArchive(etag string) (*BundleArchiveRecord, error) {
 		return nil, err
 	}
 	return &r, nil
+}
+
+func (s *Store) GetAlertWebhookConfig() (AlertWebhookRecord, error) {
+	var rec AlertWebhookRecord
+	var enabled int
+	err := s.db.QueryRow(
+		`SELECT url, enabled, min_severity, cooldown_secs FROM alert_webhook_config WHERE id = 1`,
+	).Scan(&rec.URL, &enabled, &rec.MinSeverity, &rec.CooldownSecs)
+	if err != nil {
+		return AlertWebhookRecord{MinSeverity: 4, CooldownSecs: 60}, nil
+	}
+	rec.Enabled = enabled != 0
+	if rec.MinSeverity <= 0 {
+		rec.MinSeverity = 4
+	}
+	if rec.CooldownSecs < 0 {
+		rec.CooldownSecs = 0
+	}
+	return rec, nil
+}
+
+func (s *Store) SaveAlertWebhookConfig(rec AlertWebhookRecord) error {
+	rec.URL = strings.TrimSpace(rec.URL)
+	if rec.MinSeverity <= 0 {
+		rec.MinSeverity = 4
+	}
+	if rec.MinSeverity > 5 {
+		rec.MinSeverity = 5
+	}
+	if rec.CooldownSecs < 0 {
+		rec.CooldownSecs = 0
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO alert_webhook_config (id, url, enabled, min_severity, cooldown_secs, updated_at_ms)
+		 VALUES (1, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+		   url=excluded.url,
+		   enabled=excluded.enabled,
+		   min_severity=excluded.min_severity,
+		   cooldown_secs=excluded.cooldown_secs,
+		   updated_at_ms=excluded.updated_at_ms`,
+		rec.URL, boolToInt(rec.Enabled), rec.MinSeverity, rec.CooldownSecs, time.Now().UnixMilli(),
+	)
+	return err
 }

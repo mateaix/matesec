@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: 'Modo',
   govNodeModeMonitorTip: 'Alternar para modo monitor (apenas log)',
   govNodeModeActiveTip: 'Alternar para modo ativo (aplicar defesa)',
+  // Real-Time Alert Webhook
+  webhookTitle: 'Webhook de alerta em tempo real',
+  webhookSubtitle: 'Envia bloqueios críticos, Honey-LOOT e corte global para Slack, Feishu, DingTalk ou JSON com deduplicação.',
+  webhookEnabledLabel: 'Ativado',
+  webhookMinSeverityLabel: 'Severidade mín.',
+  webhookCooldownLabel: 'Cooldown',
+  webhookTestBtn: 'Enviar teste',
+  webhookSaveBtn: 'Salvar',
+  webhookSavedMsg: 'Configuração de webhook salva.',
+  webhookTestSentMsg: 'Alerta de teste enviado.',
 }
 
 

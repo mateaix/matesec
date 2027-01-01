@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: '防護模式',
   govNodeModeMonitorTip: '切換為觀察模式（只記錄不攔截）',
   govNodeModeActiveTip: '切換為攔截模式（即時主動防禦）',
+  // Real-Time Alert Webhook
+  webhookTitle: '即時群組告警 Webhook',
+  webhookSubtitle: '高危攔截、誘餌憑證重放或全域熔斷時自動推送飛書 / 釘釘 / 企業微信 / Slack，內建冷卻去重。',
+  webhookEnabledLabel: '啟用推送',
+  webhookMinSeverityLabel: '最低等級',
+  webhookCooldownLabel: '去重冷卻',
+  webhookTestBtn: '傳送測試',
+  webhookSaveBtn: '儲存設定',
+  webhookSavedMsg: '告警 Webhook 設定已儲存。',
+  webhookTestSentMsg: '測試告警已送出。',
 }
 
 

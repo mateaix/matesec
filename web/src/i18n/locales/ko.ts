@@ -775,6 +775,16 @@ const messages: Messages = {
   govNodeModeLabel: '모드',
   govNodeModeMonitorTip: '관찰 모드로 전환 (기록만 수행)',
   govNodeModeActiveTip: '차단 모드로 전환 (실시간 방어)',
+  // Real-Time Alert Webhook
+  webhookTitle: '실시간 알림 Webhook',
+  webhookSubtitle: '고위험 차단, Honey-LOOT 재사용, 비상 전환을 Slack / Feishu / DingTalk / JSON으로 중복 방지와 함께 전송합니다.',
+  webhookEnabledLabel: '사용',
+  webhookMinSeverityLabel: '최소 심각도',
+  webhookCooldownLabel: '쿨다운',
+  webhookTestBtn: '테스트 전송',
+  webhookSaveBtn: '저장',
+  webhookSavedMsg: '알림 Webhook 설정이 저장되었습니다.',
+  webhookTestSentMsg: '테스트 알림을 전송했습니다.',
 }
 
 
