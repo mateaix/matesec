@@ -858,6 +858,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 
 	h.registerAgentStudioRoutes(mux)
 	h.registerSecurityEcosystemRoutes(mux)
+	h.registerHarnessRuntimeRoutes(mux)
 
 	mux.Handle("/", webui.Handler())
 	return mux
