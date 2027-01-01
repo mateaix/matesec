@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod agent_config;
+mod audit_host;
 mod bench_commands;
 mod commands;
 mod ecosystem_commands;
@@ -323,6 +324,14 @@ enum Commands {
         session: String,
         #[arg(required = true, last = true)]
         cmd: Vec<String>,
+    },
+    /// Run a zero-invasion local host exposure & credential metadata audit
+    AuditHost {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        /// Optional Hub URL to report high/medium findings as OCSF events
+        #[arg(long)]
+        hub: Option<String>,
     },
 }
 
@@ -1740,6 +1749,7 @@ async fn run(cli: Cli) -> Result<()> {
             })
             .await
         }
+        Commands::AuditHost { json, hub } => audit_host::run_audit_host_command(json, hub).await,
     }
 }
 
