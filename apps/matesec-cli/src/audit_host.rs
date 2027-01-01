@@ -6,16 +6,28 @@
 //! OCSF events to a MateSec Hub control plane.
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
-use hyper::header::CONTENT_TYPE;
-use hyper::{Method, Request, Uri};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::header::{CONTENT_TYPE, HOST, ORIGIN};
+use hyper::{Method, Request, StatusCode, Uri};
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use matesec_core::{MateSecExtension, OcsfSecurityEvent, Result};
+use matesec_proxy::DlpScanner;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
+
+/// Discovered listening TCP socket used for harmless active probing (`--probe`).
+#[derive(Debug, Clone)]
+pub struct DiscoveredListener {
+    pub process: String,
+    pub port: u16,
+    pub is_wildcard: bool,
+    pub raw_addr: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct HostAuditFinding {
@@ -97,11 +109,13 @@ fn check_firewall(findings: &mut Vec<HostAuditFinding>) {
     }
 }
 
-/// Inspect `lsof` listening lines (pure parser for easy unit testing).
-pub fn parse_lsof_listeners(output: &str) -> Vec<HostAuditFinding> {
+/// Inspect `lsof` listening lines (pure parser returning both findings and listeners).
+pub fn parse_lsof_listeners_detailed(output: &str) -> (Vec<HostAuditFinding>, Vec<DiscoveredListener>) {
     let mut findings = Vec::new();
-    let mut seen_non_loop = std::collections::BTreeSet::new();
-    let mut seen_local_risk = std::collections::BTreeSet::new();
+    let mut listeners = Vec::new();
+    let mut seen_non_loop = BTreeSet::new();
+    let mut seen_local_risk = BTreeSet::new();
+    let mut seen_port = BTreeSet::new();
 
     for line in output.lines().skip(1) {
         let cols: Vec<&str> = line.split_whitespace().collect();
@@ -119,6 +133,15 @@ pub fn parse_lsof_listeners(output: &str) -> Vec<HostAuditFinding> {
             .and_then(|p| p.parse::<u16>().ok());
 
         let Some(port) = port else { continue };
+
+        if seen_port.insert(port) {
+            listeners.push(DiscoveredListener {
+                process: proc_name.to_string(),
+                port,
+                is_wildcard,
+                raw_addr: name_field.to_string(),
+            });
+        }
 
         if is_wildcard && seen_non_loop.insert((proc_name.to_string(), port)) {
             let is_macos_sys = matches!(
@@ -163,17 +186,25 @@ pub fn parse_lsof_listeners(output: &str) -> Vec<HostAuditFinding> {
             }
         }
     }
-    findings
+    (findings, listeners)
 }
 
-fn check_listeners(findings: &mut Vec<HostAuditFinding>) {
+#[cfg(test)]
+pub fn parse_lsof_listeners(output: &str) -> Vec<HostAuditFinding> {
+    parse_lsof_listeners_detailed(output).0
+}
+
+fn check_listeners(findings: &mut Vec<HostAuditFinding>) -> Vec<DiscoveredListener> {
+    let mut listeners = Vec::new();
     if cfg!(target_os = "macos") {
         if let Ok(out) = Command::new("lsof")
             .args(["-nP", "-iTCP", "-sTCP:LISTEN"])
             .output()
         {
             let text = String::from_utf8_lossy(&out.stdout);
-            findings.extend(parse_lsof_listeners(&text));
+            let (f, ls) = parse_lsof_listeners_detailed(&text);
+            findings.extend(f);
+            listeners = ls;
         }
     } else if cfg!(target_os = "linux") {
         if let Ok(out) = Command::new("ss").args(["-tln"]).output() {
@@ -182,7 +213,19 @@ fn check_listeners(findings: &mut Vec<HostAuditFinding>) {
                 let cols: Vec<&str> = line.split_whitespace().collect();
                 if cols.len() >= 4 {
                     let addr = cols[3];
-                    if addr.starts_with("0.0.0.0:") || addr.starts_with("[::]:") || addr.starts_with("*:") {
+                    let is_wildcard = addr.starts_with("0.0.0.0:")
+                        || addr.starts_with("[::]:")
+                        || addr.starts_with("*:");
+                    if let Some(port) = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
+                    {
+                        listeners.push(DiscoveredListener {
+                            process: "unknown".into(),
+                            port,
+                            is_wildcard,
+                            raw_addr: addr.to_string(),
+                        });
+                    }
+                    if is_wildcard {
                         findings.push(HostAuditFinding {
                             id: format!("NET_EXPOSED_{addr}"),
                             severity: "high".into(),
@@ -196,6 +239,152 @@ fn check_listeners(findings: &mut Vec<HostAuditFinding>) {
             }
         }
     }
+    listeners
+}
+
+fn should_probe_listener(l: &DiscoveredListener) -> bool {
+    if matches!(l.port, 9443 | 9090 | 11435 | 18123) {
+        return false;
+    }
+    if matches!(
+        l.process.as_str(),
+        "rapportd" | "ControlCe" | "AirPlayXP" | "mDNSRespo" | "matesec-h" | "matesec-c"
+    ) {
+        return false;
+    }
+    l.is_wildcard || matches!(l.port, 11434 | 2375 | 9222 | 3000 | 8080..=8090)
+}
+
+async fn probe_get(
+    client: &Client<HttpConnector, Full<Bytes>>,
+    url: &str,
+    spoof_host: Option<&str>,
+) -> Option<(StatusCode, String, String)> {
+    let uri: Uri = url.parse().ok()?;
+    let mut b = Request::builder().method(Method::GET).uri(uri);
+    if let Some(h) = spoof_host {
+        b = b.header(HOST, h).header(ORIGIN, format!("https://{h}"));
+    }
+    let req = b.body(Full::new(Bytes::new())).ok()?;
+    let resp = tokio::time::timeout(Duration::from_millis(1200), client.request(req))
+        .await
+        .ok()?
+        .ok()?;
+    let status = resp.status();
+    let acao = resp
+        .headers()
+        .get("access-control-allow-origin")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let body = tokio::time::timeout(
+        Duration::from_millis(800),
+        Limited::new(resp.into_body(), 8192).collect(),
+    )
+    .await
+    .ok()?
+    .ok()?
+    .to_bytes();
+    Some((status, acao, String::from_utf8_lossy(&body).to_string()))
+}
+
+/// Perform strictly read-only, harmless HTTP exposure & DNS-rebinding probes against discovered ports.
+pub async fn active_probe_listeners(listeners: &[DiscoveredListener]) -> Vec<HostAuditFinding> {
+    let client: Client<HttpConnector, Full<Bytes>> =
+        Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+    let dlp = DlpScanner::new();
+    let mut out = Vec::new();
+
+    for l in listeners {
+        if !should_probe_listener(l) {
+            continue;
+        }
+        let port = l.port;
+
+        // 1. Ollama unauthenticated API probe
+        if port == 11434 {
+            let url = "http://127.0.0.1:11434/api/tags";
+            if let Some((status, _, body)) = probe_get(&client, url, None).await {
+                if status == StatusCode::OK && body.contains("\"models\"") {
+                    let count = serde_json::from_str::<serde_json::Value>(&body)
+                        .ok()
+                        .and_then(|v| v.get("models").and_then(|m| m.as_array()).map(Vec::len))
+                        .unwrap_or(0);
+                    out.push(HostAuditFinding {
+                        id: "PROBE_UNAUTH_OLLAMA".into(),
+                        severity: "high".into(),
+                        category: "active_probe".into(),
+                        title: format!(
+                            "Active probe confirmed unauthenticated Ollama API ({count} model(s) exposed)"
+                        ),
+                        detail: "GET http://127.0.0.1:11434/api/tags returned 200 OK without credentials.".into(),
+                        remediation: "Route clients through `matesec-cli up --listen 127.0.0.1:11435 --upstream http://127.0.0.1:11434 --mode active`.".into(),
+                    });
+                }
+            }
+        }
+
+        // 2. Docker Engine unencrypted API probe
+        if port == 2375 {
+            let url = "http://127.0.0.1:2375/version";
+            if let Some((status, _, _)) = probe_get(&client, url, None).await {
+                if status == StatusCode::OK {
+                    out.push(HostAuditFinding {
+                        id: "PROBE_UNAUTH_DOCKER".into(),
+                        severity: "critical".into(),
+                        category: "active_probe".into(),
+                        title: "Active probe confirmed unauthenticated Docker API on :2375".into(),
+                        detail: "GET http://127.0.0.1:2375/version returned 200 OK without TLS/auth.".into(),
+                        remediation: "Disable TCP :2375 immediately and restrict Docker to Unix socket or mTLS.".into(),
+                    });
+                }
+            }
+        }
+
+        // 3. Generic DNS-Rebinding / Cross-Site + unauthenticated credential-leak probe
+        let probe_path = if port == 11434 { "/api/tags" } else { "/" };
+        let url = format!("http://127.0.0.1:{port}{probe_path}");
+        if let Some((status, acao, body)) = probe_get(&client, &url, Some("evil.attacker.test")).await {
+            let reflects_evil = acao == "*" || acao.contains("evil.attacker.test");
+            if status == StatusCode::OK || reflects_evil {
+                out.push(HostAuditFinding {
+                    id: format!("PROBE_DNS_REBINDING_{port}"),
+                    severity: "high".into(),
+                    category: "active_probe".into(),
+                    title: format!(
+                        "Active probe confirmed {} ({port}) accepts untrusted Host/Origin",
+                        l.process
+                    ),
+                    detail: format!(
+                        "GET {url} with spoofed Host/Origin=evil.attacker.test returned HTTP {status} (ACAO={}).",
+                        if acao.is_empty() { "none" } else { &acao }
+                    ),
+                    remediation: format!(
+                        "Protect port {port} with `matesec-cli up` (built-in L0 Host/Origin anti-DNS-rebinding guard)."
+                    ),
+                });
+            }
+            let (_, hits) = dlp.redact_text(&body);
+            if !hits.is_empty() {
+                out.push(HostAuditFinding {
+                    id: format!("PROBE_LEAKED_CRED_{port}"),
+                    severity: "critical".into(),
+                    category: "active_probe".into(),
+                    title: format!(
+                        "Active probe detected unauthenticated secret exposure on port {port}"
+                    ),
+                    detail: format!(
+                        "Response matched DLP secret categories (values suppressed): {}",
+                        hits.join(", ")
+                    ),
+                    remediation: format!(
+                        "Rotate exposed credentials and place port {port} behind MateSec egress DLP."
+                    ),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Inspect credential file metadata ONLY (never opens or reads contents).
@@ -273,10 +462,10 @@ fn check_single_key_meta(path: &Path, rel: &str, _is_backup: bool, findings: &mu
     }
 }
 
-pub fn build_host_audit_report() -> HostAuditReport {
+pub fn build_host_audit_report_with_listeners() -> (HostAuditReport, Vec<DiscoveredListener>) {
     let mut findings = Vec::new();
     check_firewall(&mut findings);
-    check_listeners(&mut findings);
+    let listeners = check_listeners(&mut findings);
 
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         findings.extend(inspect_credential_metadata(&home));
@@ -291,14 +480,17 @@ pub fn build_host_audit_report() -> HostAuditReport {
         })
         .unwrap_or_else(|_| "local-host".to_string());
 
-    HostAuditReport {
-        hostname,
-        os: std::env::consts::OS.to_string(),
-        arch: std::env::consts::ARCH.to_string(),
-        score,
-        findings,
-        checked_at: chrono::Utc::now().to_rfc3339(),
-    }
+    (
+        HostAuditReport {
+            hostname,
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            score,
+            findings,
+            checked_at: chrono::Utc::now().to_rfc3339(),
+        },
+        listeners,
+    )
 }
 
 async fn report_to_hub(hub_url: &str, report: &HostAuditReport) -> Result<usize> {
@@ -369,8 +561,13 @@ async fn report_to_hub(hub_url: &str, report: &HostAuditReport) -> Result<usize>
     Ok(events.len())
 }
 
-pub async fn run_audit_host_command(json: bool, hub: Option<String>) -> Result<()> {
-    let report = build_host_audit_report();
+pub async fn run_audit_host_command(json: bool, hub: Option<String>, probe: bool) -> Result<()> {
+    let (mut report, listeners) = build_host_audit_report_with_listeners();
+    if probe {
+        let probed = active_probe_listeners(&listeners).await;
+        report.findings.extend(probed);
+        report.score = compute_score(&report.findings);
+    }
     if let Some(hub_url) = hub.as_deref() {
         match report_to_hub(hub_url, &report).await {
             Ok(n) => {
@@ -445,5 +642,42 @@ ollama    23873 mate    4u  IPv4 0x3353      0t0  TCP 127.0.0.1:11434 (LISTEN)
         let findings = inspect_credential_metadata(&dir);
         assert!(findings.iter().any(|f| f.id == "CRED_BACKUP_id_ed25519.bak-old"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn active_probe_detects_dns_rebinding_and_leaked_secret_without_exposing_value() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let lis = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = lis.local_addr().expect("addr");
+        let srv = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = lis.accept().await {
+                let mut buf = vec![0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let body = r#"{"secret":"sk-proj-FAKESECRET1234567890abcdef"}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let target = vec![DiscoveredListener {
+            process: "mock-app".into(),
+            port: addr.port(),
+            is_wildcard: true,
+            raw_addr: format!("*:{}", addr.port()),
+        }];
+        let probed = active_probe_listeners(&target).await;
+        assert!(probed.iter().any(|f| f.id == format!("PROBE_DNS_REBINDING_{}", addr.port())));
+        let leak = probed
+            .iter()
+            .find(|f| f.id == format!("PROBE_LEAKED_CRED_{}", addr.port()))
+            .expect("should flag leaked cred");
+        assert!(!leak.detail.contains("FAKESECRET1234567890abcdef"));
+        srv.abort();
     }
 }

@@ -333,6 +333,9 @@ enum Commands {
         /// Optional Hub URL to report high/medium findings as OCSF events
         #[arg(long)]
         hub: Option<String>,
+        /// Run harmless read-only active probes (unauth API, DNS rebinding, exposed creds)
+        #[arg(long, default_value_t = false)]
+        probe: bool,
     },
     /// Start a minimalist outbound HTTP/CONNECT egress DLP proxy (for HTTP_PROXY / HTTPS_PROXY)
     Egress {
@@ -1763,7 +1766,9 @@ async fn run(cli: Cli) -> Result<()> {
             })
             .await
         }
-        Commands::AuditHost { json, hub } => audit_host::run_audit_host_command(json, hub).await,
+        Commands::AuditHost { json, hub, probe } => {
+            audit_host::run_audit_host_command(json, hub, probe).await
+        }
         Commands::Egress {
             listen,
             allow_domain,
