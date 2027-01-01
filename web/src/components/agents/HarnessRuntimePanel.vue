@@ -335,7 +335,7 @@ function runStatusType(status: string): 'success' | 'warning' | 'danger' | 'prim
             <span class="font-mono-tech text-[11.5px]">{{ row.target }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="Status" width="100">
+        <el-table-column :label="t('colStatus')" width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="row.reverted ? 'info' : 'success'" effect="light">
               {{ row.reverted ? t('runtimeRevertedTag') : t('runtimeActiveTag') }}
