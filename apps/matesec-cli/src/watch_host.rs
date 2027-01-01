@@ -313,7 +313,6 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
 
     let mut cooldowns: HashMap<String, Instant> = HashMap::new();
     let mut interval = tokio::time::interval(Duration::from_secs(cfg.interval_secs.max(1)));
-    let mut first = true;
 
     loop {
         tokio::select! {
@@ -386,11 +385,7 @@ pub async fn run_watch_host(cfg: WatchHostConfig) -> Result<()> {
                         );
                     }
                 }
-                if cfg.once && !first {
-                    break;
-                }
                 if cfg.once {
-                    first = false;
                     break;
                 }
             }
