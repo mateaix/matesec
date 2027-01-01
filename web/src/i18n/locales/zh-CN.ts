@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: '已恢复后台任务调度',
   mgrScaledMsg: '并发工作协程已调整',
   mgrCancelledMsg: '运行已中止',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: '长期运行稳定性与性能遥测',
+  mgrP50Label: 'P50 延迟',
+  mgrP95Label: 'P95 延迟',
+  mgrP99Label: 'P99 延迟',
+  mgrGoroutinesLabel: '协程数',
+  mgrHeapLabel: '堆内存',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: '立即瘦身与清理',
+  mgrSlimOkMsg: '已完成 SQLite WAL 截断与留存清理',
+  mgrPanicRecovLabel: '崩溃自愈',
+  mgrBurstShedLabel: '突发限流',
+  statusAwaitingApproval: '待人工审批',
+  statusCompleted: '已完成',
+  statusCancelled: '已中止',
+  statusAllowed: '已放行',
+  statusPending: '待审批',
+  statusApproved: '已批准',
+  statusRejected: '已驳回',
 }
+
 
 
 

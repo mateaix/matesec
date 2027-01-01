@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'Планировщик возобновлён',
   mgrScaledMsg: 'Число воркеров изменено',
   mgrCancelledMsg: 'Запуск отменён',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'Телеметрия стабильности и задержек',
+  mgrP50Label: 'P50 задержка',
+  mgrP95Label: 'P95 задержка',
+  mgrP99Label: 'P99 задержка',
+  mgrGoroutinesLabel: 'Горутины',
+  mgrHeapLabel: 'Куча',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'Сжать WAL',
+  mgrSlimOkMsg: 'SQLite WAL усечён и очищен',
+  mgrPanicRecovLabel: 'Восст. сбоев',
+  mgrBurstShedLabel: 'Сброс пика',
+  statusAwaitingApproval: 'Ждёт одобрения',
+  statusCompleted: 'Завершено',
+  statusCancelled: 'Отменено',
+  statusAllowed: 'Разрешено',
+  statusPending: 'Ожидает',
+  statusApproved: 'Одобрено',
+  statusRejected: 'Отклонено',
 }
+
 
 
 

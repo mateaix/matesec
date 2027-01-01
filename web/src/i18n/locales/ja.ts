@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'ディスパッチを再開しました',
   mgrScaledMsg: 'ワーカー数を変更しました',
   mgrCancelledMsg: '実行を中止しました',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: '長期稼働の安定性・性能テレメトリ',
+  mgrP50Label: 'P50 遅延',
+  mgrP95Label: 'P95 遅延',
+  mgrP99Label: 'P99 遅延',
+  mgrGoroutinesLabel: 'Goroutine',
+  mgrHeapLabel: 'ヒープ',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'WAL縮小と整理',
+  mgrSlimOkMsg: 'SQLite WALを切り詰め不要データを整理しました',
+  mgrPanicRecovLabel: '異常復旧',
+  mgrBurstShedLabel: '過負荷制限',
+  statusAwaitingApproval: '承認待ち',
+  statusCompleted: '完了',
+  statusCancelled: '中止',
+  statusAllowed: '許可',
+  statusPending: '保留中',
+  statusApproved: '承認済',
+  statusRejected: '却下',
 }
+
 
 
 

@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: '스케줄링이 재개되었습니다',
   mgrScaledMsg: '워커 수가 조정되었습니다',
   mgrCancelledMsg: '실행이 취소되었습니다',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: '장기 운영 안정성 및 성능 텔레메트리',
+  mgrP50Label: 'P50 지연',
+  mgrP95Label: 'P95 지연',
+  mgrP99Label: 'P99 지연',
+  mgrGoroutinesLabel: '고루틴',
+  mgrHeapLabel: '힙 메모리',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: '즉시 정리',
+  mgrSlimOkMsg: 'SQLite WAL 정리 및 오래된 로그 삭제 완료',
+  mgrPanicRecovLabel: '패닉 복구',
+  mgrBurstShedLabel: '폭주 제한',
+  statusAwaitingApproval: '승인 대기',
+  statusCompleted: '완료',
+  statusCancelled: '취소됨',
+  statusAllowed: '허용됨',
+  statusPending: '대기',
+  statusApproved: '승인됨',
+  statusRejected: '거절됨',
 }
+
 
 
 

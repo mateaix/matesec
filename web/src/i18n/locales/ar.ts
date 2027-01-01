@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'تم استئناف الجدولة',
   mgrScaledMsg: 'تم تعديل عدد العمال',
   mgrCancelledMsg: 'تم إلغاء التشغيل',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'قياسات الاستقرار والأداء طويل الأمد',
+  mgrP50Label: 'زمن P50',
+  mgrP95Label: 'زمن P95',
+  mgrP99Label: 'زمن P99',
+  mgrGoroutinesLabel: 'المهام المتزامنة',
+  mgrHeapLabel: 'الذاكرة',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'تنظيف وتقليص',
+  mgrSlimOkMsg: 'تم تقليص SQLite WAL وتنظيف السجلات',
+  mgrPanicRecovLabel: 'تعافي تلقائي',
+  mgrBurstShedLabel: 'تخفيف الذروة',
+  statusAwaitingApproval: 'بانتظار الموافقة',
+  statusCompleted: 'مكتمل',
+  statusCancelled: 'ملغى',
+  statusAllowed: 'مسموح',
+  statusPending: 'معلق',
+  statusApproved: 'موافق عليه',
+  statusRejected: 'مرفوض',
 }
+
 
 
 

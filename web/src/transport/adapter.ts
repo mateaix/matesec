@@ -455,6 +455,38 @@ export interface KillChainSimulateResult {
   checkpoint_id?: string
 }
 
+export interface StorageHealthItem {
+  db_bytes: number
+  wal_bytes: number
+  ocsf_count: number
+  runs_count: number
+  checkpoints_count: number
+  killchain_count: number
+  mcp_logs_count: number
+}
+
+export interface RuntimeHealthItem {
+  p50_us: number
+  p95_us: number
+  p99_us: number
+  max_us: number
+  total_samples: number
+  goroutines: number
+  heap_alloc_mb: number
+  num_gc: number
+  panic_recoveries: number
+  burst_shed_count: number
+  storage: StorageHealthItem
+}
+
+export interface SlimResultItem {
+  pruned_events: number
+  pruned_runs: number
+  pruned_logs: number
+  total_pruned: number
+  health_after: StorageHealthItem
+}
+
 export interface RuntimeEventItem {
   event_id: string
   type: string
@@ -668,6 +700,8 @@ export interface TransportAdapter {
   listPatrolJobs(): Promise<PatrolJobItem[]>
   updatePatrolJob(id: string, patch: { enabled?: boolean; interval_sec?: number }): Promise<PatrolJobItem>
   triggerPatrolJob(id: string): Promise<{ ok: boolean; patrol: PatrolJobItem }>
+  getHarnessHealth(): Promise<RuntimeHealthItem>
+  triggerStorageSlim(): Promise<SlimResultItem>
   subscribeHarnessEvents(
     onEvent: (event: RuntimeEventItem) => void,
     onSnapshot?: (snap: ManagerStatusItem) => void,
@@ -848,6 +882,14 @@ export class TauriIpcAdapter implements TransportAdapter {
   async listPatrolJobs(): Promise<PatrolJobItem[]> { return [] }
   async updatePatrolJob(): Promise<PatrolJobItem> { throw new Error('hub-only') }
   async triggerPatrolJob(): Promise<{ ok: boolean; patrol: PatrolJobItem }> { throw new Error('hub-only') }
+  async getHarnessHealth(): Promise<RuntimeHealthItem> {
+    return {
+      p50_us: 0, p95_us: 0, p99_us: 0, max_us: 0, total_samples: 0,
+      goroutines: 0, heap_alloc_mb: 0, num_gc: 0, panic_recoveries: 0, burst_shed_count: 0,
+      storage: { db_bytes: 0, wal_bytes: 0, ocsf_count: 0, runs_count: 0, checkpoints_count: 0, killchain_count: 0, mcp_logs_count: 0 },
+    }
+  }
+  async triggerStorageSlim(): Promise<SlimResultItem> { throw new Error('hub-only') }
   subscribeHarnessEvents(): () => void { return () => {} }
 }
 
@@ -1377,6 +1419,14 @@ export class HttpWsAdapter implements TransportAdapter {
       `/api/v1/harness/patrols/${encodeURIComponent(id)}/run`,
       { method: 'POST' },
     )
+  }
+
+  async getHarnessHealth(): Promise<RuntimeHealthItem> {
+    return this.requestJson<RuntimeHealthItem>('/api/v1/harness/manager/health')
+  }
+
+  async triggerStorageSlim(): Promise<SlimResultItem> {
+    return this.requestJson<SlimResultItem>('/api/v1/harness/manager/slim', { method: 'POST' })
   }
 
   subscribeHarnessEvents(

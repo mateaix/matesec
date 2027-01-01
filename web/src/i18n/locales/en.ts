@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'Runtime dispatching resumed',
   mgrScaledMsg: 'Worker pool scaled',
   mgrCancelledMsg: 'Run cancelled',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'Long-Running Stability & Performance Telemetry',
+  mgrP50Label: 'P50 Latency',
+  mgrP95Label: 'P95 Latency',
+  mgrP99Label: 'P99 Latency',
+  mgrGoroutinesLabel: 'Goroutines',
+  mgrHeapLabel: 'Heap',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'Slim & Prune',
+  mgrSlimOkMsg: 'SQLite WAL truncated and stale rows pruned',
+  mgrPanicRecovLabel: 'Panic Recov.',
+  mgrBurstShedLabel: 'Burst Shed',
+  statusAwaitingApproval: 'Awaiting Approval',
+  statusCompleted: 'Completed',
+  statusCancelled: 'Cancelled',
+  statusAllowed: 'Allowed',
+  statusPending: 'Pending',
+  statusApproved: 'Approved',
+  statusRejected: 'Rejected',
 }
+
 
 
 

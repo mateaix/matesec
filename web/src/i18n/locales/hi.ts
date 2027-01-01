@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'डिस्पैच फिर शुरू हुआ',
   mgrScaledMsg: 'वर्कर पूल अपडेट हुआ',
   mgrCancelledMsg: 'रन रद्द किया गया',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'दीर्घकालिक स्थिरता व प्रदर्शन टेलीमेट्री',
+  mgrP50Label: 'P50 विलंब',
+  mgrP95Label: 'P95 विलंब',
+  mgrP99Label: 'P99 विलंब',
+  mgrGoroutinesLabel: 'गोरूटीन',
+  mgrHeapLabel: 'हीप मेमोरी',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'WAL साफ करें',
+  mgrSlimOkMsg: 'SQLite WAL साफ व संक्षिप्त हुआ',
+  mgrPanicRecovLabel: 'पैनिक रिकवरी',
+  mgrBurstShedLabel: 'बर्स्ट लिमिट',
+  statusAwaitingApproval: 'मंज़ूरी लंबित',
+  statusCompleted: 'पूर्ण',
+  statusCancelled: 'रद्द',
+  statusAllowed: 'अनुमत',
+  statusPending: 'लंबित',
+  statusApproved: 'स्वीकृत',
+  statusRejected: 'अस्वीकृत',
 }
+
 
 
 

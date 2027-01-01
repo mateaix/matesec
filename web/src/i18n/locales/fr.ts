@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'Planification reprise',
   mgrScaledMsg: 'Pool ajusté',
   mgrCancelledMsg: 'Exécution annulée',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'Télémétrie de stabilité & performance',
+  mgrP50Label: 'Latence P50',
+  mgrP95Label: 'Latence P95',
+  mgrP99Label: 'Latence P99',
+  mgrGoroutinesLabel: 'Goroutines',
+  mgrHeapLabel: 'Tas (Heap)',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'Compacter',
+  mgrSlimOkMsg: 'WAL SQLite tronqué et purgé',
+  mgrPanicRecovLabel: 'Récup. panique',
+  mgrBurstShedLabel: 'Délestage',
+  statusAwaitingApproval: 'En attente',
+  statusCompleted: 'Terminé',
+  statusCancelled: 'Annulé',
+  statusAllowed: 'Autorisé',
+  statusPending: 'En attente',
+  statusApproved: 'Approuvé',
+  statusRejected: 'Rejeté',
 }
+
 
 
 

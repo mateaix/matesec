@@ -565,7 +565,27 @@ const messages: Messages = {
   mgrResumedMsg: 'Despacho reanudado',
   mgrScaledMsg: 'Workers ajustados',
   mgrCancelledMsg: 'Ejecución cancelada',
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: 'Telemetría de estabilidad y rendimiento',
+  mgrP50Label: 'Latencia P50',
+  mgrP95Label: 'Latencia P95',
+  mgrP99Label: 'Latencia P99',
+  mgrGoroutinesLabel: 'Goroutines',
+  mgrHeapLabel: 'Heap',
+  mgrStorageLabel: 'SQLite / WAL',
+  mgrSlimBtn: 'Limpiar WAL',
+  mgrSlimOkMsg: 'SQLite WAL truncado y depurado',
+  mgrPanicRecovLabel: 'Recup. pánico',
+  mgrBurstShedLabel: 'Límite ráfaga',
+  statusAwaitingApproval: 'Esperando aprobación',
+  statusCompleted: 'Completado',
+  statusCancelled: 'Cancelado',
+  statusAllowed: 'Permitido',
+  statusPending: 'Pendiente',
+  statusApproved: 'Aprobado',
+  statusRejected: 'Rechazado',
 }
+
 
 
 

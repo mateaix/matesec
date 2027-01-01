@@ -635,4 +635,24 @@ export interface Messages {
   mgrResumedMsg: string
   mgrScaledMsg: string
   mgrCancelledMsg: string
+
+  // Stability Telemetry & Localized Runtime Status Labels
+  mgrHealthTitle: string
+  mgrP50Label: string
+  mgrP95Label: string
+  mgrP99Label: string
+  mgrGoroutinesLabel: string
+  mgrHeapLabel: string
+  mgrStorageLabel: string
+  mgrSlimBtn: string
+  mgrSlimOkMsg: string
+  mgrPanicRecovLabel: string
+  mgrBurstShedLabel: string
+  statusAwaitingApproval: string
+  statusCompleted: string
+  statusCancelled: string
+  statusAllowed: string
+  statusPending: string
+  statusApproved: string
+  statusRejected: string
 }
