@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -176,7 +177,20 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 		if nextVer == "" {
 			nextVer = bumpPatchVersion(h.ActiveBundle().Manifest.Version)
 		}
-		compiled, err := h.compiler.CompileWithRules(h.resolvedBundleDir(), active, nextVer)
+		allowEntries, _ := h.store.ListAllowlistEntries()
+		allowCfg := compiler.AllowlistConfig{
+			IPs:          make([]string, 0),
+			PathPrefixes: make([]string, 0),
+		}
+		for _, ae := range allowEntries {
+			switch ae.Kind {
+			case "ip":
+				allowCfg.IPs = append(allowCfg.IPs, ae.Value)
+			case "path_prefix":
+				allowCfg.PathPrefixes = append(allowCfg.PathPrefixes, ae.Value)
+			}
+		}
+		compiled, err := h.compiler.CompileWithRulesAndAllowlist(h.resolvedBundleDir(), active, allowCfg, nextVer)
 		if err != nil {
 			h.store.RecordAdminAudit("console-admin", "bundle.publish", nextVer, "error", err.Error())
 			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
@@ -208,6 +222,78 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 			"rule_count":      compiled.RuleCount,
 			"dry_run_summary": compiled.DryRunSummary,
 		})
+	})
+
+	mux.HandleFunc("/api/v1/policies/allowlist", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			entries, err := h.store.ListAllowlistEntries()
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+		case http.MethodPost:
+			var req struct {
+				Kind  string `json:"kind"`
+				Value string `json:"value"`
+				Note  string `json:"note"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			req.Kind = strings.ToLower(strings.TrimSpace(req.Kind))
+			req.Value = strings.TrimSpace(req.Value)
+			switch req.Kind {
+			case "ip":
+				if strings.Contains(req.Value, "/") {
+					if _, _, err := net.ParseCIDR(req.Value); err != nil {
+						writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid CIDR notation"})
+						return
+					}
+				} else if net.ParseIP(req.Value) == nil {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid IP address"})
+					return
+				}
+			case "path_prefix":
+				if !strings.HasPrefix(req.Value, "/") {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "path prefix must start with '/'"})
+					return
+				}
+			default:
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "kind must be 'ip' or 'path_prefix'"})
+				return
+			}
+			rec, err := h.store.AddAllowlistEntry(req.Kind, req.Value, req.Note)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			h.store.RecordAdminAudit("console-admin", "allowlist.add", rec.Value, "ok", fmt.Sprintf("kind=%s note=%s", rec.Kind, rec.Note))
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "entry": rec})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		}
+	})
+
+	mux.HandleFunc("/api/v1/policies/allowlist/", func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/policies/allowlist/")
+		id = strings.Trim(id, "/")
+		if id == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "allowlist id required"})
+			return
+		}
+		if r.Method != http.MethodDelete {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		if err := h.store.DeleteAllowlistEntry(id); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		h.store.RecordAdminAudit("console-admin", "allowlist.delete", id, "ok", "allowlist entry removed")
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": id})
 	})
 
 	mux.HandleFunc("/api/v1/tokens", func(w http.ResponseWriter, r *http.Request) {

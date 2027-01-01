@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'إعدادات رمز المسؤول',
   authUnlockedMsg: 'تم حفظ رمز المسؤول لهذه الجلسة.',
   authInvalidMsg: 'رمز غير صالح — أعاد المركز 401 Unauthorized.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'قائمة السماح الموثوقة',
+  allowlistSubtitle: 'تتجاوز عناوين IP/CIDR أو بادئات المسار فحص L0–L3 (يبقى مفتاح الإيقاف العام فعالاً). تُضمَّن في rules.yaml عند النشر.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'بادئة المسار',
+  allowlistNotePlaceholder: 'ملاحظة (مثل VPN / فحص K8s)',
+  allowlistAddBtn: 'إضافة',
+  allowlistDeleteBtn: 'حذف',
+  allowlistEmpty: 'لا توجد إدخالات بعد',
+  allowlistColKind: 'النوع',
+  allowlistColValue: 'القيمة',
+  allowlistColNote: 'ملاحظة',
+  allowlistAddedMsg: 'تم الحفظ. انشر الحزمة لتطبيقها على العقد.',
+  allowlistDeletedMsg: 'تمت إزالة الإدخال.',
 }
 
 

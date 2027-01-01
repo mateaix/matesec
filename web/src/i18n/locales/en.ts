@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'Admin token settings',
   authUnlockedMsg: 'Admin token saved for this browser session.',
   authInvalidMsg: 'Invalid token — Hub returned 401 Unauthorized.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'Trusted Allowlist',
+  allowlistSubtitle: 'Matching IP/CIDR ranges or path prefixes bypass L0–L3 inspection (panic switch still overrides). Packed into rules.yaml on publish.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'Path prefix',
+  allowlistNotePlaceholder: 'Note (e.g. Corp VPN / K8s probe)',
+  allowlistAddBtn: 'Add Entry',
+  allowlistDeleteBtn: 'Delete',
+  allowlistEmpty: 'No allowlist entries yet',
+  allowlistColKind: 'Type',
+  allowlistColValue: 'Value',
+  allowlistColNote: 'Note',
+  allowlistAddedMsg: 'Allowlist saved. Publish bundle to push to edge nodes.',
+  allowlistDeletedMsg: 'Allowlist entry removed.',
 }
 
 

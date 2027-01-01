@@ -68,6 +68,12 @@ type CelPolicyRule struct {
 	Description    string `json:"description"`
 }
 
+// AllowlistConfig mirrors Rust matesec_core::bundle::AllowlistConfig.
+type AllowlistConfig struct {
+	IPs          []string `yaml:"ips" json:"ips"`
+	PathPrefixes []string `yaml:"path_prefixes" json:"path_prefixes"`
+}
+
 type CompiledBundle struct {
 	Manifest        BundleManifest
 	ETag            string
@@ -289,6 +295,13 @@ func (c *Compiler) ValidateAndDryRunRule(rule CelPolicyRule, sample map[string]a
 // CompileWithRules compiles and signs a new .tar.zst bundle using base assets
 // from dir while substituting policies.cel in memory (leaving source dir untouched).
 func (c *Compiler) CompileWithRules(dir string, policies []CelPolicyRule, version string) (*CompiledBundle, error) {
+	return c.CompileWithRulesAndAllowlist(dir, policies, AllowlistConfig{}, version)
+}
+
+// CompileWithRulesAndAllowlist compiles and signs a new .tar.zst bundle using
+// base assets from dir, substituting policies.cel and merging allowlist entries
+// into rules.yaml in memory (leaving source dir untouched).
+func (c *Compiler) CompileWithRulesAndAllowlist(dir string, policies []CelPolicyRule, allowlist AllowlistConfig, version string) (*CompiledBundle, error) {
 	manifestRaw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read manifest.json: %w", err)
@@ -312,6 +325,25 @@ func (c *Compiler) CompileWithRules(dir string, policies []CelPolicyRule, versio
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
 		files[name] = data
+	}
+
+	if len(allowlist.IPs) > 0 || len(allowlist.PathPrefixes) > 0 {
+		var rulesDoc map[string]any
+		if err := yaml.Unmarshal(files["rules.yaml"], &rulesDoc); err != nil {
+			return nil, fmt.Errorf("invalid rules.yaml: %w", err)
+		}
+		if rulesDoc == nil {
+			rulesDoc = map[string]any{}
+		}
+		rulesDoc["allowlist"] = map[string]any{
+			"ips":           allowlist.IPs,
+			"path_prefixes": allowlist.PathPrefixes,
+		}
+		patched, err := yaml.Marshal(rulesDoc)
+		if err != nil {
+			return nil, fmt.Errorf("marshal rules.yaml with allowlist: %w", err)
+		}
+		files["rules.yaml"] = patched
 	}
 
 	sorted := append([]CelPolicyRule{}, policies...)

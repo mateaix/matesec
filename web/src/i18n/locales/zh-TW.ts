@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: '管理員權杖設定',
   authUnlockedMsg: '管理員權杖已在目前瀏覽器工作階段生效。',
   authInvalidMsg: '權杖無效，Hub 回傳 401 Unauthorized。',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: '可信放行白名單',
+  allowlistSubtitle: '命中的 IP/CIDR 或路徑前綴將在 L0 直接放行（不影響全域熔斷開關）；發佈規則包時自動打包進 rules.yaml。',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: '路徑前綴',
+  allowlistNotePlaceholder: '備註（如：公司辦公網 / K8s 探針）',
+  allowlistAddBtn: '新增放行',
+  allowlistDeleteBtn: '刪除',
+  allowlistEmpty: '暫無白名單項目',
+  allowlistColKind: '類型',
+  allowlistColValue: '符合值',
+  allowlistColNote: '備註',
+  allowlistAddedMsg: '白名單已儲存，點擊「發佈規則包」後下發至邊緣節點。',
+  allowlistDeletedMsg: '白名單項目已移除。',
 }
 
 

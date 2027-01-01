@@ -219,6 +219,31 @@ impl CompiledPolicyState {
             );
         }
 
+        // 1.1. Trusted allowlist bypass (exact IP / CIDR / path prefix).
+        if self.l0.is_allowlisted(&req.source_ip, &req.path) {
+            return self.finalize(
+                started,
+                metrics,
+                Decision {
+                    action: Action::Allow,
+                    stage: EngineStage::L0Fast,
+                    severity_id: 1,
+                    matched_rules: vec!["L0_ALLOWLIST".to_string()],
+                    matched_tags: vec!["allowlist".to_string()],
+                    reason: "allowlist bypass".to_string(),
+                    tarpit_template: "default_http".to_string(),
+                    isolate_session: false,
+                    honey_loot_triggered: false,
+                    req_rate_rpm: 0,
+                    latency_us: 0,
+                    bundle_version: self.bundle_version.clone(),
+                    mitre_tactic: String::new(),
+                    mitre_technique: String::new(),
+                    owasp_llm: String::new(),
+                },
+            );
+        }
+
         // 1.5. Binary-read & oversized-payload guard (context-window protection).
         if let Some(bg) = inspect_binary_and_size(&req.path, &req.mcp_tool, &req.mcp_args, &req.body) {
             return self.finalize_with_mode(

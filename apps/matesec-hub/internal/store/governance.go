@@ -47,6 +47,14 @@ type AdminAuditLogRecord struct {
 	Detail      string `json:"detail"`
 }
 
+type AllowlistEntryRecord struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"` // "ip" (exact or CIDR) or "path_prefix"
+	Value       string `json:"value"`
+	Note        string `json:"note"`
+	CreatedAtMs int64  `json:"created_at_ms"`
+}
+
 func initGovernanceSchema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS policy_rules (
@@ -85,6 +93,14 @@ func initGovernanceSchema(db *sql.DB) error {
 			detail TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_admin_audit_time ON admin_audit_logs(timestamp_ms DESC);`,
+		`CREATE TABLE IF NOT EXISTS allowlist_entries (
+			id TEXT PRIMARY KEY,
+			kind TEXT NOT NULL,
+			value TEXT NOT NULL,
+			note TEXT NOT NULL DEFAULT '',
+			created_at_ms INTEGER NOT NULL
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_allowlist_kind_value ON allowlist_entries(kind, value);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -337,6 +353,71 @@ func (s *Store) DeleteAgent(agentID string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("agent %q not found", agentID)
+	}
+	return nil
+}
+
+func (s *Store) ListAllowlistEntries() ([]AllowlistEntryRecord, error) {
+	rows, err := s.db.Query(`SELECT id, kind, value, note, created_at_ms FROM allowlist_entries ORDER BY kind ASC, created_at_ms DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]AllowlistEntryRecord, 0)
+	for rows.Next() {
+		var r AllowlistEntryRecord
+		if err := rows.Scan(&r.ID, &r.Kind, &r.Value, &r.Note, &r.CreatedAtMs); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) AddAllowlistEntry(kind, value, note string) (AllowlistEntryRecord, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	value = strings.TrimSpace(value)
+	note = strings.TrimSpace(note)
+	if kind != "ip" && kind != "path_prefix" {
+		return AllowlistEntryRecord{}, fmt.Errorf("kind must be 'ip' or 'path_prefix'")
+	}
+	if value == "" {
+		return AllowlistEntryRecord{}, fmt.Errorf("value is required")
+	}
+	idBytes := make([]byte, 6)
+	_, _ = rand.Read(idBytes)
+	rec := AllowlistEntryRecord{
+		ID:          "al-" + hex.EncodeToString(idBytes),
+		Kind:        kind,
+		Value:       value,
+		Note:        note,
+		CreatedAtMs: time.Now().UnixMilli(),
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO allowlist_entries (id, kind, value, note, created_at_ms)
+		 VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(kind, value) DO UPDATE SET note=excluded.note`,
+		rec.ID, rec.Kind, rec.Value, rec.Note, rec.CreatedAtMs,
+	)
+	if err != nil {
+		return AllowlistEntryRecord{}, err
+	}
+	// Reload canonical ID if an existing (kind, value) row was updated.
+	_ = s.db.QueryRow(
+		`SELECT id, created_at_ms FROM allowlist_entries WHERE kind = ? AND value = ?`,
+		rec.Kind, rec.Value,
+	).Scan(&rec.ID, &rec.CreatedAtMs)
+	return rec, nil
+}
+
+func (s *Store) DeleteAllowlistEntry(id string) error {
+	res, err := s.db.Exec(`DELETE FROM allowlist_entries WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("allowlist entry %q not found", id)
 	}
 	return nil
 }

@@ -221,4 +221,56 @@ func TestGovernancePolicyDryRunPublishTokensAudit(t *testing.T) {
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Header().Get("Content-Disposition"), "attachment;") {
 		t.Fatalf("audit export unexpected status=%d disp=%q", rr.Code, rr.Header().Get("Content-Disposition"))
 	}
+
+	// 6. Allowlist CRUD + validation + bundle publish integration.
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/policies/allowlist", map[string]any{
+		"kind":  "ip",
+		"value": "not-an-ip",
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid IP allowlist, got %d", rr.Code)
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/policies/allowlist", map[string]any{
+		"kind":  "ip",
+		"value": "10.99.0.0/16",
+		"note":  "corp VPN",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("add CIDR allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	var alResp struct {
+		OK    bool                       `json:"ok"`
+		Entry store.AllowlistEntryRecord `json:"entry"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &alResp)
+	if !alResp.OK || alResp.Entry.ID == "" {
+		t.Fatalf("unexpected allowlist add response: %s", rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/policies/allowlist", map[string]any{
+		"kind":  "path_prefix",
+		"value": "/healthz",
+		"note":  "k8s probe",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("add path allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodGet, "/api/v1/policies/allowlist", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("list allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	var alList struct {
+		Entries []store.AllowlistEntryRecord `json:"entries"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &alList)
+	if len(alList.Entries) != 2 {
+		t.Fatalf("expected 2 allowlist entries, got %d", len(alList.Entries))
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/policies/publish", map[string]any{"version": "1.0.2"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("publish with allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSONReq(t, handler, http.MethodDelete, "/api/v1/policies/allowlist/"+alResp.Entry.ID, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("delete allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
 }

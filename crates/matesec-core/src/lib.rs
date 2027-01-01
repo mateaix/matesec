@@ -12,8 +12,8 @@ pub mod ocsf;
 
 pub use bundle::{
     diff_bundles, load_bundle_auto, load_bundle_from_dir, load_bundle_tar_zst,
-    pack_bundle_tar_zst, BundleDiff, BundleManifest, CelPolicyRule, HoneyLootEntry, L0RuleSet,
-    L0SignatureRule, RateLimitConfig, RuleBundle, TarpitTemplate,
+    pack_bundle_tar_zst, AllowlistConfig, BundleDiff, BundleManifest, CelPolicyRule,
+    HoneyLootEntry, L0RuleSet, L0SignatureRule, RateLimitConfig, RuleBundle, TarpitTemplate,
 };
 pub use config::{AgentConfig, DefenseMode, PathLayout};
 pub use error::{MateSecError, Result};

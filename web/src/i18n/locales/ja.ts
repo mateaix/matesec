@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: '管理者トークン設定',
   authUnlockedMsg: 'このブラウザセッションに管理者トークンを保存しました。',
   authInvalidMsg: 'トークンが無効です — Hub が 401 を返しました。',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: '信頼ホワイトリスト',
+  allowlistSubtitle: '一致する IP/CIDR またはパスプレフィックスは L0–L3 検査をバイパスします（緊急停止は優先）。公開時に rules.yaml へ含まれます。',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'パスプレフィックス',
+  allowlistNotePlaceholder: 'メモ（例：社内VPN / K8sプローブ）',
+  allowlistAddBtn: '追加',
+  allowlistDeleteBtn: '削除',
+  allowlistEmpty: '登録されたエントリはありません',
+  allowlistColKind: '種別',
+  allowlistColValue: '値',
+  allowlistColNote: 'メモ',
+  allowlistAddedMsg: '保存しました。ルールパックを公開するとエッジへ反映されます。',
+  allowlistDeletedMsg: 'エントリを削除しました。',
 }
 
 

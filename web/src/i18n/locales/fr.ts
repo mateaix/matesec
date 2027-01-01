@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'Paramètres du jeton administrateur',
   authUnlockedMsg: 'Jeton enregistré pour cette session.',
   authInvalidMsg: 'Jeton invalide — le Hub a renvoyé 401 Unauthorized.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'Liste blanche de confiance',
+  allowlistSubtitle: 'Les plages IP/CIDR ou préfixes d’URL contournent L0–L3 (le coupe-circuit global reste prioritaire). Inclus dans rules.yaml à la publication.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'Préfixe de chemin',
+  allowlistNotePlaceholder: 'Note (ex. VPN corp. / sonde K8s)',
+  allowlistAddBtn: 'Ajouter',
+  allowlistDeleteBtn: 'Supprimer',
+  allowlistEmpty: 'Aucune entrée dans la liste blanche',
+  allowlistColKind: 'Type',
+  allowlistColValue: 'Valeur',
+  allowlistColNote: 'Note',
+  allowlistAddedMsg: 'Enregistré. Publiez le paquet pour le diffuser.',
+  allowlistDeletedMsg: 'Entrée supprimée.',
 }
 
 

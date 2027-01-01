@@ -86,6 +86,14 @@ export interface PolicyTemplateItem {
   description_zh: string
 }
 
+export interface AllowlistItem {
+  id: string
+  kind: 'ip' | 'path_prefix'
+  value: string
+  note: string
+  created_at_ms: number
+}
+
 export interface PolicyDryRunResult {
   ok: boolean
   matched: boolean
@@ -810,6 +818,9 @@ export interface TransportAdapter {
   publishPolicyBundle(version?: string): Promise<PolicyPublishResult>
   listPolicyTemplates(): Promise<PolicyTemplateItem[]>
   installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }>
+  listAllowlist(): Promise<AllowlistItem[]>
+  addAllowlistEntry(input: { kind: 'ip' | 'path_prefix'; value: string; note?: string }): Promise<{ ok: boolean; entry?: AllowlistItem; error?: string }>
+  deleteAllowlistEntry(id: string): Promise<{ ok: boolean }>
   listJoinTokens(): Promise<JoinTokenItem[]>
   createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult>
   revokeJoinToken(id: string): Promise<{ ok: boolean }>
@@ -1099,6 +1110,18 @@ export class TauriIpcAdapter implements TransportAdapter {
   async installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
     const r = await this.ensureRemote()
     return r ? r.installPolicyTemplate(id) : { ok: false, error: 'hub-only' }
+  }
+  async listAllowlist(): Promise<AllowlistItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listAllowlist() : []
+  }
+  async addAllowlistEntry(input: { kind: 'ip' | 'path_prefix'; value: string; note?: string }): Promise<{ ok: boolean; entry?: AllowlistItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.addAllowlistEntry(input) : { ok: false, error: 'hub-only' }
+  }
+  async deleteAllowlistEntry(id: string): Promise<{ ok: boolean }> {
+    const r = await this.ensureRemote()
+    return r ? r.deleteAllowlistEntry(id) : { ok: false }
   }
   async listJoinTokens(): Promise<JoinTokenItem[]> {
     const r = await this.ensureRemote()
@@ -1766,6 +1789,28 @@ export class HttpWsAdapter implements TransportAdapter {
 
   async installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
     const res = await this.apiFetch(`/api/v1/policies/templates/${encodeURIComponent(id)}/install`, { method: 'POST' })
+    return await res.json()
+  }
+
+  async listAllowlist(): Promise<AllowlistItem[]> {
+    const res = await this.apiFetch(`/api/v1/policies/allowlist`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.entries) ? data.entries : []
+  }
+
+  async addAllowlistEntry(input: { kind: 'ip' | 'path_prefix'; value: string; note?: string }): Promise<{ ok: boolean; entry?: AllowlistItem; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/policies/allowlist`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return await res.json()
+  }
+
+  async deleteAllowlistEntry(id: string): Promise<{ ok: boolean }> {
+    const res = await this.apiFetch(`/api/v1/policies/allowlist/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   }
 

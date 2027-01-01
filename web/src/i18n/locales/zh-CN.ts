@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: '管理员令牌设置',
   authUnlockedMsg: '管理员令牌已在当前浏览器会话生效。',
   authInvalidMsg: '令牌无效，Hub 返回 401 Unauthorized。',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: '可信放行白名单',
+  allowlistSubtitle: '命中的 IP/CIDR 或路径前缀将在 L0 直接放行（不影响全局熔断开关）；发布规则包时自动打包进 rules.yaml。',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: '路径前缀',
+  allowlistNotePlaceholder: '备注（如：公司办公网 / K8s 探针）',
+  allowlistAddBtn: '添加放行',
+  allowlistDeleteBtn: '删除',
+  allowlistEmpty: '暂无白名单条目',
+  allowlistColKind: '类型',
+  allowlistColValue: '匹配值',
+  allowlistColNote: '备注',
+  allowlistAddedMsg: '白名单已保存，点击“发布规则包”后下发至边缘节点。',
+  allowlistDeletedMsg: '白名单条目已移除。',
 }
 
 

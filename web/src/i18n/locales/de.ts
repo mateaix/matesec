@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'Admin-Token-Einstellungen',
   authUnlockedMsg: 'Admin-Token für diese Browser-Sitzung gespeichert.',
   authInvalidMsg: 'Ungültiges Token — Hub gab 401 Unauthorized zurück.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'Vertrauenswürdige Allowlist',
+  allowlistSubtitle: 'IP/CIDR-Bereiche oder Pfadpräfixe umgehen L0–L3 (Not-Aus gilt weiterhin). Wird beim Veröffentlichen in rules.yaml gepackt.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'Pfadpräfix',
+  allowlistNotePlaceholder: 'Notiz (z. B. Firmen-VPN / K8s-Probe)',
+  allowlistAddBtn: 'Hinzufügen',
+  allowlistDeleteBtn: 'Löschen',
+  allowlistEmpty: 'Noch keine Allowlist-Einträge',
+  allowlistColKind: 'Typ',
+  allowlistColValue: 'Wert',
+  allowlistColNote: 'Notiz',
+  allowlistAddedMsg: 'Gespeichert. Paket veröffentlichen, um es auszurollen.',
+  allowlistDeletedMsg: 'Eintrag entfernt.',
 }
 
 

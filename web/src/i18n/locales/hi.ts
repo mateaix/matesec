@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'एडमिन टोकन सेटिंग्स',
   authUnlockedMsg: 'इस ब्राउज़र सत्र के लिए एडमिन टोकन सहेजा गया।',
   authInvalidMsg: 'अमान्य टोकन — Hub ने 401 Unauthorized लौटाया।',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'विश्वसनीय अनुमत सूची',
+  allowlistSubtitle: 'मेल खाने वाले IP/CIDR या पथ उपसर्ग L0–L3 जाँच को छोड़ देते हैं (आपातकालीन रोक लागू रहती है)। प्रकाशन पर rules.yaml में पैक होता है।',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'पथ उपसर्ग',
+  allowlistNotePlaceholder: 'टिप्पणी (जैसे Corp VPN / K8s जांच)',
+  allowlistAddBtn: 'जोड़ें',
+  allowlistDeleteBtn: 'हटाएँ',
+  allowlistEmpty: 'अभी कोई प्रविष्टि नहीं',
+  allowlistColKind: 'प्रकार',
+  allowlistColValue: 'मान',
+  allowlistColNote: 'टिप्पणी',
+  allowlistAddedMsg: 'सहेजा गया। एज नोड्स पर लागू करने हेतु बंडल प्रकाशित करें।',
+  allowlistDeletedMsg: 'प्रविष्टि हटाई गई।',
 }
 
 

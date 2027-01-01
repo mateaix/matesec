@@ -116,11 +116,22 @@ fn default_severity() -> i32 {
     3
 }
 
+/// Optional L0 allowlist entries (exact IP, IPv4/IPv6 CIDR, or request path prefix).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AllowlistConfig {
+    #[serde(default)]
+    pub ips: Vec<String>,
+    #[serde(default)]
+    pub path_prefixes: Vec<String>,
+}
+
 /// Root document parsed from `rules.yaml`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct L0RuleSet {
     #[serde(default)]
     pub rate_limit: RateLimitConfig,
+    #[serde(default)]
+    pub allowlist: AllowlistConfig,
     #[serde(default)]
     pub rules: Vec<L0SignatureRule>,
 }

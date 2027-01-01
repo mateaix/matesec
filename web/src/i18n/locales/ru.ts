@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'Настройки токена администратора',
   authUnlockedMsg: 'Токен сохранён для текущей сессии браузера.',
   authInvalidMsg: 'Неверный токен — Hub вернул 401 Unauthorized.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'Доверенный список разрешений',
+  allowlistSubtitle: 'IP/CIDR и префиксы путей обходят проверку L0–L3 (глобальная блокировка сохраняется). Включается в rules.yaml при публикации.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'Префикс пути',
+  allowlistNotePlaceholder: 'Примечание (напр. VPN / проба K8s)',
+  allowlistAddBtn: 'Добавить',
+  allowlistDeleteBtn: 'Удалить',
+  allowlistEmpty: 'Записей пока нет',
+  allowlistColKind: 'Тип',
+  allowlistColValue: 'Значение',
+  allowlistColNote: 'Примечание',
+  allowlistAddedMsg: 'Сохранено. Опубликуйте пакет для отправки на узлы.',
+  allowlistDeletedMsg: 'Запись удалена.',
 }
 
 

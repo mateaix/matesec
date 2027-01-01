@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: 'Configuración del token de administrador',
   authUnlockedMsg: 'Token guardado para esta sesión del navegador.',
   authInvalidMsg: 'Token inválido — el Hub devolvió 401 Unauthorized.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: 'Lista blanca de confianza',
+  allowlistSubtitle: 'Las IP/CIDR o prefijos de ruta omiten la inspección L0–L3 (el corte global sigue activo). Se incluye en rules.yaml al publicar.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: 'Prefijo de ruta',
+  allowlistNotePlaceholder: 'Nota (ej. VPN corp. / sonda K8s)',
+  allowlistAddBtn: 'Añadir',
+  allowlistDeleteBtn: 'Eliminar',
+  allowlistEmpty: 'Sin entradas en la lista blanca',
+  allowlistColKind: 'Tipo',
+  allowlistColValue: 'Valor',
+  allowlistColNote: 'Nota',
+  allowlistAddedMsg: 'Guardado. Publica el paquete para enviarlo a los nodos.',
+  allowlistDeletedMsg: 'Entrada eliminada.',
 }
 
 

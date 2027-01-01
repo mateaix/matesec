@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import PolicyReloadCard from '../components/policy/PolicyReloadCard.vue'
 import ContainmentCard from '../components/policy/ContainmentCard.vue'
 import PolicyRulesCard from '../components/policy/PolicyRulesCard.vue'
+import AllowlistCard from '../components/policy/AllowlistCard.vue'
 import JoinTokensCard from '../components/policy/JoinTokensCard.vue'
 import AdminAuditCard from '../components/policy/AdminAuditCard.vue'
 import DesktopBridgeCard from '../components/policy/DesktopBridgeCard.vue'
@@ -13,6 +14,7 @@ import { useI18n } from '../i18n'
 import type {
   AdminAuditLogItem,
   AgentNodeItem,
+  AllowlistItem,
   BundleHistoryItem,
   JoinTokenItem,
   NodeStatus,
@@ -38,17 +40,20 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const rules = ref<PolicyRuleItem[]>([])
+const allowlist = ref<AllowlistItem[]>([])
 const tokens = ref<JoinTokenItem[]>([])
 const auditLogs = ref<AdminAuditLogItem[]>([])
 
 async function loadGovernance() {
   try {
-    const [r, tok, logs] = await Promise.all([
+    const [r, al, tok, logs] = await Promise.all([
       props.adapter.listPolicyRules(),
+      props.adapter.listAllowlist().catch(() => allowlist.value),
       props.adapter.listJoinTokens(),
       props.adapter.listAdminAuditLogs(50),
     ])
     rules.value = r
+    allowlist.value = al
     tokens.value = tok
     auditLogs.value = logs
   } catch {
@@ -107,6 +112,12 @@ onMounted(() => {
       :adapter="adapter"
       @changed="loadGovernance"
       @published="handlePublished"
+    />
+
+    <AllowlistCard
+      :entries="allowlist"
+      :adapter="adapter"
+      @changed="loadGovernance"
     />
 
     <FleetNodesCard

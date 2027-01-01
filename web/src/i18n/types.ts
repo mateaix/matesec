@@ -833,4 +833,19 @@ export interface Messages {
   authButtonTip: string
   authUnlockedMsg: string
   authInvalidMsg: string
+
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: string
+  allowlistSubtitle: string
+  allowlistKindIp: string
+  allowlistKindPath: string
+  allowlistNotePlaceholder: string
+  allowlistAddBtn: string
+  allowlistDeleteBtn: string
+  allowlistEmpty: string
+  allowlistColKind: string
+  allowlistColValue: string
+  allowlistColNote: string
+  allowlistAddedMsg: string
+  allowlistDeletedMsg: string
 }

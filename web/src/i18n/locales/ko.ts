@@ -751,6 +751,20 @@ const messages: Messages = {
   authButtonTip: '관리자 토큰 설정',
   authUnlockedMsg: '현재 브라우저 세션에 관리자 토큰이 저장되었습니다.',
   authInvalidMsg: '유효하지 않은 토큰입니다 — Hub가 401을 반환했습니다.',
+  // IP/CIDR & Path Allowlist
+  allowlistTitle: '신뢰 허용 목록',
+  allowlistSubtitle: '일치하는 IP/CIDR 또는 경로 접두사는 L0–L3 검사를 우회합니다(비상 차단은 유지). 배포 시 rules.yaml에 포함됩니다.',
+  allowlistKindIp: 'IP / CIDR',
+  allowlistKindPath: '경로 접두사',
+  allowlistNotePlaceholder: '메모 (예: 사내 VPN / K8s 프로브)',
+  allowlistAddBtn: '추가',
+  allowlistDeleteBtn: '삭제',
+  allowlistEmpty: '허용 항목이 없습니다',
+  allowlistColKind: '유형',
+  allowlistColValue: '값',
+  allowlistColNote: '메모',
+  allowlistAddedMsg: '저장되었습니다. 번들을 배포하면 엣지 노드에 적용됩니다.',
+  allowlistDeletedMsg: '항목이 삭제되었습니다.',
 }
 
 

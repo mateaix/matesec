@@ -10,6 +10,7 @@ use crate::normalize::normalize_for_inspection;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use matesec_core::{HoneyLootEntry, L0RuleSet, MateSecError, Result};
 use std::collections::BTreeSet;
+use std::net::IpAddr;
 
 /// Secret-file path hints that taint a session for cross-tool-chain detection.
 const SECRET_READ_HINTS: [&str; 9] = [
@@ -47,6 +48,59 @@ pub struct L0Outcome {
     pub read_secret_detected: bool,
 }
 
+#[derive(Debug, Clone)]
+enum IpAllowRule {
+    Exact(IpAddr),
+    V4Cidr { net: u32, mask: u32 },
+    V6Cidr { net: u128, mask: u128 },
+}
+
+impl IpAllowRule {
+    fn parse(raw: &str) -> Option<Self> {
+        let s = raw.trim();
+        if s.is_empty() {
+            return None;
+        }
+        if let Some((ip_part, bits_part)) = s.split_once('/') {
+            let ip: IpAddr = ip_part.trim().parse().ok()?;
+            let bits: u32 = bits_part.trim().parse().ok()?;
+            match ip {
+                IpAddr::V4(v4) if bits <= 32 => {
+                    let mask = if bits == 0 {
+                        0
+                    } else {
+                        u32::MAX << (32 - bits)
+                    };
+                    let net = u32::from(v4) & mask;
+                    Some(Self::V4Cidr { net, mask })
+                }
+                IpAddr::V6(v6) if bits <= 128 => {
+                    let mask = if bits == 0 {
+                        0
+                    } else {
+                        u128::MAX << (128 - bits)
+                    };
+                    let net = u128::from(v6) & mask;
+                    Some(Self::V6Cidr { net, mask })
+                }
+                _ => None,
+            }
+        } else {
+            let ip: IpAddr = s.parse().ok()?;
+            Some(Self::Exact(ip))
+        }
+    }
+
+    fn matches(&self, addr: IpAddr) -> bool {
+        match (self, addr) {
+            (Self::Exact(expected), actual) => *expected == actual,
+            (Self::V4Cidr { net, mask }, IpAddr::V4(v4)) => (u32::from(v4) & *mask) == *net,
+            (Self::V6Cidr { net, mask }, IpAddr::V6(v6)) => (u128::from(v6) & *mask) == *net,
+            _ => false,
+        }
+    }
+}
+
 /// Immutable compiled L0 fast filter stored inside `ArcSwap`.
 pub struct L0FastFilter {
     sig_ac: Option<AhoCorasick>,
@@ -54,6 +108,8 @@ pub struct L0FastFilter {
     honey_ac: Option<AhoCorasick>,
     honey_meta: Vec<HoneyMeta>,
     secret_ac: Option<AhoCorasick>,
+    allow_ips: Vec<IpAllowRule>,
+    allow_prefixes: Vec<String>,
     pub window_secs: u64,
     pub tarpit_rpm: u64,
     pub block_rpm: u64,
@@ -116,16 +172,52 @@ impl L0FastFilter {
             .build(SECRET_READ_HINTS)
             .ok();
 
+        let allow_ips = rule_set
+            .allowlist
+            .ips
+            .iter()
+            .filter_map(|raw| IpAllowRule::parse(raw))
+            .collect();
+        let allow_prefixes = rule_set
+            .allowlist
+            .path_prefixes
+            .iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+
         Ok(Self {
             sig_ac,
             sig_meta,
             honey_ac,
             honey_meta,
             secret_ac,
+            allow_ips,
+            allow_prefixes,
             window_secs: rule_set.rate_limit.window_secs,
             tarpit_rpm: rule_set.rate_limit.tarpit_rpm,
             block_rpm: rule_set.rate_limit.block_rpm,
         })
+    }
+
+    /// Return true if the source IP (exact or CIDR) or request path prefix matches the allowlist.
+    pub fn is_allowlisted(&self, source_ip: &str, path: &str) -> bool {
+        if !self.allow_prefixes.is_empty()
+            && self
+                .allow_prefixes
+                .iter()
+                .any(|prefix| path.starts_with(prefix.as_str()))
+        {
+            return true;
+        }
+        if !self.allow_ips.is_empty() {
+            if let Ok(ip) = source_ip.trim().parse::<IpAddr>() {
+                if self.allow_ips.iter().any(|rule| rule.matches(ip)) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Scan raw and de-obfuscated request text in linear passes.
@@ -209,5 +301,35 @@ impl L0FastFilter {
             honey_loot_ids: honey_ids.into_iter().collect(),
             read_secret_detected,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matesec_core::AllowlistConfig;
+
+    #[test]
+    fn allowlist_matches_exact_ip_cidr_and_path_prefix() {
+        let rs = L0RuleSet {
+            allowlist: AllowlistConfig {
+                ips: vec![
+                    "10.20.0.0/16".to_string(),
+                    "192.168.1.9".to_string(),
+                    "fd00::/16".to_string(),
+                ],
+                path_prefixes: vec!["/healthz".to_string(), "/metrics".to_string()],
+            },
+            ..Default::default()
+        };
+        let filter = L0FastFilter::compile(&rs, &[]).expect("compile filter");
+        assert!(filter.is_allowlisted("10.20.5.42", "/api/login"));
+        assert!(filter.is_allowlisted("192.168.1.9", "/api/secret"));
+        assert!(filter.is_allowlisted("fd00::abcd", "/mcp"));
+        assert!(filter.is_allowlisted("203.0.113.5", "/healthz"));
+        assert!(filter.is_allowlisted("203.0.113.5", "/metrics/prometheus"));
+        assert!(!filter.is_allowlisted("10.21.0.1", "/api/login"));
+        assert!(!filter.is_allowlisted("192.168.1.10", "/api/login"));
+        assert!(!filter.is_allowlisted("203.0.113.5", "/api/metrics"));
     }
 }
