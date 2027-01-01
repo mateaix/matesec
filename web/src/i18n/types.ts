@@ -671,4 +671,68 @@ export interface Messages {
   patrolDescApprovals: string
   patrolDescHeartbeat: string
   patrolDescStorageSlim: string
+
+  // Patrol Names, SSE Event Types, Titles & Summaries
+  patrolNameCircuit: string
+  patrolNameKillchain: string
+  patrolNameApprovals: string
+  patrolNameHeartbeat: string
+  patrolNameStorageSlim: string
+  evTypeStateChanged: string
+  evTypeBurstShed: string
+  evTypeRunQueued: string
+  evTypeWorkerPanic: string
+  evTypeCheckpointCreated: string
+  evTypeApprovalWaiting: string
+  evTypeRunCompleted: string
+  evTypeRunCancelled: string
+  evTypeApprovalResolved: string
+  evTypeRunResumed: string
+  evTypeCheckpointReverted: string
+  evTypeCircuitChanged: string
+  evTypePatrolTick: string
+  evTitleRuntimeStarted: string
+  evTitleRuntimePaused: string
+  evTitleRuntimeResumed: string
+  evTitlePoolScaled: string
+  evTitleBurstShed: string
+  evTitleQueued: string
+  evTitleQueuedAsync: string
+  evTitleWorkerPanic: string
+  evTitleCheckpointCreated: string
+  evTitleApprovalWaiting: string
+  evTitleRunStatus: string
+  evTitleRunCancelled: string
+  evTitleApprovalStatus: string
+  evTitleRunResumed: string
+  evTitleCheckpointReverted: string
+  evTitleCircuitOpened: string
+  evTitleCircuitRestored: string
+  evTitleAutoRecovered: string
+  evTitleStorageSlimDone: string
+  evDetailWaitingSweep: string
+  evDetailAllCircuitsHealthy: string
+  evDetailAutoRecoveredCircuits: string
+  evDetailCircuitsCooling: string
+  evDetailKillchainWarn: string
+  evDetailKillchainScanned: string
+  evDetailApprovalsAging: string
+  evDetailApprovalsOk: string
+  evDetailHeartbeats: string
+  evDetailStorageSlimDb: string
+  evDetailStorageSlimWal: string
+  evDetailBooted: string
+  evDetailPausedByOp: string
+  evDetailResumedPool: string
+  evDetailScaledWorkers: string
+  evDetailPatrolRestoredCircuit: string
+  evDetailRouteRestored: string
+  evDetailRevertedCp: string
+  evDetailApprovalPaused: string
+  evDetailRunMetrics: string
+  evDetailCancelledOn: string
+  evDetailCancelledParen: string
+  evDetailBurstExceeded: string
+  evDetailApprovedBy: string
+  evDetailCheckpointOn: string
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Clock, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { useI18n } from '../../i18n'
+import { formatPatrolName, formatPatrolSummary } from '../../utils/runtimeI18n'
 import type { PatrolJobItem } from '../../transport/adapter'
 
 defineProps<{
@@ -74,7 +75,7 @@ function patrolDesc(job: PatrolJobItem): string {
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-[13.5px] font-semibold" style="color: var(--text-primary)">
-                {{ job.name }}
+                {{ formatPatrolName(t, job) }}
               </span>
               <el-tag size="small" :type="statusType(job.last_status)" effect="light">
                 {{ patrolStatusLabel(job.last_status) }}
@@ -99,7 +100,7 @@ function patrolDesc(job: PatrolJobItem): string {
           class="px-2.5 py-2 rounded-lg border text-[11.5px] mb-3"
           style="background-color: var(--bg-subtle); border-color: var(--border-hairline); color: var(--text-primary)"
         >
-          {{ job.last_summary || '—' }}
+          {{ formatPatrolSummary(t, job.last_summary) }}
         </div>
 
         <div class="flex items-center justify-between gap-2 flex-wrap">

@@ -11,6 +11,7 @@ import {
   Warning,
 } from '@element-plus/icons-vue'
 import { useI18n } from '../../i18n'
+import { formatEventDetail, formatEventTitle, formatEventType } from '../../utils/runtimeI18n'
 import HarnessHealthCard from './HarnessHealthCard.vue'
 import HarnessPatrolsPanel from './HarnessPatrolsPanel.vue'
 import type {
@@ -580,10 +581,10 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <el-tag size="small" :type="eventTagType(ev.severity)" effect="plain">
-                      {{ ev.type }}
+                      {{ formatEventType(t, ev.type) }}
                     </el-tag>
                     <span class="font-medium truncate" style="color: var(--text-primary)">
-                      {{ ev.title }}
+                      {{ formatEventTitle(t, ev) }}
                     </span>
                   </div>
                   <span class="tabular-nums shrink-0" style="color: var(--text-muted)">
@@ -591,7 +592,7 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
                   </span>
                 </div>
                 <div class="truncate font-mono-tech" style="color: var(--text-secondary)">
-                  {{ ev.detail }}
+                  {{ formatEventDetail(t, ev.detail) }}
                 </div>
               </div>
             </div>

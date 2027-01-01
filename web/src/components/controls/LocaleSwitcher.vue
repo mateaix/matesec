@@ -18,6 +18,9 @@ function onCommand(code: string | number | object) {
   <el-dropdown
     trigger="click"
     placement="bottom-end"
+    popper-class="soc-locale-popper"
+    :show-timeout="0"
+    :hide-timeout="0"
     @command="onCommand"
   >
     <button

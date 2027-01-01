@@ -635,25 +635,74 @@ body {
 }
 
 /* Solid opaque backgrounds for dropdown/select poppers so underlying text never bleeds through */
+.soc-locale-popper,
 .el-popper.el-dropdown__popper,
 .el-popper.el-select__popper {
-  background-color: var(--bg-surface) !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
   border: 1px solid var(--border-strong) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 3000 !important;
   box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.18), 0 4px 10px -4px rgba(15, 23, 42, 0.1) !important;
 }
 
+.soc-locale-popper,
+.soc-locale-popper.el-zoom-in-top-enter-active,
+.soc-locale-popper.el-zoom-in-top-leave-active {
+  transition: none !important;
+  opacity: 1 !important;
+}
+
+.soc-locale-popper .el-scrollbar,
+.soc-locale-popper .el-scrollbar__wrap,
+.soc-locale-popper .el-dropdown__list,
+.soc-locale-popper .el-dropdown-menu,
+.el-popper.el-dropdown__popper .el-scrollbar,
+.el-popper.el-dropdown__popper .el-scrollbar__wrap,
+.el-popper.el-dropdown__popper .el-dropdown__list,
+.el-dropdown-menu,
+.el-dropdown-menu__item:not(:hover):not(:focus) {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+}
+
+.el-popper.el-dropdown__popper.is-light > .el-popper__arrow::before,
+.soc-locale-popper.is-light > .el-popper__arrow::before {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+}
+
+:root.dark .soc-locale-popper,
 :root.dark .el-popper.el-dropdown__popper,
 :root.dark .el-popper.el-select__popper {
+  background: #131f35 !important;
+  background-color: #131f35 !important;
   box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.65), 0 4px 12px -4px rgba(0, 0, 0, 0.45) !important;
 }
 
-.el-dropdown-menu {
-  background-color: var(--bg-surface) !important;
+:root.dark .soc-locale-popper .el-scrollbar,
+:root.dark .soc-locale-popper .el-scrollbar__wrap,
+:root.dark .soc-locale-popper .el-dropdown__list,
+:root.dark .soc-locale-popper .el-dropdown-menu,
+:root.dark .el-popper.el-dropdown__popper .el-scrollbar,
+:root.dark .el-popper.el-dropdown__popper .el-scrollbar__wrap,
+:root.dark .el-popper.el-dropdown__popper .el-dropdown__list,
+:root.dark .el-dropdown-menu,
+:root.dark .el-dropdown-menu__item:not(:hover):not(:focus) {
+  background: #131f35 !important;
+  background-color: #131f35 !important;
 }
 
-/* Prevent RTL topbar quick-jump label from colliding with longer Arabic nav items on 1280px viewports */
+:root.dark .el-popper.el-dropdown__popper.is-light > .el-popper__arrow::before,
+:root.dark .soc-locale-popper.is-light > .el-popper__arrow::before {
+  background: #131f35 !important;
+  background-color: #131f35 !important;
+}
+
+/* Keep topbar quick-jump trigger compact on <=1380px viewports for longer non-CJK locales (en/ar/de/fr/ru/es/pt/hi) */
 @media (max-width: 1380px) {
-  [dir="rtl"] .search-trigger-text {
+  html:not([lang^="zh"]):not([lang="ja"]):not([lang="ko"]) .search-trigger-text {
     display: none;
   }
 }
