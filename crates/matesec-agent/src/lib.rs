@@ -20,6 +20,7 @@ pub mod runtime_exec;
 pub mod skills;
 pub mod slm_catalog;
 pub mod team;
+pub mod watchdog;
 
 pub use alerts::{format_alert_payload, AlertChannelKind, AlertConfig, AlertDispatcher};
 pub use compaction::{compact_turns, CompactionPolicy, CompactionResult, ContextTurn};
@@ -50,3 +51,4 @@ pub use runtime_exec::{
 pub use skills::{DefenseSkill, SkillContext, SkillRegistry, SkillReport};
 pub use slm_catalog::{builtin_security_slms, SecuritySlmSpec, SlmActiveConfig, SlmRegistryStore};
 pub use team::{builtin_teams, IncidentPlaybookReport, SecurityTeamCoordinator, SecurityTeamProfile, TeamStore};
+pub use watchdog::{AgentWatchdog, WatchdogSnapshot, WatchdogState};

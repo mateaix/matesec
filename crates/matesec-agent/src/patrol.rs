@@ -2,9 +2,11 @@
 
 use crate::memory::ThreatMemoryStore;
 use crate::skills::{SkillContext, SkillRegistry};
+use crate::watchdog::AgentWatchdog;
 use matesec_core::Result;
 use matesec_storage::AuditStore;
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Execute one synchronous patrol cycle: hunt threats and reinforce ThreatMemory.
@@ -42,6 +44,7 @@ pub async fn spawn_patrol_loop<S>(
     S: Future<Output = ()> + Send,
 {
     let secs = interval_secs.max(5);
+    let watchdog = Arc::new(AgentWatchdog::default());
     let mut ticker = tokio::time::interval(Duration::from_secs(secs));
     // Skip immediate tick so boot stays clean.
     ticker.tick().await;
@@ -54,8 +57,18 @@ pub async fn spawn_patrol_loop<S>(
                 break;
             }
             _ = ticker.tick() => {
-                if let Err(err) = run_patrol_cycle(&store, &memory) {
-                    tracing::warn!(error = %err, "patrol cycle error");
+                match run_patrol_cycle(&store, &memory) {
+                    Ok(_) => {
+                        watchdog.record_success();
+                        if let Ok(stats) = store.storage_stats() {
+                            watchdog.set_storage_pressure(stats.db_bytes + stats.wal_bytes > 256 * 1024 * 1024);
+                        }
+                    }
+                    Err(err) => {
+                        let backoff_ms = watchdog.record_failure();
+                        tracing::warn!(error = %err, backoff_ms, "patrol cycle error");
+                        tokio::time::sleep(Duration::from_millis(backoff_ms.min(secs * 1000))).await;
+                    }
                 }
             }
         }
