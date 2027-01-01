@@ -556,4 +556,52 @@ export interface Messages {
   runtimeRolledBackMsg: string
   runtimeCircuitTrippedMsg: string
   runtimeCircuitResetMsg: string
+
+  // P0 #2 Cross-tool Stateful Kill-Chain & Agentic Behavioral Fingerprinting
+  tabKillChain: string
+  kcTitle: string
+  kcSubtitle: string
+  kcKpiTracked: string
+  kcKpiActive: string
+  kcKpiAutonomous: string
+  kcKpiIsolated: string
+  kcScenarioSlowExfil: string
+  kcScenarioPrivEsc: string
+  kcScenarioSwarmProbe: string
+  kcScenarioBenignHuman: string
+  kcGraphTitle: string
+  kcFpTitle: string
+  kcSessionsTitle: string
+  kcPhaseRecon: string
+  kcPhaseSecretAccess: string
+  kcPhaseTransform: string
+  kcPhasePrivilegeExec: string
+  kcPhaseExfiltration: string
+  kcPhasePersistence: string
+  kcClassHuman: string
+  kcClassCopilot: string
+  kcClassAutonomous: string
+  kcClassSwarm: string
+  kcBotScoreLabel: string
+  kcMeanIntervalLabel: string
+  kcIntervalCvLabel: string
+  kcAvgEntropyLabel: string
+  kcRetriesLabel: string
+  kcCadenceRobotic: string
+  kcCadenceHuman: string
+  kcTaintedTag: string
+  kcCleanTag: string
+  kcIsolatedTag: string
+  kcIsolateBtn: string
+  kcResetBtn: string
+  kcNoRuleMatch: string
+  kcColCalls: string
+  kcColBotScore: string
+  kcColClass: string
+  kcColHighestPhase: string
+  kcColChains: string
+  kcSimulatedMsg: string
+  kcIsolatedMsg: string
+  kcResetMsg: string
+  kcEmptySessions: string
 }

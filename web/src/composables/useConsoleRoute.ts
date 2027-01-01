@@ -1,11 +1,12 @@
 import type { ConsoleView } from '../components/layout/sidebar/types'
 
-export type StudioTab = 'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'
+export type StudioTab = 'experts' | 'models' | 'harness' | 'killchain' | 'mcp-slm' | 'vendors'
 
 const VALID_STUDIO_TABS: readonly StudioTab[] = [
   'experts',
   'models',
   'harness',
+  'killchain',
   'mcp-slm',
   'vendors',
 ]

@@ -385,6 +385,76 @@ export interface ProviderCircuitItem {
   cooldown_until_ms: number
 }
 
+export interface KillChainEdgeItem {
+  session_id: string
+  step_index: number
+  timestamp_ms: number
+  tool: string
+  path: string
+  phase: string
+  tainted: boolean
+  entropy: number
+  action: string
+}
+
+export interface KillChainRuleMatchItem {
+  chain_id: string
+  name: string
+  severity: number
+  phases_hit: string[]
+  mitre_tactic: string
+  mitre_technique: string
+  owasp_llm: string
+  risk_boost: number
+  recommended_action: string
+  isolate_session: boolean
+}
+
+export interface KillChainSessionItem {
+  session_id: string
+  classification: 'human_likely' | 'assisted_copilot' | 'autonomous_agent' | 'adversarial_swarm' | string
+  bot_score: number
+  call_count: number
+  distinct_tools: number
+  mean_interval_ms: number
+  interval_cv: number
+  avg_entropy: number
+  retry_after_block_count: number
+  last_blocked: boolean
+  tainted: boolean
+  isolated: boolean
+  highest_phase: string
+  active_chains: string[]
+  matched_rule?: KillChainRuleMatchItem | null
+  risk_score: number
+  last_checkpoint_id?: string
+  updated_at_ms: number
+  edges: KillChainEdgeItem[]
+}
+
+export interface KillChainSummaryItem {
+  tracked_sessions: number
+  active_killchains: number
+  autonomous_agents: number
+  isolated_sessions: number
+}
+
+export interface KillChainIngestInput {
+  session_id: string
+  tool: string
+  path?: string
+  args?: string
+  secret_hint?: boolean
+  timestamp_ms?: number
+}
+
+export interface KillChainSimulateResult {
+  scenario?: string
+  session: KillChainSessionItem
+  matched_rule?: KillChainRuleMatchItem | null
+  checkpoint_id?: string
+}
+
 export interface RuntimeSummaryItem {
   total_runs: number
   avg_reflex_us: number
@@ -531,6 +601,14 @@ export interface TransportAdapter {
   resolveHarnessApproval(id: string, decision: 'approve' | 'reject', decidedBy?: string): Promise<{ ok: boolean; approval: PendingApprovalItem; checkpoint?: ActionCheckpointItem }>
   tripFailoverCircuit(providerId?: string, statusCode?: number, reason?: string): Promise<{ ok: boolean; active_route: string; failover_active: boolean }>
   resetFailoverCircuit(providerId?: string): Promise<{ ok: boolean; active_route: string; failover_active: boolean }>
+
+  // P0 #2 Cross-tool Stateful Kill-Chain & Agentic Behavioral Fingerprinting
+  getKillChainSummary(): Promise<KillChainSummaryItem>
+  listKillChainSessions(limit?: number): Promise<KillChainSessionItem[]>
+  simulateKillChain(scenario: 'slow-exfil' | 'priv-esc' | 'swarm-probe' | 'benign-human'): Promise<KillChainSimulateResult>
+  ingestKillChainStep(input: KillChainIngestInput): Promise<KillChainSimulateResult>
+  isolateKillChainSession(sessionId: string): Promise<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }>
+  resetKillChainSession(sessionId: string): Promise<{ ok: boolean }>
 }
 
 interface TauriWindow extends Window {
@@ -682,6 +760,15 @@ export class TauriIpcAdapter implements TransportAdapter {
   async resolveHarnessApproval(): Promise<{ ok: boolean; approval: PendingApprovalItem; checkpoint?: ActionCheckpointItem }> { throw new Error('hub-only') }
   async tripFailoverCircuit(): Promise<{ ok: boolean; active_route: string; failover_active: boolean }> { throw new Error('hub-only') }
   async resetFailoverCircuit(): Promise<{ ok: boolean; active_route: string; failover_active: boolean }> { throw new Error('hub-only') }
+
+  async getKillChainSummary(): Promise<KillChainSummaryItem> {
+    return { tracked_sessions: 0, active_killchains: 0, autonomous_agents: 0, isolated_sessions: 0 }
+  }
+  async listKillChainSessions(): Promise<KillChainSessionItem[]> { return [] }
+  async simulateKillChain(): Promise<KillChainSimulateResult> { throw new Error('hub-only') }
+  async ingestKillChainStep(): Promise<KillChainSimulateResult> { throw new Error('hub-only') }
+  async isolateKillChainSession(): Promise<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }> { throw new Error('hub-only') }
+  async resetKillChainSession(): Promise<{ ok: boolean }> { throw new Error('hub-only') }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -1118,6 +1205,47 @@ export class HttpWsAdapter implements TransportAdapter {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider_id: providerId ?? '' }),
       },
+    )
+  }
+
+  async getKillChainSummary(): Promise<KillChainSummaryItem> {
+    return this.requestJson<KillChainSummaryItem>('/api/v1/killchain/summary')
+  }
+
+  async listKillChainSessions(limit = 30): Promise<KillChainSessionItem[]> {
+    const data = await this.requestJson<{ sessions?: KillChainSessionItem[] }>(
+      `/api/v1/killchain/sessions?limit=${limit}`,
+    )
+    return Array.isArray(data.sessions) ? data.sessions : []
+  }
+
+  async simulateKillChain(scenario: 'slow-exfil' | 'priv-esc' | 'swarm-probe' | 'benign-human'): Promise<KillChainSimulateResult> {
+    return this.requestJson<KillChainSimulateResult>('/api/v1/killchain/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario }),
+    })
+  }
+
+  async ingestKillChainStep(input: KillChainIngestInput): Promise<KillChainSimulateResult> {
+    return this.requestJson<KillChainSimulateResult>('/api/v1/killchain/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  }
+
+  async isolateKillChainSession(sessionId: string): Promise<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }> {
+    return this.requestJson<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }>(
+      `/api/v1/killchain/sessions/${encodeURIComponent(sessionId)}/isolate`,
+      { method: 'POST' },
+    )
+  }
+
+  async resetKillChainSession(sessionId: string): Promise<{ ok: boolean }> {
+    return this.requestJson<{ ok: boolean }>(
+      `/api/v1/killchain/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
     )
   }
 }
