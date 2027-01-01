@@ -18,6 +18,7 @@ mod ecosystem_commands;
 mod hub_sync;
 mod i18n;
 mod repl;
+mod runtime_commands;
 mod state;
 mod studio_commands;
 mod tui;
@@ -663,6 +664,93 @@ enum HarnessCommands {
         #[arg(long, default_value_t = false)]
         json: bool,
     },
+    /// Execute the 5-stage dual-track Rapid-Response Harness runtime
+    Respond {
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        tool: Option<String>,
+        #[arg(long)]
+        payload: Option<String>,
+        #[arg(long)]
+        session_id: Option<String>,
+        #[arg(long, default_value = "smart")]
+        hitl_mode: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// List persisted Rapid-Response Harness execution runs
+    Runs {
+        #[arg(long, default_value_t = 15)]
+        limit: usize,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// List HITL approval queue items
+    Approvals {
+        #[arg(long, default_value_t = false)]
+        pending: bool,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Approve a pending high-blast-radius HITL action
+    Approve {
+        id: String,
+        #[arg(long, default_value = "cli-operator")]
+        by: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Reject a pending HITL action
+    Reject {
+        id: String,
+        #[arg(long, default_value = "cli-operator")]
+        by: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// List atomic reversible containment checkpoints
+    Checkpoints {
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Roll back a reversible containment checkpoint
+    Rollback {
+        id: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Inspect, trip, or reset LLM provider failover circuit breakers
+    Failover {
+        #[arg(long)]
+        trip: Option<String>,
+        #[arg(long)]
+        status_code: Option<u16>,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        reset: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1017,6 +1105,56 @@ async fn run(cli: Cli) -> Result<()> {
                 cmd,
                 repeats,
                 tokens,
+                json,
+            ),
+            HarnessCommands::Respond {
+                preset,
+                tool,
+                payload,
+                session_id,
+                hitl_mode,
+                db,
+                json,
+            } => runtime_commands::cmd_harness_respond(
+                resolve_db(db),
+                preset,
+                tool,
+                payload,
+                session_id,
+                hitl_mode,
+                json,
+            ),
+            HarnessCommands::Runs { limit, db, json } => {
+                runtime_commands::cmd_harness_runs(resolve_db(db), limit, json)
+            }
+            HarnessCommands::Approvals { pending, db, json } => {
+                runtime_commands::cmd_harness_approvals(resolve_db(db), pending, json)
+            }
+            HarnessCommands::Approve { id, by, db, json } => {
+                runtime_commands::cmd_harness_resolve(resolve_db(db), id, true, by, json)
+            }
+            HarnessCommands::Reject { id, by, db, json } => {
+                runtime_commands::cmd_harness_resolve(resolve_db(db), id, false, by, json)
+            }
+            HarnessCommands::Checkpoints { limit, db, json } => {
+                runtime_commands::cmd_harness_checkpoints(resolve_db(db), limit, json)
+            }
+            HarnessCommands::Rollback { id, db, json } => {
+                runtime_commands::cmd_harness_rollback(resolve_db(db), id, json)
+            }
+            HarnessCommands::Failover {
+                trip,
+                status_code,
+                reason,
+                reset,
+                db,
+                json,
+            } => runtime_commands::cmd_harness_failover(
+                resolve_db(db),
+                trip,
+                status_code,
+                reason,
+                reset,
                 json,
             ),
         },

@@ -71,11 +71,10 @@ impl ModelFailoverCircuit {
             Ok(())
         };
 
-        let mut primary_err = String::new();
-        match is_healthy(&pool.primary) {
+        let primary_err = match is_healthy(&pool.primary) {
             Ok(()) => return (pool.primary.clone(), false, "primary healthy".to_string()),
-            Err(reason) => primary_err = reason,
-        }
+            Err(reason) => reason,
+        };
 
         for fb in &pool.fallback_chain {
             if is_healthy(fb).is_ok() {
