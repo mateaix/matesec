@@ -12,6 +12,7 @@ pub mod connectors;
 pub mod experts;
 pub mod fusion;
 pub mod harness;
+pub mod loop_guard;
 pub mod memory;
 pub mod models;
 pub mod patrol;
@@ -33,6 +34,7 @@ pub use harness::{
     HarnessStore, HarnessTrace, HarnessTraceStep, RetryBudget, RuntimeLimitsConfig,
     ToolGuardAction, ToolGuardRule,
 };
+pub use loop_guard::{full_jitter_backoff_ms, LoopVerdict, ToolLoopGuard};
 pub use memory::{ThreatMemoryEntry, ThreatMemoryStore};
 pub use models::{
     builtin_provider_presets, mask_secret, probe_provider, ActiveModelPool, ModelConfigStore,
