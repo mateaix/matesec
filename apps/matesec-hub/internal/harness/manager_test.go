@@ -135,3 +135,45 @@ func TestManagerCancelRunAndPatrolCircuitRecovery(t *testing.T) {
 		t.Fatalf("expected expired circuit recovered/removed, got %+v", circuits)
 	}
 }
+
+func TestManagerPanicRecoveryBurstShedAndHealth(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+
+	mgr := NewManager(st, Callbacks{
+		Evaluate: func(toolName, payload, sessionID string) EvaluationResult {
+			if toolName == "boom" {
+				panic("simulated worker panic")
+			}
+			return EvaluationResult{RiskScore: 10, Action: "allow", HarnessOutcome: "allowed"}
+		},
+	})
+	mgr.Start(context.Background())
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		mgr.Stop(ctx)
+	}()
+
+	if _, err := mgr.SubmitSync(context.Background(), RespondInput{SessionID: "s-panic", ToolName: "boom"}); err == nil {
+		t.Fatalf("expected error from recovered panic")
+	}
+
+	shed := 0
+	for i := 0; i < 12; i++ {
+		if _, err := mgr.SubmitSync(context.Background(), RespondInput{SessionID: "s-flood", ToolName: "ok"}); errors.Is(err, ErrBurstShed) {
+			shed++
+		}
+	}
+	if shed == 0 {
+		t.Fatalf("expected burst shedding after %d req/s", burstLimitPerSec)
+	}
+
+	health := mgr.HealthSnapshot()
+	if health.PanicRecoveries != 1 || health.BurstShedCount == 0 || health.TotalSamples == 0 || health.Goroutines == 0 {
+		t.Fatalf("unexpected health snapshot: %+v", health)
+	}
+}

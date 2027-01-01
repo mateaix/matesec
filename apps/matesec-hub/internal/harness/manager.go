@@ -29,6 +29,11 @@ var ErrRuntimePaused = errors.New("harness runtime is paused")
 // ErrQueueFull is returned when the bounded worker queue cannot accept more jobs.
 var ErrQueueFull = errors.New("harness runtime queue is full")
 
+// ErrBurstShed is returned when a single session exceeds the 1s burst ceiling.
+var ErrBurstShed = errors.New("session burst rate exceeded")
+
+const burstLimitPerSec = 8
+
 // RuntimeEvent is pushed to SSE subscribers and stored in the recent event ring buffer.
 type RuntimeEvent struct {
 	EventID     string         `json:"event_id"`
@@ -132,9 +137,14 @@ type Manager struct {
 	eventRing      []RuntimeEvent
 	eventSeq       atomic.Int64
 	runSeq         atomic.Int64
-	totalDispatch  atomic.Int64
-	totalComplete  atomic.Int64
-	totalCancelled atomic.Int64
+	totalDispatch   atomic.Int64
+	totalComplete   atomic.Int64
+	totalCancelled  atomic.Int64
+	panicRecoveries atomic.Int64
+	burstShedCount  atomic.Int64
+	latencyHist     latencyHistogram
+	burstMu         sync.Mutex
+	sessionBursts   map[string][]int64
 
 	jobCh     chan *workItem
 	scaleDown chan struct{}
@@ -167,6 +177,7 @@ func NewManager(st *store.Store, cb Callbacks) *Manager {
 		activeRuns:   make(map[string]*activeEntry),
 		subscribers:  make(map[int]chan RuntimeEvent),
 		eventRing:    make([]RuntimeEvent, 0, eventRingSize),
+		sessionBursts: make(map[string][]int64),
 		jobCh:        make(chan *workItem, queueCapacity),
 		scaleDown:    make(chan struct{}, maxWorkers),
 		doneCh:       make(chan struct{}),
@@ -473,6 +484,16 @@ func (m *Manager) prepareWorkItem(ctx context.Context, req RespondInput, syncRes
 		return nil, ErrRuntimePaused
 	}
 	req = normalizeInput(req)
+	if !m.allowSessionBurst(req.SessionID) {
+		m.burstShedCount.Add(1)
+		m.publish(RuntimeEvent{
+			Type:     "burst_shed",
+			Title:    "Session burst shed",
+			Detail:   fmt.Sprintf("session=%s exceeded %d req/s", req.SessionID, burstLimitPerSec),
+			Severity: "warning",
+		})
+		return nil, ErrBurstShed
+	}
 	runID := fmt.Sprintf("run-%d-%d", time.Now().UnixMilli(), m.runSeq.Add(1))
 	baseCtx := rootCtx
 	if baseCtx == nil {
@@ -562,7 +583,7 @@ func (m *Manager) setActiveStage(runID, stage string) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) executeItem(item *workItem) (store.HarnessRunRecord, error) {
+func (m *Manager) executeItem(item *workItem) (rec store.HarnessRunRecord, err error) {
 	started := time.Now()
 	now := started.UnixMilli()
 	req := item.req
@@ -581,6 +602,18 @@ func (m *Manager) executeItem(item *workItem) (store.HarnessRunRecord, error) {
 	}
 	m.mu.Unlock()
 	defer func() {
+		if r := recover(); r != nil {
+			m.panicRecoveries.Add(1)
+			err = fmt.Errorf("worker panic recovered: %v", r)
+			m.publish(RuntimeEvent{
+				Type:     "worker_panic_recovered",
+				RunID:    runID,
+				Title:    "Worker panic recovered",
+				Detail:   fmt.Sprintf("session=%s err=%v", req.SessionID, r),
+				Severity: "critical",
+			})
+		}
+		m.latencyHist.Observe(time.Since(started).Microseconds())
 		item.cancel()
 		m.mu.Lock()
 		delete(m.activeRuns, runID)
@@ -766,7 +799,7 @@ func (m *Manager) executeItem(item *workItem) (store.HarnessRunRecord, error) {
 		LatencyUs: time.Since(s5).Microseconds(),
 	})
 
-	rec := store.HarnessRunRecord{
+	rec = store.HarnessRunRecord{
 		RunID:            runID,
 		CreatedAtMs:      now,
 		ScenarioID:       req.ScenarioID,
@@ -1160,6 +1193,52 @@ func (m *Manager) executePatrol(job store.PatrolJobRecord) (*store.PatrolJobReco
 		Data:     map[string]any{"job_id": job.ID, "status": status},
 	})
 	return updated, err
+}
+
+func (m *Manager) allowSessionBurst(sessionID string) bool {
+	now := time.Now().UnixMilli()
+	cutoff := now - 1000
+	m.burstMu.Lock()
+	defer m.burstMu.Unlock()
+	if len(m.sessionBursts) > 512 {
+		for k, ts := range m.sessionBursts {
+			if len(ts) == 0 || ts[len(ts)-1] < cutoff {
+				delete(m.sessionBursts, k)
+			}
+		}
+	}
+	prev := m.sessionBursts[sessionID]
+	kept := prev[:0]
+	for _, t := range prev {
+		if t >= cutoff {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= burstLimitPerSec {
+		m.sessionBursts[sessionID] = kept
+		return false
+	}
+	m.sessionBursts[sessionID] = append(kept, now)
+	return true
+}
+
+// HealthSnapshot returns lock-free latency percentiles, Go runtime memory, resilience counters, and storage health.
+func (m *Manager) HealthSnapshot() RuntimeHealth {
+	p50, p95, p99, maxUs, total := m.latencyHist.Percentiles()
+	goroutines, heapMB, numGC := captureGoMem()
+	return RuntimeHealth{
+		P50Us:           p50,
+		P95Us:           p95,
+		P99Us:           p99,
+		MaxUs:           maxUs,
+		TotalSamples:    total,
+		Goroutines:      goroutines,
+		HeapAllocMB:     heapMB,
+		NumGC:           numGC,
+		PanicRecoveries: m.panicRecoveries.Load(),
+		BurstShedCount:  m.burstShedCount.Load(),
+		Storage:         m.store.GetStorageHealth(),
+	}
 }
 
 func ternarySeverity(cond bool, a, b string) string {
