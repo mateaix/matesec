@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matesec-agent
+  labels:
+    app: matesec-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: matesec-agent
+  template:
+    metadata:
+      labels:
+        app: matesec-agent
+    spec:
+      containers:
+        - name: matesec-agent
+          image: ghcr.io/mateaix/matesec-agent:latest
+          args:
+            - "up"
+            - "--listen"
+            - "0.0.0.0:18080"
+            - "--upstream"
+            - "http://your-upstream-service:8080"
+            - "--bundle"
+            - "/app/bundles/default"
+            - "--hub"
+            - "http://matesec-hub:9443"
+          ports:
+            - name: proxy
+              containerPort: 18080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: matesec-agent
+  labels:
+    app: matesec-agent
+spec:
+  selector:
+    app: matesec-agent
+  ports:
+    - name: proxy
+      port: 18080
+      targetPort: proxy

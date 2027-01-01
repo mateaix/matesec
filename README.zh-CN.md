@@ -68,8 +68,32 @@ bash demo/run_demo.sh
 
 ## 实测性能基准
 
-- **Rust 数据面（5,000 请求持续压测）**：均值 **`42 µs`** · P50 **`50 µs`** · P95 **`100 µs`** · P99 **`100 µs`**，LRU 淘汰自动保护已隔离高危会话。
+一条命令即可在本地复现（零外部依赖，甚至在 debug 构建下）：
+
+```text
+$ matesec-cli bench --requests 5000
+MateSec Data-Plane Benchmark (bundles/default)
+------------------------------------------------------------
+  Requests   : 5000
+  Total Time : 164.78 ms
+  Throughput : 30344 req/s
+  Latency    : avg=31.9µs  p50=35µs  p95=54µs  p99=60µs  max=1353µs
+  Actions    : allow=736  warn=128  tarpit=4104  block=32
+------------------------------------------------------------
+  Zero GPU · Zero external API · Zero-panic Rust funnel
+```
+
 - **Go 管控面（`BenchmarkManagerSubmitSync-14`）**：**`61 µs/op`** · **`4.8 KB/op`** · 常驻堆内存 **`~10 MB`**，内置 24×7 巡检与 SQLite WAL 自动瘦身。
+
+---
+
+## 生产部署、监控与鉴权
+
+- **Prometheus 监控**：内置 `GET /metrics` 指标端点（配置参考 [deploy/prometheus.yml](deploy/prometheus.yml)）。
+- **Kubernetes 探针与清单**：内置 `/healthz`、`/readyz`，提供开箱即用 [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml) 与 [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml)。
+- **可选管理面鉴权**：启动 Hub 时传入 `--admin-token <secret>` 或环境变量 `MATESEC_ADMIN_TOKEN`，以常量时间 Bearer / `X-MateSec-Token` 保护策略、令牌、审计与节点指令接口。
+- **企业规则模板库**：控制台 `/policies` 支持一键导入 6 套 `cel-go` 预校验实战模板（SQL 注入、路径穿越、后台爆破、SSRF、敏感数据外发、危险 Shell）。
+- **参与贡献**：详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 

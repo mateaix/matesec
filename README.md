@@ -69,10 +69,34 @@ bash demo/run_demo.sh
 
 ## Measured Benchmarks
 
-- **Rust Data Plane (5,000-request sustained stress test, zero-panic release/debug engine)**:
-  - Average: **`42 µs`** · p50: **`50 µs`** · p95: **`100 µs`** · p99: **`100 µs`** · LRU eviction keeps isolated sessions intact.
-- **Go Control Plane (`BenchmarkManagerSubmitSync-14`)**:
-  - **`61 µs/op`**, **`4.8 KB/op`**, **`~10 MB`** steady heap, panic-safe workers, SQLite WAL slimming (`4.1 MB -> 16 KB`).
+Run it yourself in under 1 second with zero external dependencies:
+
+```text
+$ matesec-cli bench --requests 5000
+MateSec Data-Plane Benchmark (bundles/default)
+------------------------------------------------------------
+  Requests   : 5000
+  Total Time : 164.78 ms
+  Throughput : 30344 req/s
+  Latency    : avg=31.9µs  p50=35µs  p95=54µs  p99=60µs  max=1353µs
+  Actions    : allow=736  warn=128  tarpit=4104  block=32
+------------------------------------------------------------
+  Zero GPU · Zero external API · Zero-panic Rust funnel
+```
+
+*(Measured even in unoptimized debug build; release builds are even faster.)*
+
+- **Go Control Plane (`BenchmarkManagerSubmitSync-14`)**: **`61 µs/op`**, **`4.8 KB/op`**, **`~10 MB`** steady heap, panic-safe workers, SQLite WAL slimming (`4.1 MB -> 16 KB`).
+
+---
+
+## Production Hardening & Observability
+
+- **Prometheus Metrics**: Scrape `GET /metrics` (see [deploy/prometheus.yml](deploy/prometheus.yml)).
+- **Kubernetes Probes & Manifests**: Ready-to-apply `GET /healthz`, `GET /readyz`, [deploy/k8s/matesec-hub.yaml](deploy/k8s/matesec-hub.yaml), and [deploy/k8s/matesec-agent.yaml](deploy/k8s/matesec-agent.yaml).
+- **Opt-In Admin Auth**: Start Hub with `--admin-token <secret>` (or `MATESEC_ADMIN_TOKEN=<secret>`) to protect management routes with constant-time Bearer / `X-MateSec-Token` authentication.
+- **Enterprise Rule Templates**: 1-click import 6 pre-validated CEL templates (SQLi tarpit, path traversal, admin brute-force, cloud metadata SSRF, secret exfiltration, dangerous shell) under `/policies`.
+- **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
