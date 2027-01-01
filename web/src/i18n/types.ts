@@ -735,4 +735,58 @@ export interface Messages {
   evDetailBurstExceeded: string
   evDetailApprovedBy: string
   evDetailCheckpointOn: string
+
+  // Governance & Control Plane (Milestone 1)
+  saveBtn: string
+  cancelBtn: string
+  govRulesTitle: string
+  govRulesSubtitle: string
+  govRulesEmpty: string
+  govNewRuleBtn: string
+  govPublishBtn: string
+  govRuleEditorTitle: string
+  govColPriority: string
+  govColRuleId: string
+  govColName: string
+  govColIsolate: string
+  govColEnabled: string
+  govColSeverity: string
+  govColExpr: string
+  govDryRunSample: string
+  govDryRunBtn: string
+  govDryRunMatched: string
+  govDryRunMiss: string
+  govRuleRequiredMsg: string
+  govRuleSavedMsg: string
+  govRuleDeletedMsg: string
+  govPublishedMsg: string
+  govTokensTitle: string
+  govTokensSubtitle: string
+  govTokensEmpty: string
+  govTokenLabelPlaceholder: string
+  govTokenTtlHours: string
+  govTokenMaxUses: string
+  govTokenCreateBtn: string
+  govTokenOnceHint: string
+  govTokenCopyJoinBtn: string
+  govTokenCreatedMsg: string
+  govTokenRevokedMsg: string
+  govTokenRevokeBtn: string
+  govTokenActive: string
+  govTokenRevoked: string
+  govColPrefix: string
+  govColUsage: string
+  govColExpires: string
+  govAuditTitle: string
+  govAuditSubtitle: string
+  govAuditEmpty: string
+  govAuditExportBtn: string
+  govColActor: string
+  govColTarget: string
+  govColDetail: string
+  govNodeReloadTip: string
+  govNodePanicTip: string
+  govNodeDeleteTip: string
+  govNodeCmdSentMsg: string
+  govNodeDeletedMsg: string
 }

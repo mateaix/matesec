@@ -96,6 +96,10 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := initGovernanceSchema(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return &Store{db: db, dbPath: dbPath}, nil
 }
 

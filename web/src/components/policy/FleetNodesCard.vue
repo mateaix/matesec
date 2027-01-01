@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import { Delete, Refresh, SwitchButton } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import { useI18n } from '../../i18n'
 import type { AgentNodeItem } from '../../transport/adapter'
 
 defineProps<{
   agents: AgentNodeItem[]
+}>()
+
+const emit = defineEmits<{
+  command: [agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE']
+  remove: [agentId: string]
 }>()
 
 const { t, formatTime } = useI18n()
@@ -58,11 +64,24 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('colHeartbeat')" width="150" align="right">
+      <el-table-column :label="t('colHeartbeat')" width="145" align="right">
         <template #default="{ row }">
           <span class="tabular-nums" style="color: var(--text-muted)">
             {{ formatTime(row.lastHeartbeatMs, true) }}
           </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('colAction')" width="160" align="right">
+        <template #default="{ row }">
+          <el-tooltip :content="t('govNodeReloadTip')" placement="top">
+            <el-button size="small" text :icon="Refresh" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
+          </el-tooltip>
+          <el-tooltip :content="t('govNodePanicTip')" placement="top">
+            <el-button size="small" text type="warning" :icon="SwitchButton" @click="emit('command', row.agentId, 'PANIC_TOGGLE')" />
+          </el-tooltip>
+          <el-tooltip :content="t('govNodeDeleteTip')" placement="top">
+            <el-button size="small" text type="danger" :icon="Delete" @click="emit('remove', row.agentId)" />
+          </el-tooltip>
         </template>
       </el-table-column>
     </el-table>

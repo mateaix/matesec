@@ -1,0 +1,342 @@
+package store
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+)
+
+type PolicyRuleRecord struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Priority       int    `json:"priority"`
+	Expr           string `json:"expr"`
+	Action         string `json:"action"`
+	IsolateSession bool   `json:"isolate_session"`
+	TarpitTemplate string `json:"tarpit_template"`
+	Severity       int    `json:"severity"`
+	Description    string `json:"description"`
+	Enabled        bool   `json:"enabled"`
+	Builtin        bool   `json:"builtin"`
+	UpdatedAtMs    int64  `json:"updated_at_ms"`
+}
+
+type JoinTokenRecord struct {
+	TokenID     string `json:"token_id"`
+	Label       string `json:"label"`
+	Prefix      string `json:"prefix"`
+	Role        string `json:"role"`
+	ExpiresAtMs int64  `json:"expires_at_ms"`
+	MaxUses     int    `json:"max_uses"`
+	UsedCount   int    `json:"used_count"`
+	Revoked     bool   `json:"revoked"`
+	CreatedAtMs int64  `json:"created_at_ms"`
+}
+
+type AdminAuditLogRecord struct {
+	ID          int64  `json:"id"`
+	TimestampMs int64  `json:"timestamp_ms"`
+	Actor       string `json:"actor"`
+	Action      string `json:"action"`
+	Target      string `json:"target"`
+	Result      string `json:"result"`
+	Detail      string `json:"detail"`
+}
+
+func initGovernanceSchema(db *sql.DB) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS policy_rules (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 100,
+			expr TEXT NOT NULL,
+			action TEXT NOT NULL DEFAULT 'tarpit',
+			isolate_session INTEGER NOT NULL DEFAULT 0,
+			tarpit_template TEXT NOT NULL DEFAULT 'default_http',
+			severity INTEGER NOT NULL DEFAULT 4,
+			description TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			builtin INTEGER NOT NULL DEFAULT 0,
+			updated_at_ms INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS join_tokens (
+			token_id TEXT PRIMARY KEY,
+			label TEXT NOT NULL,
+			token_hash TEXT NOT NULL UNIQUE,
+			prefix TEXT NOT NULL,
+			role TEXT NOT NULL DEFAULT 'edge-agent',
+			expires_at_ms INTEGER NOT NULL DEFAULT 0,
+			max_uses INTEGER NOT NULL DEFAULT 0,
+			used_count INTEGER NOT NULL DEFAULT 0,
+			revoked INTEGER NOT NULL DEFAULT 0,
+			created_at_ms INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS admin_audit_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			timestamp_ms INTEGER NOT NULL,
+			actor TEXT NOT NULL,
+			action TEXT NOT NULL,
+			target TEXT NOT NULL,
+			result TEXT NOT NULL,
+			detail TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_admin_audit_time ON admin_audit_logs(timestamp_ms DESC);`,
+	}
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("init governance schema: %w", err)
+		}
+	}
+	return nil
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func hashToken(plain string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(plain)))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Store) SeedPolicyRulesIfEmpty(rules []PolicyRuleRecord) error {
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM policy_rules`).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 || len(rules) == 0 {
+		return nil
+	}
+	now := time.Now().UnixMilli()
+	for _, r := range rules {
+		r.Builtin = true
+		r.Enabled = true
+		r.UpdatedAtMs = now
+		if err := s.UpsertPolicyRule(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) ListPolicyRules() ([]PolicyRuleRecord, error) {
+	rows, err := s.db.Query(`SELECT id, name, priority, expr, action, isolate_session, tarpit_template, severity, description, enabled, builtin, updated_at_ms FROM policy_rules ORDER BY priority ASC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]PolicyRuleRecord, 0)
+	for rows.Next() {
+		var r PolicyRuleRecord
+		var iso, enabled, builtin int
+		if err := rows.Scan(&r.ID, &r.Name, &r.Priority, &r.Expr, &r.Action, &iso, &r.TarpitTemplate, &r.Severity, &r.Description, &enabled, &builtin, &r.UpdatedAtMs); err != nil {
+			return nil, err
+		}
+		r.IsolateSession = iso != 0
+		r.Enabled = enabled != 0
+		r.Builtin = builtin != 0
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpsertPolicyRule(r PolicyRuleRecord) error {
+	if r.ID == "" {
+		return fmt.Errorf("policy rule id is required")
+	}
+	if r.Action == "" {
+		r.Action = "tarpit"
+	}
+	if r.TarpitTemplate == "" {
+		r.TarpitTemplate = "default_http"
+	}
+	if r.Severity <= 0 {
+		r.Severity = 4
+	}
+	if r.Priority <= 0 {
+		r.Priority = 100
+	}
+	if r.UpdatedAtMs == 0 {
+		r.UpdatedAtMs = time.Now().UnixMilli()
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO policy_rules (id, name, priority, expr, action, isolate_session, tarpit_template, severity, description, enabled, builtin, updated_at_ms)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+		   name=excluded.name,
+		   priority=excluded.priority,
+		   expr=excluded.expr,
+		   action=excluded.action,
+		   isolate_session=excluded.isolate_session,
+		   tarpit_template=excluded.tarpit_template,
+		   severity=excluded.severity,
+		   description=excluded.description,
+		   enabled=excluded.enabled,
+		   updated_at_ms=excluded.updated_at_ms`,
+		r.ID, r.Name, r.Priority, r.Expr, r.Action, boolToInt(r.IsolateSession),
+		r.TarpitTemplate, r.Severity, r.Description, boolToInt(r.Enabled), boolToInt(r.Builtin), r.UpdatedAtMs,
+	)
+	return err
+}
+
+func (s *Store) DeletePolicyRule(id string) error {
+	_, err := s.db.Exec(`DELETE FROM policy_rules WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) CreateJoinToken(label, role string, ttlHours, maxUses int) (JoinTokenRecord, string, error) {
+	rawBytes := make([]byte, 20)
+	if _, err := rand.Read(rawBytes); err != nil {
+		return JoinTokenRecord{}, "", err
+	}
+	plain := "mst_" + hex.EncodeToString(rawBytes)
+	prefix := plain[:12] + "..."
+	idBytes := make([]byte, 6)
+	_, _ = rand.Read(idBytes)
+	tokenID := "tok-" + hex.EncodeToString(idBytes)
+
+	if strings.TrimSpace(label) == "" {
+		label = "edge-enrollment"
+	}
+	if strings.TrimSpace(role) == "" {
+		role = "edge-agent"
+	}
+	now := time.Now().UnixMilli()
+	var expiresAt int64
+	if ttlHours > 0 {
+		expiresAt = now + int64(ttlHours)*3600*1000
+	}
+	if maxUses < 0 {
+		maxUses = 0
+	}
+	rec := JoinTokenRecord{
+		TokenID:     tokenID,
+		Label:       label,
+		Prefix:      prefix,
+		Role:        role,
+		ExpiresAtMs: expiresAt,
+		MaxUses:     maxUses,
+		UsedCount:   0,
+		Revoked:     false,
+		CreatedAtMs: now,
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO join_tokens (token_id, label, token_hash, prefix, role, expires_at_ms, max_uses, used_count, revoked, created_at_ms)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+		rec.TokenID, rec.Label, hashToken(plain), rec.Prefix, rec.Role, rec.ExpiresAtMs, rec.MaxUses, rec.CreatedAtMs,
+	)
+	if err != nil {
+		return JoinTokenRecord{}, "", err
+	}
+	return rec, plain, nil
+}
+
+func (s *Store) ListJoinTokens() ([]JoinTokenRecord, error) {
+	rows, err := s.db.Query(`SELECT token_id, label, prefix, role, expires_at_ms, max_uses, used_count, revoked, created_at_ms FROM join_tokens ORDER BY created_at_ms DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]JoinTokenRecord, 0)
+	for rows.Next() {
+		var r JoinTokenRecord
+		var rev int
+		if err := rows.Scan(&r.TokenID, &r.Label, &r.Prefix, &r.Role, &r.ExpiresAtMs, &r.MaxUses, &r.UsedCount, &rev, &r.CreatedAtMs); err != nil {
+			return nil, err
+		}
+		r.Revoked = rev != 0
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RevokeJoinToken(id string) error {
+	res, err := s.db.Exec(`UPDATE join_tokens SET revoked = 1 WHERE token_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("join token %q not found", id)
+	}
+	return nil
+}
+
+// VerifyAndConsumeJoinToken validates an enrollment token by SHA-256 hash and increments used_count.
+func (s *Store) VerifyAndConsumeJoinToken(plain string) (bool, string) {
+	h := hashToken(plain)
+	var tokenID string
+	var expiresAt int64
+	var maxUses, usedCount, revoked int
+	err := s.db.QueryRow(
+		`SELECT token_id, expires_at_ms, max_uses, used_count, revoked FROM join_tokens WHERE token_hash = ?`,
+		h,
+	).Scan(&tokenID, &expiresAt, &maxUses, &usedCount, &revoked)
+	if err != nil {
+		return false, "invalid join token"
+	}
+	if revoked != 0 {
+		return false, "join token has been revoked"
+	}
+	if expiresAt > 0 && time.Now().UnixMilli() > expiresAt {
+		return false, "join token has expired"
+	}
+	if maxUses > 0 && usedCount >= maxUses {
+		return false, "join token usage limit exceeded"
+	}
+	_, err = s.db.Exec(`UPDATE join_tokens SET used_count = used_count + 1 WHERE token_id = ?`, tokenID)
+	if err != nil {
+		return false, err.Error()
+	}
+	return true, tokenID
+}
+
+func (s *Store) RecordAdminAudit(actor, action, target, result, detail string) {
+	if actor == "" {
+		actor = "console-admin"
+	}
+	_, _ = s.db.Exec(
+		`INSERT INTO admin_audit_logs (timestamp_ms, actor, action, target, result, detail) VALUES (?, ?, ?, ?, ?, ?)`,
+		time.Now().UnixMilli(), actor, action, target, result, detail,
+	)
+}
+
+func (s *Store) ListAdminAuditLogs(limit int) ([]AdminAuditLogRecord, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	rows, err := s.db.Query(`SELECT id, timestamp_ms, actor, action, target, result, detail FROM admin_audit_logs ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]AdminAuditLogRecord, 0)
+	for rows.Next() {
+		var r AdminAuditLogRecord
+		if err := rows.Scan(&r.ID, &r.TimestampMs, &r.Actor, &r.Action, &r.Target, &r.Result, &r.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteAgent(agentID string) error {
+	res, err := s.db.Exec(`DELETE FROM agents WHERE agent_id = ?`, agentID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("agent %q not found", agentID)
+	}
+	return nil
+}

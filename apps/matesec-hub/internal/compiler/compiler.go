@@ -75,6 +75,7 @@ type CompiledBundle struct {
 	ArchiveBytes    []byte
 	RuleCount       int
 	DryRunSummary   []string
+	Policies        []CelPolicyRule
 }
 
 type Compiler struct {
@@ -241,6 +242,154 @@ func (c *Compiler) CompileAndPack(dir string) (*CompiledBundle, error) {
 		ArchiveBytes:    archiveBytes,
 		RuleCount:       len(policies),
 		DryRunSummary:   dryRunSummary,
+		Policies:        policies,
+	}, nil
+}
+
+// ValidateAndDryRunRule compiles a single CEL rule with cel-go, validates its
+// bool output type, and evaluates it against baseVars merged with sample.
+func (c *Compiler) ValidateAndDryRunRule(rule CelPolicyRule, sample map[string]any) (bool, int64, error) {
+	started := time.Now()
+	ast, issues := c.celEnv.Compile(rule.Expr)
+	if issues != nil && issues.Err() != nil {
+		return false, time.Since(started).Microseconds(), fmt.Errorf("CEL compile error: %w", issues.Err())
+	}
+	if ast.OutputType() != cel.BoolType {
+		return false, time.Since(started).Microseconds(), fmt.Errorf("CEL rule must return bool, got %s", ast.OutputType().String())
+	}
+	prg, err := c.celEnv.Program(ast)
+	if err != nil {
+		return false, time.Since(started).Microseconds(), fmt.Errorf("CEL program error: %w", err)
+	}
+	vars := baseVars()
+	for k, v := range sample {
+		switch tv := v.(type) {
+		case float64:
+			// JSON numbers decode as float64; CEL integer variables expect int64.
+			vars[k] = int64(tv)
+		case []any:
+			strs := make([]string, 0, len(tv))
+			for _, item := range tv {
+				strs = append(strs, fmt.Sprint(item))
+			}
+			vars[k] = strs
+		default:
+			vars[k] = v
+		}
+	}
+	out, _, err := prg.Eval(vars)
+	us := time.Since(started).Microseconds()
+	if err != nil {
+		return false, us, fmt.Errorf("CEL eval error: %w", err)
+	}
+	b, _ := out.Value().(bool)
+	return b, us, nil
+}
+
+// CompileWithRules compiles and signs a new .tar.zst bundle using base assets
+// from dir while substituting policies.cel in memory (leaving source dir untouched).
+func (c *Compiler) CompileWithRules(dir string, policies []CelPolicyRule, version string) (*CompiledBundle, error) {
+	manifestRaw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest.json: %w", err)
+	}
+	var manifest BundleManifest
+	if err := json.Unmarshal(manifestRaw, &manifest); err != nil {
+		return nil, fmt.Errorf("parse manifest.json: %w", err)
+	}
+	if strings.TrimSpace(version) != "" {
+		manifest.Version = strings.TrimSpace(version)
+	}
+	manifest.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	files := make(map[string][]byte, len(BundleContentFiles))
+	for _, name := range BundleContentFiles {
+		if name == "policies.cel" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", name, err)
+		}
+		files[name] = data
+	}
+
+	sorted := append([]CelPolicyRule{}, policies...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Priority != sorted[j].Priority {
+			return sorted[i].Priority < sorted[j].Priority
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
+	programs := make([]cel.Program, 0, len(sorted))
+	for _, p := range sorted {
+		ast, issues := c.celEnv.Compile(p.Expr)
+		if issues != nil && issues.Err() != nil {
+			return nil, fmt.Errorf("CEL compile error in rule %s: %w", p.ID, issues.Err())
+		}
+		if ast.OutputType() != cel.BoolType {
+			return nil, fmt.Errorf("CEL rule %s must return bool, got %s", p.ID, ast.OutputType().String())
+		}
+		prg, err := c.celEnv.Program(ast)
+		if err != nil {
+			return nil, fmt.Errorf("CEL program error in rule %s: %w", p.ID, err)
+		}
+		programs = append(programs, prg)
+	}
+
+	policiesBytes, err := json.MarshalIndent(sorted, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal policies.cel: %w", err)
+	}
+	files["policies.cel"] = policiesBytes
+
+	dryRunSummary, err := dryRunPolicies(sorted, programs)
+	if err != nil {
+		return nil, err
+	}
+
+	fileHashes := make(map[string]string, len(BundleContentFiles))
+	var canonical strings.Builder
+	for _, name := range BundleContentFiles {
+		h := sha256Hex(files[name])
+		fileHashes[name] = h
+		canonical.WriteString(name)
+		canonical.WriteByte(':')
+		canonical.WriteString(h)
+		canonical.WriteByte('\n')
+	}
+	aggregate := sha256Hex([]byte(canonical.String()))
+
+	pubHex := c.VerifyingKeyHex()
+	keyID := pubHex
+	if len(keyID) > 16 {
+		keyID = keyID[:16]
+	}
+	sig := ed25519.Sign(c.privateKey, []byte(aggregate))
+
+	manifest.Files = fileHashes
+	manifest.SHA256 = aggregate
+	manifest.SigningKeyID = keyID
+	manifest.Signature = hex.EncodeToString(sig)
+
+	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode manifest.json: %w", err)
+	}
+	archiveBytes, err := packDeterministicTarZst(manifestBytes, files)
+	if err != nil {
+		return nil, err
+	}
+
+	return &CompiledBundle{
+		Manifest:        manifest,
+		ETag:            manifest.ETag(),
+		VerifyingKeyHex: pubHex,
+		ArchiveBytes:    archiveBytes,
+		RuleCount:       len(sorted),
+		DryRunSummary:   dryRunSummary,
+		Policies:        sorted,
 	}, nil
 }
 

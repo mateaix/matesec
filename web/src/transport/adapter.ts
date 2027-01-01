@@ -54,6 +54,65 @@ export interface BundleHistoryItem {
   createdAtMs: number
 }
 
+export interface PolicyRuleItem {
+  id: string
+  name: string
+  priority: number
+  expr: string
+  action: 'allow' | 'warn' | 'tarpit' | 'block' | string
+  isolate_session: boolean
+  tarpit_template: string
+  severity: number
+  description: string
+  enabled: boolean
+  builtin?: boolean
+  updated_at_ms?: number
+}
+
+export interface PolicyDryRunResult {
+  ok: boolean
+  matched: boolean
+  duration_us: number
+  error?: string
+}
+
+export interface PolicyPublishResult {
+  ok: boolean
+  version: string
+  etag: string
+  rule_count: number
+  dry_run_summary?: string[]
+  error?: string
+}
+
+export interface JoinTokenItem {
+  token_id: string
+  label: string
+  prefix: string
+  role: string
+  expires_at_ms: number
+  max_uses: number
+  used_count: number
+  revoked: boolean
+  created_at_ms: number
+}
+
+export interface JoinTokenCreateResult {
+  ok: boolean
+  token: JoinTokenItem
+  plain_token: string
+}
+
+export interface AdminAuditLogItem {
+  id: number
+  timestamp_ms: number
+  actor: string
+  action: string
+  target: string
+  result: string
+  detail: string
+}
+
 export interface SecurityEvent {
   id: string
   timeMs: number
@@ -707,6 +766,19 @@ export interface TransportAdapter {
     onSnapshot?: (snap: ManagerStatusItem) => void,
     onStatus?: (connected: boolean) => void,
   ): () => void
+
+  // Governance & Control Plane (Milestone 1)
+  listPolicyRules(): Promise<PolicyRuleItem[]>
+  savePolicyRule(rule: PolicyRuleItem): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }>
+  deletePolicyRule(id: string): Promise<{ ok: boolean }>
+  dryRunPolicyRule(rule: PolicyRuleItem, sample?: Record<string, unknown>): Promise<PolicyDryRunResult>
+  publishPolicyBundle(version?: string): Promise<PolicyPublishResult>
+  listJoinTokens(): Promise<JoinTokenItem[]>
+  createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult>
+  revokeJoinToken(id: string): Promise<{ ok: boolean }>
+  sendAgentCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION', extra?: { enabled?: boolean; mode?: string; session_id?: string }): Promise<{ ok: boolean; message?: string }>
+  deleteAgent(agentId: string): Promise<{ ok: boolean }>
+  listAdminAuditLogs(limit?: number): Promise<AdminAuditLogItem[]>
 }
 
 interface TauriWindow extends Window {
@@ -891,6 +963,18 @@ export class TauriIpcAdapter implements TransportAdapter {
   }
   async triggerStorageSlim(): Promise<SlimResultItem> { throw new Error('hub-only') }
   subscribeHarnessEvents(): () => void { return () => {} }
+
+  async listPolicyRules(): Promise<PolicyRuleItem[]> { return [] }
+  async savePolicyRule(): Promise<{ ok: boolean; error?: string }> { return { ok: false, error: 'hub-only' } }
+  async deletePolicyRule(): Promise<{ ok: boolean }> { return { ok: false } }
+  async dryRunPolicyRule(): Promise<PolicyDryRunResult> { return { ok: false, matched: false, duration_us: 0, error: 'hub-only' } }
+  async publishPolicyBundle(): Promise<PolicyPublishResult> { return { ok: false, version: '', etag: '', rule_count: 0, error: 'hub-only' } }
+  async listJoinTokens(): Promise<JoinTokenItem[]> { return [] }
+  async createJoinToken(): Promise<JoinTokenCreateResult> { throw new Error('hub-only') }
+  async revokeJoinToken(): Promise<{ ok: boolean }> { return { ok: false } }
+  async sendAgentCommand(): Promise<{ ok: boolean; message?: string }> { return { ok: false, message: 'hub-only' } }
+  async deleteAgent(): Promise<{ ok: boolean }> { return { ok: false } }
+  async listAdminAuditLogs(): Promise<AdminAuditLogItem[]> { return [] }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -1462,6 +1546,96 @@ export class HttpWsAdapter implements TransportAdapter {
       es.close()
       onStatus?.(false)
     }
+  }
+
+  async listPolicyRules(): Promise<PolicyRuleItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.rules) ? data.rules : []
+  }
+
+  async savePolicyRule(rule: PolicyRuleItem): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rule),
+    })
+    return await res.json()
+  }
+
+  async deletePolicyRule(id: string): Promise<{ ok: boolean }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async dryRunPolicyRule(rule: PolicyRuleItem, sample?: Record<string, unknown>): Promise<PolicyDryRunResult> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/dryrun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rule, sample: sample ?? {} }),
+    })
+    return await res.json()
+  }
+
+  async publishPolicyBundle(version?: string): Promise<PolicyPublishResult> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: version ?? '' }),
+    })
+    return await res.json()
+  }
+
+  async listJoinTokens(): Promise<JoinTokenItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/tokens`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.tokens) ? data.tokens : []
+  }
+
+  async createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult> {
+    const res = await fetch(`${this.baseUrl}/api/v1/tokens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async revokeJoinToken(id: string): Promise<{ ok: boolean }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async sendAgentCommand(
+    agentId: string,
+    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION',
+    extra?: { enabled?: boolean; mode?: string; session_id?: string },
+  ): Promise<{ ok: boolean; message?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agents/${encodeURIComponent(agentId)}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, ...(extra ?? {}) }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async deleteAgent(agentId: string): Promise<{ ok: boolean }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  }
+
+  async listAdminAuditLogs(limit = 50): Promise<AdminAuditLogItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/audit/logs?limit=${limit}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.logs) ? data.logs : []
   }
 }
 

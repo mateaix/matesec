@@ -75,6 +75,7 @@ func main() {
 	defer emitter.Close()
 
 	hub := grpcapi.NewHubServer("hub-local-01", st, comp, emitter, compiled)
+	hub.SetBundleDir(*bundleDir)
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

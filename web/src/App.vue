@@ -403,6 +403,7 @@ onUnmounted(() => {
       />
       <PolicyView
         v-else
+        :adapter="adapter"
         :status="status"
         :bundle-history="bundleHistory"
         :agents="agents"
@@ -410,6 +411,7 @@ onUnmounted(() => {
         @broadcast="handleBroadcast"
         @isolate="handleIsolate"
         @toggle-panic="handleTogglePanic"
+        @refresh-fleet="refresh"
       />
     </AppShell>
 

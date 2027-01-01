@@ -131,6 +131,7 @@ type HubServer struct {
 	agentMetrics map[string]AgentMetricsSnapshot
 	panicEnabled bool
 	panicMode    string
+	bundleDir    string
 	runtime      *harness.Manager
 }
 
@@ -144,6 +145,25 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 			RuleCount:    initial.RuleCount,
 			SignatureHex: initial.Manifest.Signature,
 		})
+		if len(initial.Policies) > 0 {
+			seeds := make([]store.PolicyRuleRecord, 0, len(initial.Policies))
+			for _, p := range initial.Policies {
+				seeds = append(seeds, store.PolicyRuleRecord{
+					ID:             p.ID,
+					Name:           p.Name,
+					Priority:       p.Priority,
+					Expr:           p.Expr,
+					Action:         p.Action,
+					IsolateSession: p.IsolateSession,
+					TarpitTemplate: p.TarpitTemplate,
+					Severity:       p.Severity,
+					Description:    p.Description,
+					Enabled:        true,
+					Builtin:        true,
+				})
+			}
+			_ = st.SeedPolicyRulesIfEmpty(seeds)
+		}
 	}
 	h := &HubServer{
 		hubID:        hubID,
@@ -239,6 +259,14 @@ func (h *HubServer) aggregatedMetrics() AgentMetricsSnapshot {
 }
 
 func (h *HubServer) Register(ctx context.Context, req *RegisterRequest) (*RegisterResponse, error) {
+	if strings.TrimSpace(req.JoinToken) != "" {
+		ok, info := h.store.VerifyAndConsumeJoinToken(req.JoinToken)
+		if !ok {
+			h.store.RecordAdminAudit("agent-enroll", "agent.register", req.Agent.AgentID, "denied", info)
+			return nil, fmt.Errorf("join token rejected: %s", info)
+		}
+		h.store.RecordAdminAudit("agent-enroll", "agent.register", req.Agent.AgentID, "ok", "enrolled via token "+info)
+	}
 	rec := req.Agent
 	if rec.AgentID == "" {
 		rec.AgentID = fmt.Sprintf("agent-%d", time.Now().UnixNano())
@@ -538,7 +566,11 @@ func (h *HubServer) HTTPHandler() http.Handler {
 		}
 		resp, err := h.Register(r.Context(), &req)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			status := http.StatusInternalServerError
+			if strings.Contains(err.Error(), "join token rejected") {
+				status = http.StatusForbidden
+			}
+			writeJSON(w, status, map[string]any{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, resp)
@@ -910,6 +942,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerSecurityEcosystemRoutes(mux)
 	h.registerHarnessRuntimeRoutes(mux)
 	h.registerKillChainRoutes(mux)
+	h.registerGovernanceRoutes(mux)
 
 	mux.Handle("/", webui.Handler())
 	return withHardening(mux)
