@@ -155,6 +155,23 @@ function stageTagType(status: string): 'success' | 'warning' | 'danger' | 'prima
   return 'success'
 }
 
+function stageStatusLabel(status: string): string {
+  switch (status) {
+    case 'pass':
+      return t('stagePass')
+    case 'warn':
+      return t('stageWarn')
+    case 'block':
+      return t('stageBlock')
+    case 'paused':
+      return t('stagePaused')
+    case 'executed':
+      return t('stageExecuted')
+    default:
+      return status
+  }
+}
+
 function runStatusType(status: string): 'success' | 'warning' | 'danger' | 'primary' | 'info' {
   if (status === 'awaiting_approval') return 'warning'
   if (status === 'contained' || status === 'completed') return 'primary'
@@ -451,10 +468,10 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
                     {{ st.stage }}
                   </span>
                   <el-tag size="small" :type="stageTagType(st.status)" effect="plain">
-                    {{ st.status }}
+                    {{ stageStatusLabel(st.status) }}
                   </el-tag>
                 </div>
-                <div class="text-[11.5px] mt-0.5 break-all" style="color: var(--text-secondary)">
+                <div class="text-[11.5px] mt-0.5 break-words" style="color: var(--text-secondary)">
                   {{ st.detail }}
                 </div>
               </el-timeline-item>
@@ -494,9 +511,10 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
                   {{ a.reason }}
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-0.5">
-                  <span class="text-[10.5px] font-mono-tech truncate" style="color: var(--text-muted)">
-                    {{ a.target }} · {{ formatTime(a.created_at_ms) }}
-                  </span>
+                  <div class="flex items-center gap-1 min-w-0 text-[10.5px] font-mono-tech" style="color: var(--text-muted)">
+                    <span class="truncate">{{ a.target }}</span>
+                    <span class="shrink-0">· {{ formatTime(a.created_at_ms) }}</span>
+                  </div>
                   <div v-if="a.status === 'pending'" class="flex items-center gap-1 shrink-0">
                     <el-button size="small" type="primary" :icon="Check" @click="emit('resolveApproval', a.approval_id, 'approve')">
                       {{ t('runtimeApproveBtn') }}

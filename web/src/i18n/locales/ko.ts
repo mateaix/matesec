@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: '대기',
   statusApproved: '승인됨',
   statusRejected: '거절됨',
+  stagePass: '통과',
+  stageWarn: '경고',
+  stageBlock: '차단',
+  stagePaused: '일시정지',
+  stageExecuted: '실행됨',
+  patrolOk: '정상',
+  patrolIdle: '대기',
+  patrolWarn: '주의',
+  patrolError: '오류',
+  patrolDescCircuit: '만료된 모델 차단 회로를 자동으로 정상 상태로 복구합니다.',
+  patrolDescKillchain: '격리되지 않은 고위험 활성 킬체인 세션을 주기적으로 점검합니다.',
+  patrolDescApprovals: '승인 대기 중인 고위험 작업의 SLA 지연을 모니터링합니다.',
+  patrolDescHeartbeat: '등록된 엣지 게이트웨이 노드의 하트비트 상태를 점검합니다.',
+  patrolDescStorageSlim: '만료된 감사/실행/MCP 로그를 정리하고 SQLite WAL을 축소 최적화합니다.',
 }
 
 

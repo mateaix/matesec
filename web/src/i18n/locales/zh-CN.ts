@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: '待审批',
   statusApproved: '已批准',
   statusRejected: '已驳回',
+  stagePass: '通过',
+  stageWarn: '告警',
+  stageBlock: '拦截',
+  stagePaused: '已暂停',
+  stageExecuted: '已执行',
+  patrolOk: '正常',
+  patrolIdle: '待命',
+  patrolWarn: '预警',
+  patrolError: '异常',
+  patrolDescCircuit: '自动检测并恢复已超时的熔断模型线路，保障推理服务零停机。',
+  patrolDescKillchain: '定时扫描已追踪会话，发现尚未隔离的高危活跃杀伤链并提醒处置。',
+  patrolDescApprovals: '检查待人工审批的高危动作队列，跟踪审批超时与 SLA 耗时。',
+  patrolDescHeartbeat: '持续监测已注册边缘网关节点的心跳鲜活度与离线风险。',
+  patrolDescStorageSlim: '清理过期审计/运行/MCP 记录，截断 SQLite WAL 并执行 PRAGMA optimize。',
 }
 
 

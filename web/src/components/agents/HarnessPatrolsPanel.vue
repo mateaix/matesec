@@ -23,6 +23,38 @@ function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
   if (status === 'error') return 'danger'
   return 'info'
 }
+
+function patrolStatusLabel(status: string): string {
+  switch (status) {
+    case 'ok':
+      return t('patrolOk')
+    case 'idle':
+      return t('patrolIdle')
+    case 'warn':
+      return t('patrolWarn')
+    case 'error':
+      return t('patrolError')
+    default:
+      return status
+  }
+}
+
+function patrolDesc(job: PatrolJobItem): string {
+  switch (job.id) {
+    case 'patrol-circuit-recovery':
+      return t('patrolDescCircuit')
+    case 'patrol-killchain-sweep':
+      return t('patrolDescKillchain')
+    case 'patrol-stale-approvals':
+      return t('patrolDescApprovals')
+    case 'patrol-agent-heartbeat':
+      return t('patrolDescHeartbeat')
+    case 'patrol-storage-slim':
+      return t('patrolDescStorageSlim')
+    default:
+      return job.description
+  }
+}
 </script>
 
 <template>
@@ -45,7 +77,7 @@ function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
                 {{ job.name }}
               </span>
               <el-tag size="small" :type="statusType(job.last_status)" effect="light">
-                {{ job.last_status }}
+                {{ patrolStatusLabel(job.last_status) }}
               </el-tag>
             </div>
             <div class="text-[11px] font-mono-tech mt-0.5 truncate" style="color: var(--text-muted)">
@@ -60,7 +92,7 @@ function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
         </div>
 
         <div class="text-[12px] leading-relaxed mb-3" style="color: var(--text-secondary)">
-          {{ job.description }}
+          {{ patrolDesc(job) }}
         </div>
 
         <div

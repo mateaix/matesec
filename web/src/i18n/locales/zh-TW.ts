@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: '待審批',
   statusApproved: '已核准',
   statusRejected: '已駁回',
+  stagePass: '通過',
+  stageWarn: '告警',
+  stageBlock: '攔截',
+  stagePaused: '已暫停',
+  stageExecuted: '已執行',
+  patrolOk: '正常',
+  patrolIdle: '待命',
+  patrolWarn: '預警',
+  patrolError: '異常',
+  patrolDescCircuit: '自動偵測並恢復已逾時的熔斷模型線路，確保推理服務零停機。',
+  patrolDescKillchain: '定時掃描已追蹤工作階段，發現尚未隔離的高危活躍殺傷鏈並提醒處置。',
+  patrolDescApprovals: '檢查待人工審批的高危動作佇列，追蹤審批逾時與 SLA 耗時。',
+  patrolDescHeartbeat: '持續監測已註冊邊緣閘道節點的心跳鮮活度與離線風險。',
+  patrolDescStorageSlim: '清理過期稽核/執行/MCP 記錄，截斷 SQLite WAL 並執行 PRAGMA optimize。',
 }
 
 

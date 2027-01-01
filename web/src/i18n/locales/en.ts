@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'Pending',
   statusApproved: 'Approved',
   statusRejected: 'Rejected',
+  stagePass: 'Pass',
+  stageWarn: 'Warn',
+  stageBlock: 'Block',
+  stagePaused: 'Paused',
+  stageExecuted: 'Executed',
+  patrolOk: 'OK',
+  patrolIdle: 'Idle',
+  patrolWarn: 'Warn',
+  patrolError: 'Error',
+  patrolDescCircuit: 'Automatically restores expired open model circuits back to healthy state.',
+  patrolDescKillchain: 'Scans tracked sessions for high-risk active kill-chains not yet isolated.',
+  patrolDescApprovals: 'Checks pending HITL high-blast-radius approvals for operator SLA aging.',
+  patrolDescHeartbeat: 'Monitors registered edge gateway nodes and reports heartbeat freshness.',
+  patrolDescStorageSlim: 'Prunes expired audit/run/MCP rows, truncates SQLite WAL, and optimizes storage.',
 }
 
 

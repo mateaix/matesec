@@ -655,4 +655,20 @@ export interface Messages {
   statusPending: string
   statusApproved: string
   statusRejected: string
+
+  // Stage & Patrol Localized Badges / Descriptions
+  stagePass: string
+  stageWarn: string
+  stageBlock: string
+  stagePaused: string
+  stageExecuted: string
+  patrolOk: string
+  patrolIdle: string
+  patrolWarn: string
+  patrolError: string
+  patrolDescCircuit: string
+  patrolDescKillchain: string
+  patrolDescApprovals: string
+  patrolDescHeartbeat: string
+  patrolDescStorageSlim: string
 }

@@ -15,7 +15,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="flex items-center gap-2">
+  <div class="flex items-center gap-1.5">
     <GlobalSearchTrigger @open="emit('openSearch')" />
     <SimulateDrillButton :loading="simulating" @trigger="emit('simulate')" />
     <span

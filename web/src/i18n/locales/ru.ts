@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'Ожидает',
   statusApproved: 'Одобрено',
   statusRejected: 'Отклонено',
+  stagePass: 'Ок',
+  stageWarn: 'Тревога',
+  stageBlock: 'Блок',
+  stagePaused: 'Пауза',
+  stageExecuted: 'Выполнено',
+  patrolOk: 'Норма',
+  patrolIdle: 'Ожидание',
+  patrolWarn: 'Внимание',
+  patrolError: 'Ошибка',
+  patrolDescCircuit: 'Автоматически восстанавливает истёкшие разомкнутые цепи моделей.',
+  patrolDescKillchain: 'Сканирует сессии на неизолированные активные цепочки атак высокого риска.',
+  patrolDescApprovals: 'Проверяет очередь ожидающих HITL-согласований на превышение SLA.',
+  patrolDescHeartbeat: 'Контролирует актуальность heartbeat зарегистрированных граничных шлюзов.',
+  patrolDescStorageSlim: 'Очищает устаревшие записи, усекает WAL SQLite и оптимизирует базу.',
 }
 
 

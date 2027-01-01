@@ -237,7 +237,7 @@ const isRoboticCadence = computed(() => {
 
         <template v-if="activeSession">
           <!-- 6-Stage Progression Strip -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
             <div
               v-for="ph in PHASE_ORDER"
               :key="ph"
@@ -261,7 +261,7 @@ const isRoboticCadence = computed(() => {
                     }
               "
             >
-              <div class="text-[11px] font-medium leading-tight truncate">
+              <div class="text-[11.5px] font-medium leading-tight">
                 {{ phaseLabel(ph) }}
               </div>
             </div>
@@ -313,30 +313,30 @@ const isRoboticCadence = computed(() => {
             <div
               v-for="(edge, idx) in activeSession.edges"
               :key="edge.step_index"
-              class="p-2.5 rounded-lg border flex items-center justify-between gap-2 flex-wrap"
+              class="p-2.5 rounded-lg border flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap"
               style="border-color: var(--border-hairline)"
             >
-              <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span
-                  class="text-[11px] font-mono-tech font-semibold px-1.5 py-0.5 rounded"
+                  class="text-[11px] font-mono-tech font-semibold px-1.5 py-0.5 rounded shrink-0"
                   style="background-color: var(--bg-subtle); color: var(--text-muted)"
                 >
                   #{{ edge.step_index }}
                 </span>
-                <span class="text-[12.5px] font-mono-tech font-semibold" style="color: var(--text-primary)">
+                <span class="text-[12px] font-mono-tech font-semibold shrink-0" style="color: var(--text-primary)">
                   {{ edge.tool || 'http' }}
                 </span>
-                <span class="text-[11.5px] font-mono-tech truncate max-w-[180px]" style="color: var(--text-muted)">
+                <span class="text-[11px] font-mono-tech truncate max-w-[130px]" style="color: var(--text-muted)">
                   {{ edge.path }}
                 </span>
-                <el-tag size="small" :type="phaseTagType(edge.phase)" effect="plain">
+                <el-tag size="small" :type="phaseTagType(edge.phase)" effect="plain" class="shrink-0">
                   {{ phaseLabel(edge.phase) }}
                 </el-tag>
-                <el-tag v-if="edge.tainted" size="small" type="warning" effect="light">
+                <el-tag v-if="edge.tainted" size="small" type="warning" effect="light" class="shrink-0">
                   {{ t('kcTaintedTag') }}
                 </el-tag>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                 <span class="text-[11px] font-mono-tech tabular-nums" style="color: var(--text-muted)">
                   {{ stepDeltaMs(idx) }}
                 </span>

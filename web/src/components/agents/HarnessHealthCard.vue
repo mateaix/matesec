@@ -38,7 +38,7 @@ const storageLabel = computed(() => {
       </el-button>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
       <div
         class="px-2.5 py-2 rounded-lg border"
         style="background-color: var(--bg-subtle); border-color: var(--border-hairline)"
@@ -129,7 +129,7 @@ const storageLabel = computed(() => {
           <el-icon><Coin /></el-icon>
           <span>{{ t('mgrStorageLabel') }}</span>
         </div>
-        <div class="text-[12px] font-mono-tech font-semibold tabular-nums mt-1 truncate" style="color: var(--text-primary)">
+        <div class="text-[13px] font-mono-tech font-semibold tabular-nums mt-0.5 whitespace-nowrap" style="color: var(--text-primary)">
           {{ storageLabel }}
         </div>
       </div>

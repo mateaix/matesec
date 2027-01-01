@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'लंबित',
   statusApproved: 'स्वीकृत',
   statusRejected: 'अस्वीकृत',
+  stagePass: 'पास',
+  stageWarn: 'चेतावनी',
+  stageBlock: 'ब्लॉक',
+  stagePaused: 'रुका हुआ',
+  stageExecuted: 'निष्पादित',
+  patrolOk: 'सामान्य',
+  patrolIdle: 'प्रतीक्षा',
+  patrolWarn: 'चेतावनी',
+  patrolError: 'त्रुटि',
+  patrolDescCircuit: 'समाप्त हो चुके खुले मॉडल सर्किट को स्वतः स्वस्थ स्थिति में पुनर्स्थापित करता है।',
+  patrolDescKillchain: 'बिना आइसोलेट हुए उच्च-जोखिम सक्रिय किल-चेन सत्रों की नियमित जांच करता है।',
+  patrolDescApprovals: 'लंबित उच्च-प्रभाव HITL अनुमोदनों के ऑपरेटर SLA समय की निगरानी करता है।',
+  patrolDescHeartbeat: 'पंजीकृत एज गेटवे नोड्स की हार्टबीट ताजगी और उपलब्धता की निगरानी करता है।',
+  patrolDescStorageSlim: 'पुराने ऑडिट/रन/MCP लॉग हटाता है, SQLite WAL ट्रंकेट और ऑप्टिमाइज़ करता है।',
 }
 
 

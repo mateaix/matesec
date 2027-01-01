@@ -38,7 +38,7 @@ function onSelect(index: string) {
     class="w-full h-full px-3 md:px-5 flex items-center justify-between gap-2 md:gap-4 hairline-b box-border"
     style="background-color: var(--bg-surface)"
   >
-    <div class="flex items-center gap-2 md:gap-4 min-w-0">
+    <div class="flex items-center gap-2 md:gap-3 min-w-0">
       <!-- Mobile Hamburger Trigger -->
       <el-button
         class="lg:!hidden !p-2 !h-8 !w-8 shrink-0"
@@ -73,7 +73,7 @@ function onSelect(index: string) {
           :key="item.id"
           :index="item.id"
         >
-          <el-icon :size="15" class="me-1.5">
+          <el-icon :size="15" class="me-1 2xl:me-1.5">
             <component :is="item.icon" />
           </el-icon>
           <span>{{ item.label }}</span>

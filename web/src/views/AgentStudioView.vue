@@ -376,11 +376,28 @@ async function handleResetKillChain(sessionId: string) {
   }
 }
 
+function runStatusLabel(status: string): string {
+  switch (status) {
+    case 'awaiting_approval':
+      return t('statusAwaitingApproval')
+    case 'completed':
+      return t('statusCompleted')
+    case 'cancelled':
+      return t('statusCancelled')
+    case 'contained':
+      return t('statusContained')
+    case 'allowed':
+      return t('statusAllowed')
+    default:
+      return status
+  }
+}
+
 async function handleRapidRespond(input: RapidRespondInput) {
   try {
     const run = await props.adapter.executeRapidResponse(input)
     lastRuntimeRun.value = run
-    ElMessage.success(t('runtimeExecutedMsg', { status: run.status, us: run.total_duration_us }))
+    ElMessage.success(t('runtimeExecutedMsg', { status: runStatusLabel(run.status), us: run.total_duration_us }))
     await loadRuntime()
   } catch (err: any) {
     ElMessage.error(String(err?.message ?? err))

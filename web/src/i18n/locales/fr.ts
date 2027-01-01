@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'En attente',
   statusApproved: 'Approuvé',
   statusRejected: 'Rejeté',
+  stagePass: 'OK',
+  stageWarn: 'Alerte',
+  stageBlock: 'Bloqué',
+  stagePaused: 'En pause',
+  stageExecuted: 'Exécuté',
+  patrolOk: 'OK',
+  patrolIdle: 'Veille',
+  patrolWarn: 'Alerte',
+  patrolError: 'Erreur',
+  patrolDescCircuit: 'Restaure automatiquement les circuits de modèle expirés vers un état sain.',
+  patrolDescKillchain: 'Analyse les sessions actives pour détecter les kill-chains non isolées.',
+  patrolDescApprovals: 'Vérifie l’ancienneté SLA des approbations HITL à fort impact en attente.',
+  patrolDescHeartbeat: 'Surveille la fraîcheur des signaux heartbeat des passerelles périphériques.',
+  patrolDescStorageSlim: 'Purge les journaux expirés, tronque le WAL SQLite et optimise la base.',
 }
 
 

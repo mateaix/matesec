@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'Offen',
   statusApproved: 'Genehmigt',
   statusRejected: 'Abgelehnt',
+  stagePass: 'OK',
+  stageWarn: 'Warnung',
+  stageBlock: 'Blockiert',
+  stagePaused: 'Pausiert',
+  stageExecuted: 'Ausgeführt',
+  patrolOk: 'OK',
+  patrolIdle: 'Bereit',
+  patrolWarn: 'Warnung',
+  patrolError: 'Fehler',
+  patrolDescCircuit: 'Stellt abgelaufene offene Modell-Schutzschalter automatisch wieder her.',
+  patrolDescKillchain: 'Prüft Sitzungen auf noch nicht isolierte aktive Hochrisiko-Angriffsketten.',
+  patrolDescApprovals: 'Überwacht ausstehende HITL-Freigaben auf Operator-SLA-Überschreitungen.',
+  patrolDescHeartbeat: 'Überwacht die Heartbeat-Aktualität registrierter Edge-Gateway-Knoten.',
+  patrolDescStorageSlim: 'Bereinigt abgelaufene Protokolle, kürzt SQLite-WAL und optimiert die DB.',
 }
 
 

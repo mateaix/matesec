@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: '保留中',
   statusApproved: '承認済',
   statusRejected: '却下',
+  stagePass: '通過',
+  stageWarn: '警告',
+  stageBlock: '遮断',
+  stagePaused: '一時停止',
+  stageExecuted: '実行済',
+  patrolOk: '正常',
+  patrolIdle: '待機',
+  patrolWarn: '注意',
+  patrolError: '異常',
+  patrolDescCircuit: '期限切れのモデル遮断回線を自動で健全状態へ復旧します。',
+  patrolDescKillchain: '未隔離の高リスクなキルチェーンを定期的に走査します。',
+  patrolDescApprovals: '承認待ちの高影響アクションの滞留と SLA を監視します。',
+  patrolDescHeartbeat: '登録済みエッジゲートウェイノードのハートビート鮮度を監視します。',
+  patrolDescStorageSlim: '期限切れログを削減し、SQLite WAL を切り詰めて最適化します。',
 }
 
 

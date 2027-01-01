@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'Pendente',
   statusApproved: 'Aprovado',
   statusRejected: 'Rejeitado',
+  stagePass: 'OK',
+  stageWarn: 'Alerta',
+  stageBlock: 'Bloqueado',
+  stagePaused: 'Pausado',
+  stageExecuted: 'Executado',
+  patrolOk: 'OK',
+  patrolIdle: 'Aguardando',
+  patrolWarn: 'Alerta',
+  patrolError: 'Erro',
+  patrolDescCircuit: 'Restaura automaticamente circuitos de modelo expirados para o estado saudável.',
+  patrolDescKillchain: 'Verifica sessões ativas com kill-chains de alto risco ainda não isoladas.',
+  patrolDescApprovals: 'Monitora o tempo de SLA das aprovações HITL de alto impacto pendentes.',
+  patrolDescHeartbeat: 'Monitora a atualidade dos heartbeats dos nós de gateway registrados.',
+  patrolDescStorageSlim: 'Remove registros expirados, trunca o WAL do SQLite e otimiza o banco.',
 }
 
 

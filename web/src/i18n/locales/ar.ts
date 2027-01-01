@@ -584,6 +584,20 @@ const messages: Messages = {
   statusPending: 'معلق',
   statusApproved: 'موافق عليه',
   statusRejected: 'مرفوض',
+  stagePass: 'اجتياز',
+  stageWarn: 'تحذير',
+  stageBlock: 'حظر',
+  stagePaused: 'متوقف',
+  stageExecuted: 'منفذ',
+  patrolOk: 'سليم',
+  patrolIdle: 'خامل',
+  patrolWarn: 'تحذير',
+  patrolError: 'خطأ',
+  patrolDescCircuit: 'يعيد تلقائيًا دوائر النماذج المنتهية صلاحيتها إلى الحالة السليمة.',
+  patrolDescKillchain: 'يفحص الجلسات النشطة لاكتشاف سلاسل الهجوم عالية الخطورة غير المعزولة.',
+  patrolDescApprovals: 'يتحقق من أعمار SLA لطلبات الموافقة البشرية عالية التأثير المعلقة.',
+  patrolDescHeartbeat: 'يراقب حداثة نبضات عقد البوابات الطرفية المسجلة.',
+  patrolDescStorageSlim: 'يحذف السجلات المنتهية ويقلص SQLite WAL ويحسن أداء قاعدة البيانات.',
 }
 
 

@@ -17,7 +17,7 @@ const { t } = useI18n()
     @click="emit('open')"
   >
     <el-icon :size="13" class="opacity-80"><Search /></el-icon>
-    <span class="opacity-80">{{ t('cmdPaletteHint') }}</span>
+    <span class="search-trigger-text opacity-80">{{ t('cmdPaletteHint') }}</span>
     <kbd
       class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded border leading-none opacity-75"
       style="background-color: var(--bg-subtle); border-color: var(--border-hairline)"
