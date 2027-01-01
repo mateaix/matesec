@@ -265,7 +265,10 @@ func initSecurityEcosystemSchema(db *sql.DB) error {
 			return err
 		}
 	}
-	return initHarnessRuntimeSchema(db)
+	if err := initHarnessRuntimeSchema(db); err != nil {
+		return err
+	}
+	return initKillChainSchema(db)
 }
 
 // --- SLM Active Config ---

@@ -322,6 +322,14 @@ func (h *HubServer) registerSecurityEcosystemRoutes(mux *http.ServeMux) {
 
 		logRec := h.evaluateMcpFusion(req, modelID, harnessCfg, vendors)
 		_ = h.store.RecordMcpGuardLog(logRec)
+		_, _, _ = h.recordKillChainStep(killChainIngestRequest{
+			SessionID:  req.SessionID,
+			Tool:       req.ToolName,
+			Path:       "/mcp",
+			Args:       req.Payload,
+			SecretHint: strings.Contains(strings.ToLower(req.Payload), ".env") || strings.Contains(strings.ToLower(req.Payload), "id_rsa") || strings.Contains(strings.ToLower(req.Payload), "secret"),
+			ForceBlock: logRec.Action == "block" || logRec.Action == "tarpit",
+		})
 		if srv, _ := h.store.GetMcpServer(req.ServerID); srv != nil {
 			srv.InspectedCount++
 			if logRec.Action == "block" || logRec.Action == "tarpit" {
