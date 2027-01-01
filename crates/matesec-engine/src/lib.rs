@@ -15,6 +15,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod anomaly;
+pub mod binary_guard;
 pub mod hot_reload;
 pub mod killchain;
 pub mod l0_fast;
@@ -26,6 +27,7 @@ pub mod session;
 pub mod slm;
 
 pub use anomaly::{shannon_entropy, BehavioralAnomalyModelL2};
+pub use binary_guard::{inspect_binary_and_size, BinaryGuardHit, MAX_PAYLOAD_BYTES};
 
 pub use hot_reload::{BundleReloadInfo, HotReloadEngine};
 pub use killchain::{

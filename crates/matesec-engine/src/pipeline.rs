@@ -1,6 +1,7 @@
 //! Core L0–L3 decision pipeline types and immutable compiled policy state.
 
 use crate::anomaly::shannon_entropy;
+use crate::binary_guard::inspect_binary_and_size;
 use crate::killchain::evaluate_kill_chain_and_fingerprint;
 use crate::l0_fast::L0FastFilter;
 use crate::l1_policy::{CelInput, L1PolicyEngine};
@@ -213,6 +214,32 @@ impl CompiledPolicyState {
                     mitre_tactic: String::new(),
                     mitre_technique: String::new(),
                     owasp_llm: String::new(),
+                },
+            );
+        }
+
+        // 1.5. Binary-read & oversized-payload guard (context-window protection).
+        if let Some(bg) = inspect_binary_and_size(&req.path, &req.mcp_tool, &req.mcp_args, &req.body) {
+            return self.finalize_with_mode(
+                started,
+                defense_mode,
+                metrics,
+                Decision {
+                    action: Action::Block,
+                    stage: EngineStage::L0Fast,
+                    severity_id: bg.severity_id,
+                    matched_rules: vec![bg.rule_id.to_string()],
+                    matched_tags: vec!["binary_guard".to_string()],
+                    reason: bg.reason,
+                    tarpit_template: "default_http".to_string(),
+                    isolate_session: false,
+                    honey_loot_triggered: false,
+                    req_rate_rpm: 0,
+                    latency_us: 0,
+                    bundle_version: self.bundle_version.clone(),
+                    mitre_tactic: "Defense Evasion".to_string(),
+                    mitre_technique: "T1027".to_string(),
+                    owasp_llm: "LLM10".to_string(),
                 },
             );
         }
