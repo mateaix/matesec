@@ -18,6 +18,7 @@ mod audit_host;
 mod bench_commands;
 mod commands;
 mod ecosystem_commands;
+mod egress_proxy;
 mod hub_commands;
 mod hub_sync;
 mod i18n;
@@ -332,6 +333,19 @@ enum Commands {
         /// Optional Hub URL to report high/medium findings as OCSF events
         #[arg(long)]
         hub: Option<String>,
+    },
+    /// Start a minimalist outbound HTTP/CONNECT egress DLP proxy (for HTTP_PROXY / HTTPS_PROXY)
+    Egress {
+        #[arg(long, default_value = "127.0.0.1:18123")]
+        listen: String,
+        #[arg(long, value_delimiter = ',')]
+        allow_domain: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        block_domain: Vec<String>,
+        #[arg(long, default_value = "active")]
+        mode: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
     },
 }
 
@@ -1750,6 +1764,28 @@ async fn run(cli: Cli) -> Result<()> {
             .await
         }
         Commands::AuditHost { json, hub } => audit_host::run_audit_host_command(json, hub).await,
+        Commands::Egress {
+            listen,
+            allow_domain,
+            block_domain,
+            mode,
+            db,
+        } => {
+            let shutdown = async {
+                let _ = tokio::signal::ctrl_c().await;
+            };
+            egress_proxy::run_egress_until(
+                egress_proxy::EgressConfig {
+                    listen,
+                    allow_domains: allow_domain,
+                    block_domains: block_domain,
+                    mode,
+                    db,
+                },
+                shutdown,
+            )
+            .await
+        }
     }
 }
 

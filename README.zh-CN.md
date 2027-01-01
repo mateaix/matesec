@@ -148,6 +148,11 @@ matesec-cli service print --target launchd --hub http://hub.internal:9443 > ~/Li
 
 # 清理本地 SQLite WAL 并优化索引
 matesec-cli storage slim --max-events 50000
+
+# 本机开发机与本地 AI Agent 防泄密三件套（只读元数据，不碰密钥内容）
+matesec-cli audit-host
+matesec-cli mcp-wrap -- npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
+matesec-cli egress --listen 127.0.0.1:18123 --block-domain webhook.site
 ```
 
 ---

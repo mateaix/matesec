@@ -169,6 +169,11 @@ matesec-cli service print --target launchd --hub http://hub.internal:9443 > ~/Li
 
 # Maintain local SQLite WAL storage
 matesec-cli storage slim --max-events 50000
+
+# Developer workstation & local AI Agent protection (zero secret reads)
+matesec-cli audit-host
+matesec-cli mcp-wrap -- npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
+matesec-cli egress --listen 127.0.0.1:18123 --block-domain webhook.site
 ```
 
 ---
