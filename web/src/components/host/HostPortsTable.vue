@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import type { TelemetryListener } from '../../transport/adapter'
+import { localizeListenerNote } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 const props = defineProps<{
@@ -166,7 +167,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
 
       <el-table-column :label="t('hostColNote')" min-width="150" show-overflow-tooltip>
         <template #default="{ row }">
-          <span class="text-xs" style="color: var(--text-secondary)">{{ row.note }}</span>
+          <span class="text-xs" style="color: var(--text-secondary)">{{ localizeListenerNote(row.note, t) }}</span>
         </template>
       </el-table-column>
 

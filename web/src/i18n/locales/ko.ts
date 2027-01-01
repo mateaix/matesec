@@ -873,6 +873,28 @@ const messages: Messages = {
   hostColTarget: '대상',
   hostColStatus: '상태',
   hostColResult: '결과',
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: 'MateSec 보호 적용됨',
+  hostNoteTrusted: '신뢰 기준선 등록됨',
+  hostNoteOsService: 'OS 시스템 서비스',
+  hostNoteExposedLan: '전체 인터페이스 노출 (LAN 접근 가능)',
+  hostNoteLoopback: '로컬 루프백 전용',
+  hostNoteOllamaApi: '비인증 로컬 Ollama API',
+  hostNoteRedis: '로컬 Redis 포트',
+  hostNotePostgres: '로컬 PostgreSQL 포트',
+  hostNoteMysql: '로컬 MySQL 포트',
+  hostNoteMongodb: '로컬 MongoDB 포트',
+  hostNoteElastic: '로컬 Elasticsearch 포트',
+  hostNoteDocker: '비암호화 Docker API',
+  hostNoteVnc: 'VNC 원격 데스크톱',
+  hostReasonViaProxy: 'MateSec 프록시 경유',
+  hostReasonHighFanout: '고팬아웃 외부 연결',
+  hostReasonNormal: '정상 트래픽',
+  hostReasonMetadataSsrf: '클라우드 메타데이터 SSRF 대상',
+  hostReasonBypassEgress: '프록시 :{port} 우회 직접 연결',
+  hostReasonCleartextHttp: '평문 HTTP :80 (프록시 :{port} 우회)',
+  hostReasonDirectInbound: '미보호 포트 {port} 직접 인바운드',
+  hostReasonSuspiciousPort: '의심 C2 / 리버스 셸 포트 {port}',
 }
 
 

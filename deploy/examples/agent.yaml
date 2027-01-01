@@ -41,3 +41,6 @@ egress_block_domains:
 watch_interval_secs: 3
 fanout_threshold: 15
 watch_persistence: true
+tags:
+  - env=prod
+  - role=api-gateway

@@ -38,6 +38,7 @@ pub struct UnifiedAgentConfig {
     pub watch_interval_secs: Option<u64>,
     pub fanout_threshold: Option<usize>,
     pub watch_persistence: Option<bool>,
+    pub tags: Vec<String>,
     pub allow_unsigned: bool,
     pub verifying_key: Option<String>,
 }
@@ -123,6 +124,13 @@ pub async fn run_unified_agent(cfg: UnifiedAgentConfig) -> Result<()> {
         .watch_persistence
         .or(file_cfg.watch_persistence)
         .unwrap_or(true);
+    let mut tags: Vec<String> = file_cfg.tags;
+    for t in cfg.tags {
+        let trimmed = t.trim().to_string();
+        if !trimmed.is_empty() && !tags.contains(&trimmed) {
+            tags.push(trimmed);
+        }
+    }
     let bundle_path = cfg
         .bundle
         .or(file_cfg.bundle)
@@ -190,6 +198,7 @@ pub async fn run_unified_agent(cfg: UnifiedAgentConfig) -> Result<()> {
         fanout_threshold,
         watch_persistence,
         extra_watch_dirs: Vec::new(),
+        tags,
         once: false,
         json: false,
         agent_id_override: Some(agent_id.clone()),

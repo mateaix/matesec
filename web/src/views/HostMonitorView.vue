@@ -260,6 +260,16 @@ async function copyCmd() {
           <el-tag size="small" type="info" effect="plain" class="tabular-nums">
             {{ t('hostEgressLabel') }} :{{ activeHost.egress_port }}
           </el-tag>
+          <el-tag
+            v-for="tag in (activeHost.tags ?? [])"
+            :key="tag"
+            size="small"
+            type="primary"
+            effect="plain"
+            class="font-mono"
+          >
+            {{ tag }}
+          </el-tag>
         </div>
 
         <div class="flex items-center gap-2">

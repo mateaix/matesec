@@ -873,6 +873,28 @@ const messages: Messages = {
   hostColTarget: '目標',
   hostColStatus: '狀態',
   hostColResult: '結果',
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: '已由 MateSec 接管防護',
+  hostNoteTrusted: '已加入可信基線',
+  hostNoteOsService: '系統內建服務',
+  hostNoteExposedLan: '監聽全網卡（區網可達）',
+  hostNoteLoopback: '僅限本機存取',
+  hostNoteOllamaApi: '本機 Ollama 模型免驗證介面',
+  hostNoteRedis: '本機 Redis 服務埠',
+  hostNotePostgres: '本機 PostgreSQL 資料庫埠',
+  hostNoteMysql: '本機 MySQL 資料庫埠',
+  hostNoteMongodb: '本機 MongoDB 資料庫埠',
+  hostNoteElastic: '本機 Elasticsearch 埠',
+  hostNoteDocker: '未加密 Docker 控制介面',
+  hostNoteVnc: 'VNC 遠端桌面埠',
+  hostReasonViaProxy: '已透過 MateSec 代理防護',
+  hostReasonHighFanout: '高扇出外連（異常多節點）',
+  hostReasonNormal: '正常連線',
+  hostReasonMetadataSsrf: '雲端中繼資料 SSRF 高危目標',
+  hostReasonBypassEgress: '繞過出站代理 :{port} 直連外部',
+  hostReasonCleartextHttp: '明文 HTTP :80 且繞過代理 :{port}',
+  hostReasonDirectInbound: '外部直連未受保護埠 {port}',
+  hostReasonSuspiciousPort: '可疑遠控 / 反彈 Shell 埠 {port}',
 }
 
 

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import type { TelemetryOutbound, TelemetryProcessFanout } from '../../transport/adapter'
+import { localizeConnReason } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 const props = defineProps<{
@@ -239,7 +240,7 @@ function connRiskLabel(risk: string): string {
 
           <el-table-column :label="t('hostColReason')" min-width="145" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="text-xs" style="color: var(--text-secondary)">{{ row.risk_reason }}</span>
+              <span class="text-xs" style="color: var(--text-secondary)">{{ localizeConnReason(row.risk_reason, t) }}</span>
             </template>
           </el-table-column>
 

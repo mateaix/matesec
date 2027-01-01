@@ -873,6 +873,28 @@ const messages: Messages = {
   hostColTarget: '対象',
   hostColStatus: '状態',
   hostColResult: '結果',
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: 'MateSec により保護済',
+  hostNoteTrusted: '信頼済みベースライン',
+  hostNoteOsService: 'OS システムサービス',
+  hostNoteExposedLan: '全インターフェース公開 (LAN 到達可能)',
+  hostNoteLoopback: 'ローカルループバック限定',
+  hostNoteOllamaApi: '未認証のローカル Ollama API',
+  hostNoteRedis: 'ローカル Redis ポート',
+  hostNotePostgres: 'ローカル PostgreSQL ポート',
+  hostNoteMysql: 'ローカル MySQL ポート',
+  hostNoteMongodb: 'ローカル MongoDB ポート',
+  hostNoteElastic: 'ローカル Elasticsearch ポート',
+  hostNoteDocker: '非暗号化 Docker API',
+  hostNoteVnc: 'VNC リモートデスクトップ',
+  hostReasonViaProxy: 'MateSec プロキシ経由',
+  hostReasonHighFanout: '高ファンアウト外向き接続',
+  hostReasonNormal: '通常通信',
+  hostReasonMetadataSsrf: 'クラウドメタデータ SSRF 標的',
+  hostReasonBypassEgress: 'プロキシ :{port} を迂回して直接接続',
+  hostReasonCleartextHttp: '平文 HTTP :80 (プロキシ :{port} 迂回)',
+  hostReasonDirectInbound: '未保護ポート {port} への直接受信',
+  hostReasonSuspiciousPort: '不審な C2 / リバースシェルポート {port}',
 }
 
 

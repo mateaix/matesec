@@ -462,6 +462,8 @@ async fn handle_request(
             resp.headers_mut()
                 .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
             return Ok(resp);
+        } else {
+            state.engine.metrics.warned_total.fetch_add(1, Ordering::Relaxed);
         }
     }
 

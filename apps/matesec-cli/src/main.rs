@@ -388,6 +388,9 @@ enum Commands {
         fanout_threshold: Option<usize>,
         #[arg(long, action = clap::ArgAction::Set)]
         watch_persistence: Option<bool>,
+        /// Host grouping tags (e.g. --tag env=prod,role=api-gateway)
+        #[arg(long = "tag", value_delimiter = ',')]
+        tags: Vec<String>,
         #[arg(long, default_value_t = false)]
         allow_unsigned: bool,
         #[arg(long)]
@@ -414,6 +417,9 @@ enum Commands {
         /// Extra directory to monitor for persistence/metadata changes (repeatable)
         #[arg(long = "watch-dir")]
         watch_dirs: Vec<PathBuf>,
+        /// Host grouping tags (e.g. --tag env=workstation,role=mac)
+        #[arg(long = "tag", value_delimiter = ',')]
+        tags: Vec<String>,
         #[arg(long, default_value_t = false)]
         once: bool,
         #[arg(long, default_value_t = false)]
@@ -1877,6 +1883,7 @@ async fn run(cli: Cli) -> Result<()> {
             watch_interval_secs,
             fanout_threshold,
             watch_persistence,
+            tags,
             allow_unsigned,
             verifying_key,
         } => {
@@ -1896,6 +1903,7 @@ async fn run(cli: Cli) -> Result<()> {
                 watch_interval_secs,
                 fanout_threshold,
                 watch_persistence,
+                tags,
                 allow_unsigned,
                 verifying_key,
             })
@@ -1910,6 +1918,7 @@ async fn run(cli: Cli) -> Result<()> {
             fanout_threshold,
             watch_persistence,
             watch_dirs,
+            tags,
             once,
             json,
         } => {
@@ -1922,6 +1931,7 @@ async fn run(cli: Cli) -> Result<()> {
                 fanout_threshold,
                 watch_persistence,
                 extra_watch_dirs: watch_dirs,
+                tags,
                 once,
                 json,
                 agent_id_override: None,

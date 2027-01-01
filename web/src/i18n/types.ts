@@ -961,4 +961,27 @@ export interface Messages {
   hostColTarget: string
   hostColStatus: string
   hostColResult: string
+
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: string
+  hostNoteTrusted: string
+  hostNoteOsService: string
+  hostNoteExposedLan: string
+  hostNoteLoopback: string
+  hostNoteOllamaApi: string
+  hostNoteRedis: string
+  hostNotePostgres: string
+  hostNoteMysql: string
+  hostNoteMongodb: string
+  hostNoteElastic: string
+  hostNoteDocker: string
+  hostNoteVnc: string
+  hostReasonViaProxy: string
+  hostReasonHighFanout: string
+  hostReasonNormal: string
+  hostReasonMetadataSsrf: string
+  hostReasonBypassEgress: string
+  hostReasonCleartextHttp: string
+  hostReasonDirectInbound: string
+  hostReasonSuspiciousPort: string
 }

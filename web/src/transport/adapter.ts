@@ -165,9 +165,11 @@ export interface TelemetryIntegrity {
 }
 
 export interface HostTelemetrySnapshot {
+  agent_id?: string
   hostname: string
   os: string
   arch: string
+  tags?: string[]
   updated_at_ms: number
   received_at_ms?: number
   online?: boolean

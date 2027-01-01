@@ -164,6 +164,7 @@ pub struct WatchHostConfig {
     pub fanout_threshold: usize,
     pub watch_persistence: bool,
     pub extra_watch_dirs: Vec<PathBuf>,
+    pub tags: Vec<String>,
     pub once: bool,
     pub json: bool,
     pub agent_id_override: Option<String>,
@@ -935,6 +936,8 @@ pub struct HostTelemetrySnapshot {
     pub hostname: String,
     pub os: String,
     pub arch: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub updated_at_ms: i64,
     pub interval_secs: u64,
     pub egress_port: u16,
@@ -949,6 +952,7 @@ pub struct HostTelemetrySnapshot {
 pub struct TelemetryInput<'a> {
     pub agent_id: &'a str,
     pub hostname: &'a str,
+    pub tags: &'a [String],
     pub interval_secs: u64,
     pub policy: &'a WatchPolicy<'a>,
     pub firewall_enabled: Option<bool>,
@@ -1316,6 +1320,7 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
         hostname: input.hostname.to_string(),
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
+        tags: input.tags.to_vec(),
         updated_at_ms: chrono::Utc::now().timestamp_millis(),
         interval_secs: input.interval_secs,
         egress_port: input.policy.egress_port,
@@ -1820,6 +1825,8 @@ where
     let mut cached_fw: Option<bool> = detect_firewall_enabled();
     let mut last_fw_check = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_secs(cfg.interval_secs.max(1)));
+    let mut fim_interval = tokio::time::interval(Duration::from_millis(250));
+    fim_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     tokio::pin!(shutdown);
 
     loop {
@@ -1829,6 +1836,45 @@ where
                     println!("[watch-host] Stopping cleanly.");
                 }
                 break;
+            }
+            _ = fim_interval.tick() => {
+                let mut fim_alerts = Vec::new();
+                if !persistence_dirs.is_empty() {
+                    let cur = snapshot_dirs_meta(&persistence_dirs);
+                    let diff = diff_meta_snapshots("persistence", "critical", &persistence_baseline, &cur);
+                    if !diff.is_empty() {
+                        persistence_baseline = cur;
+                        fim_alerts.extend(diff);
+                    }
+                }
+                if !shell_rcs.is_empty() {
+                    let cur = snapshot_files_meta(&shell_rcs);
+                    let diff = diff_meta_snapshots("shell_rc", "high", &shell_rc_baseline, &cur);
+                    if !diff.is_empty() {
+                        shell_rc_baseline = cur;
+                        fim_alerts.extend(diff);
+                    }
+                }
+                if !cred_dirs.is_empty() {
+                    let cur = snapshot_dirs_meta(&cred_dirs);
+                    let diff = diff_meta_snapshots("cred_dir", "critical", &cred_dir_baseline, &cur);
+                    if !diff.is_empty() {
+                        cred_dir_baseline = cur;
+                        fim_alerts.extend(diff);
+                    }
+                }
+                for alert in fim_alerts {
+                    emit_alert(
+                        &alert,
+                        &agent_id,
+                        &hostname,
+                        &store,
+                        cfg.hub.as_deref(),
+                        auth.as_ref(),
+                        cfg.json,
+                    )
+                    .await;
+                }
             }
             _ = interval.tick() => {
                 if let Some(ref hub_url) = cfg.hub {
@@ -1876,30 +1922,8 @@ where
                     &policy,
                 );
 
-                // Metadata-only integrity checks (advance baselines after alerting so each change fires once).
-                if !persistence_dirs.is_empty() {
-                    let cur = snapshot_dirs_meta(&persistence_dirs);
-                    let diff = diff_meta_snapshots("persistence", "critical", &persistence_baseline, &cur);
-                    if !diff.is_empty() {
-                        persistence_baseline = cur;
-                        alerts.extend(diff);
-                    }
-                }
-                if !shell_rcs.is_empty() {
-                    let cur = snapshot_files_meta(&shell_rcs);
-                    let diff = diff_meta_snapshots("shell_rc", "high", &shell_rc_baseline, &cur);
-                    if !diff.is_empty() {
-                        shell_rc_baseline = cur;
-                        alerts.extend(diff);
-                    }
-                }
+                // Metadata-only integrity checks run on the 250ms fast FIM tick above.
                 let cred_handles = if !cred_dirs.is_empty() {
-                    let cur = snapshot_dirs_meta(&cred_dirs);
-                    let diff = diff_meta_snapshots("cred_dir", "critical", &cred_dir_baseline, &cur);
-                    if !diff.is_empty() {
-                        cred_dir_baseline = cur;
-                        alerts.extend(diff);
-                    }
                     let handles = capture_all_cred_handles(&cred_dirs);
                     alerts.extend(capture_cred_openers(&cred_dirs));
                     handles
@@ -1915,6 +1939,7 @@ where
                     let snapshot = build_host_telemetry(&TelemetryInput {
                         agent_id: &agent_id,
                         hostname: &hostname,
+                        tags: &cfg.tags,
                         interval_secs: cfg.interval_secs.max(1),
                         policy: &policy,
                         firewall_enabled: cached_fw,
@@ -2274,6 +2299,7 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
         let snap = build_host_telemetry(&TelemetryInput {
             agent_id: "agent-test",
             hostname: "mbp-m3.local",
+            tags: &[],
             interval_secs: 3,
             policy: &policy,
             firewall_enabled: Some(false),
@@ -2343,6 +2369,7 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
         let snap = build_host_telemetry(&TelemetryInput {
             agent_id: "agent-test",
             hostname: "mbp-m3.local",
+            tags: &[],
             interval_secs: 3,
             policy: &policy,
             firewall_enabled: Some(true),

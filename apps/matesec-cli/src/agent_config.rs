@@ -36,6 +36,8 @@ pub struct AgentFileConfig {
     pub watch_interval_secs: Option<u64>,
     pub fanout_threshold: Option<usize>,
     pub watch_persistence: Option<bool>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 impl AgentFileConfig {

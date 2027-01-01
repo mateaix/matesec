@@ -873,6 +873,28 @@ const messages: Messages = {
   hostColTarget: '目标',
   hostColStatus: '状态',
   hostColResult: '回执',
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: '已由 MateSec 接管防护',
+  hostNoteTrusted: '已加入可信基线',
+  hostNoteOsService: '系统内置服务',
+  hostNoteExposedLan: '监听全网卡（局域网可达）',
+  hostNoteLoopback: '仅限本机访问',
+  hostNoteOllamaApi: '本地 Ollama 大模型免鉴权接口',
+  hostNoteRedis: '本地 Redis 服务端口',
+  hostNotePostgres: '本地 PostgreSQL 数据库端口',
+  hostNoteMysql: '本地 MySQL 数据库端口',
+  hostNoteMongodb: '本地 MongoDB 数据库端口',
+  hostNoteElastic: '本地 Elasticsearch 端口',
+  hostNoteDocker: '未加密 Docker 控制接口',
+  hostNoteVnc: 'VNC 远程桌面端口',
+  hostReasonViaProxy: '已通过 MateSec 代理防护',
+  hostReasonHighFanout: '高扇出外连（异常多对端）',
+  hostReasonNormal: '正常连接',
+  hostReasonMetadataSsrf: '云元数据 SSRF 高危目标',
+  hostReasonBypassEgress: '绕过出站代理 :{port} 直连外部',
+  hostReasonCleartextHttp: '明文 HTTP :80 且绕过代理 :{port}',
+  hostReasonDirectInbound: '外部直连未受保护端口 {port}',
+  hostReasonSuspiciousPort: '可疑远控 / 反弹 Shell 端口 {port}',
 }
 
 

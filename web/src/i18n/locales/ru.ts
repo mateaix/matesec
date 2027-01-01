@@ -873,6 +873,28 @@ const messages: Messages = {
   hostColTarget: 'Target',
   hostColStatus: 'Status',
   hostColResult: 'Result',
+  // Localized Host Notes & Detection Reasons
+  hostNoteGuarded: 'MateSec guarded',
+  hostNoteTrusted: 'Trusted baseline',
+  hostNoteOsService: 'OS system service',
+  hostNoteExposedLan: 'Exposed to LAN / all interfaces',
+  hostNoteLoopback: 'Local loopback only',
+  hostNoteOllamaApi: 'Unauthenticated local LLM API (Ollama)',
+  hostNoteRedis: 'Local Redis port',
+  hostNotePostgres: 'Local PostgreSQL port',
+  hostNoteMysql: 'Local MySQL port',
+  hostNoteMongodb: 'Local MongoDB port',
+  hostNoteElastic: 'Local Elasticsearch port',
+  hostNoteDocker: 'Unencrypted Docker API',
+  hostNoteVnc: 'VNC remote desktop port',
+  hostReasonViaProxy: 'Routed through MateSec proxy',
+  hostReasonHighFanout: 'High outbound peer fan-out',
+  hostReasonNormal: 'Normal traffic',
+  hostReasonMetadataSsrf: 'Cloud metadata SSRF target',
+  hostReasonBypassEgress: 'Direct connection bypassing egress :{port}',
+  hostReasonCleartextHttp: 'Cleartext HTTP :80 bypassing :{port}',
+  hostReasonDirectInbound: 'Direct inbound on unprotected port {port}',
+  hostReasonSuspiciousPort: 'Suspicious C2 / reverse-shell port {port}',
 }
 
 
