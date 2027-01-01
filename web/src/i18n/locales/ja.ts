@@ -738,6 +738,10 @@ const messages: Messages = {
   govAuditStatusOk: '成功',
   govAuditStatusDenied: '拒否',
   govAuditStatusError: '失敗',
+  govTplImportBtn: 'テンプレート取込',
+  govTplDialogTitle: 'セキュリティルールテンプレート',
+  govTplInstallBtn: '導入',
+  govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
 }
 
 

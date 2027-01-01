@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Delete, Edit, Plus, Upload, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Edit, Plus, Tickets, Upload, VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SectionPanel from '../common/SectionPanel.vue'
 import { useI18n } from '../../i18n'
-import type { PolicyDryRunResult, PolicyRuleItem, TransportAdapter } from '../../transport/adapter'
+import type { PolicyDryRunResult, PolicyRuleItem, PolicyTemplateItem, TransportAdapter } from '../../transport/adapter'
 
 const props = defineProps<{
   rules: PolicyRuleItem[]
@@ -16,9 +16,12 @@ const emit = defineEmits<{
   published: [etag: string, version: string]
 }>()
 
-const { t, localizeAction } = useI18n()
+const { t, locale, localizeAction } = useI18n()
 
 const drawerOpen = ref(false)
+const tplDialogOpen = ref(false)
+const templates = ref<PolicyTemplateItem[]>([])
+const installingTpl = ref('')
 const saving = ref(false)
 const publishing = ref(false)
 const dryRunning = ref(false)
@@ -132,6 +135,36 @@ async function removeRule(id: string) {
   }
 }
 
+async function openTemplates() {
+  tplDialogOpen.value = true
+  try {
+    templates.value = await props.adapter.listPolicyTemplates()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function installTemplate(id: string) {
+  installingTpl.value = id
+  try {
+    const res = await props.adapter.installPolicyTemplate(id)
+    if (!res.ok) {
+      ElMessage.error(res.error || t('notAvailable'))
+      return
+    }
+    ElMessage.success(t('govTplInstalledMsg', { id }))
+    emit('changed')
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  } finally {
+    installingTpl.value = ''
+  }
+}
+
+function isZhLocale(): boolean {
+  return locale.value.startsWith('zh')
+}
+
 async function publishBundle() {
   publishing.value = true
   try {
@@ -154,6 +187,9 @@ async function publishBundle() {
   <SectionPanel :title="t('govRulesTitle')" :subtitle="t('govRulesSubtitle')">
     <template #actions>
       <div class="flex items-center gap-2 flex-wrap">
+        <el-button size="small" :icon="Tickets" @click="openTemplates">
+          {{ t('govTplImportBtn') }}
+        </el-button>
         <el-button size="small" :icon="Plus" @click="openCreate">
           {{ t('govNewRuleBtn') }}
         </el-button>
@@ -289,5 +325,44 @@ async function publishBundle() {
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="tplDialogOpen" :title="t('govTplDialogTitle')" width="720px">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div
+          v-for="tpl in templates"
+          :key="tpl.id"
+          class="p-3 rounded-lg border flex flex-col justify-between gap-2"
+          style="background-color: var(--bg-subtle); border-color: var(--border-hairline)"
+        >
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[13px] font-semibold" style="color: var(--text-primary)">
+                {{ isZhLocale() ? tpl.name_zh : tpl.name }}
+              </span>
+              <el-tag size="small" :type="actionTagType(tpl.action)" effect="light">
+                {{ localizeAction(tpl.action) }}
+              </el-tag>
+            </div>
+            <div class="text-[11px] font-mono-tech" style="color: var(--text-muted)">
+              {{ tpl.id }} · {{ tpl.category.toUpperCase() }}
+            </div>
+            <div class="text-[12px] leading-snug" style="color: var(--text-secondary)">
+              {{ isZhLocale() ? tpl.description_zh : tpl.description }}
+            </div>
+          </div>
+          <div class="flex justify-end pt-1">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :loading="installingTpl === tpl.id"
+              @click="installTemplate(tpl.id)"
+            >
+              {{ t('govTplInstallBtn') }}
+            </el-button>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </SectionPanel>
 </template>

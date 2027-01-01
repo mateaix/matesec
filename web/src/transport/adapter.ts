@@ -69,6 +69,21 @@ export interface PolicyRuleItem {
   updated_at_ms?: number
 }
 
+export interface PolicyTemplateItem {
+  id: string
+  category: string
+  name: string
+  name_zh: string
+  priority: number
+  expr: string
+  action: string
+  isolate_session: boolean
+  tarpit_template: string
+  severity: number
+  description: string
+  description_zh: string
+}
+
 export interface PolicyDryRunResult {
   ok: boolean
   matched: boolean
@@ -791,6 +806,8 @@ export interface TransportAdapter {
   deletePolicyRule(id: string): Promise<{ ok: boolean }>
   dryRunPolicyRule(rule: PolicyRuleItem, sample?: Record<string, unknown>): Promise<PolicyDryRunResult>
   publishPolicyBundle(version?: string): Promise<PolicyPublishResult>
+  listPolicyTemplates(): Promise<PolicyTemplateItem[]>
+  installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }>
   listJoinTokens(): Promise<JoinTokenItem[]>
   createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult>
   revokeJoinToken(id: string): Promise<{ ok: boolean }>
@@ -1072,6 +1089,14 @@ export class TauriIpcAdapter implements TransportAdapter {
   async publishPolicyBundle(version?: string): Promise<PolicyPublishResult> {
     const r = await this.ensureRemote()
     return r ? r.publishPolicyBundle(version) : { ok: false, version: '', etag: '', rule_count: 0, error: 'hub-only' }
+  }
+  async listPolicyTemplates(): Promise<PolicyTemplateItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listPolicyTemplates() : []
+  }
+  async installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.installPolicyTemplate(id) : { ok: false, error: 'hub-only' }
   }
   async listJoinTokens(): Promise<JoinTokenItem[]> {
     const r = await this.ensureRemote()
@@ -1712,6 +1737,18 @@ export class HttpWsAdapter implements TransportAdapter {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ version: version ?? '' }),
     })
+    return await res.json()
+  }
+
+  async listPolicyTemplates(): Promise<PolicyTemplateItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/templates`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data.templates) ? data.templates : []
+  }
+
+  async installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/policies/templates/${encodeURIComponent(id)}/install`, { method: 'POST' })
     return await res.json()
   }
 

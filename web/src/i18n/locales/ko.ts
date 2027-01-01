@@ -738,6 +738,10 @@ const messages: Messages = {
   govAuditStatusOk: '성공',
   govAuditStatusDenied: '거부',
   govAuditStatusError: '오류',
+  govTplImportBtn: '템플릿 가져오기',
+  govTplDialogTitle: '보안 규칙 템플릿 라이브러리',
+  govTplInstallBtn: '설치',
+  govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
 }
 
 

@@ -738,6 +738,10 @@ const messages: Messages = {
   govAuditStatusOk: 'OK',
   govAuditStatusDenied: 'Denied',
   govAuditStatusError: 'Error',
+  govTplImportBtn: 'Import Template',
+  govTplDialogTitle: 'Enterprise Security Rule Templates',
+  govTplInstallBtn: 'Install Rule',
+  govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
 }
 
 

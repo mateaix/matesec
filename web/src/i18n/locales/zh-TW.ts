@@ -738,6 +738,10 @@ const messages: Messages = {
   govAuditStatusOk: '成功',
   govAuditStatusDenied: '拒絕',
   govAuditStatusError: '失敗',
+  govTplImportBtn: '從範本匯入',
+  govTplDialogTitle: '企業實戰安全規則範本庫',
+  govTplInstallBtn: '一鍵匯入',
+  govTplInstalledMsg: '已匯入規則範本 {id}，點擊「一鍵簽章發佈」即可下發節點。',
 }
 
 

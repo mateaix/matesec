@@ -819,4 +819,8 @@ export interface Messages {
   govAuditStatusOk: string
   govAuditStatusDenied: string
   govAuditStatusError: string
+  govTplImportBtn: string
+  govTplDialogTitle: string
+  govTplInstallBtn: string
+  govTplInstalledMsg: string
 }
