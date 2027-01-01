@@ -26,6 +26,29 @@ pub enum IpcRequest {
     ResetSession {
         session_id: String,
     },
+    GetThreatIntel,
+    CompactStorage {
+        #[serde(default = "default_max_events")]
+        max_events: usize,
+    },
+    DryRunGuard {
+        method: String,
+        path: String,
+        #[serde(default)]
+        tool: Option<String>,
+        #[serde(default)]
+        body: Option<String>,
+        #[serde(default = "default_dry_run_session")]
+        session_id: String,
+    },
+}
+
+fn default_max_events() -> usize {
+    50_000
+}
+
+fn default_dry_run_session() -> String {
+    "ipc-dryrun".to_string()
 }
 
 fn default_panic_mode() -> String {
@@ -59,6 +82,41 @@ impl IpcResponse {
             ok: false,
             message: message.into(),
             data: serde_json::Value::Null,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_ipc_variants_round_trip_json() {
+        let cases = vec![
+            IpcRequest::GetThreatIntel,
+            IpcRequest::CompactStorage { max_events: 1000 },
+            IpcRequest::DryRunGuard {
+                method: "POST".into(),
+                path: "/mcp".into(),
+                tool: Some("read_file".into()),
+                body: Some("{\"path\":\"/etc/shadow\"}".into()),
+                session_id: "sess-1".into(),
+            },
+        ];
+        for req in cases {
+            let encoded = match serde_json::to_string(&req) {
+                Ok(s) => s,
+                Err(e) => panic!("serialize failed: {e}"),
+            };
+            let decoded: IpcRequest = match serde_json::from_str(&encoded) {
+                Ok(v) => v,
+                Err(e) => panic!("deserialize failed: {e}"),
+            };
+            let reencoded = match serde_json::to_string(&decoded) {
+                Ok(s) => s,
+                Err(e) => panic!("re-serialize failed: {e}"),
+            };
+            assert_eq!(encoded, reencoded);
         }
     }
 }

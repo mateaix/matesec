@@ -15,11 +15,13 @@
 
 mod commands;
 mod ecosystem_commands;
+mod hub_commands;
 mod hub_sync;
 mod i18n;
 mod killchain_commands;
 mod repl;
 mod runtime_commands;
+mod service_commands;
 mod state;
 mod studio_commands;
 mod tui;
@@ -257,6 +259,21 @@ enum Commands {
     Killchain {
         #[command(subcommand)]
         action: killchain_commands::KillChainCommands,
+    },
+    /// Remote control-plane operations against MateSec Hub (status, nodes, token, rules, audit, runtime)
+    Hub {
+        #[command(subcommand)]
+        action: hub_commands::HubCommands,
+    },
+    /// Generate OS background service definitions (launchd / systemd)
+    Service {
+        #[command(subcommand)]
+        action: service_commands::ServiceCommands,
+    },
+    /// Maintain local SQLite WAL storage (prune & compact)
+    Storage {
+        #[command(subcommand)]
+        action: service_commands::StorageCommands,
     },
 }
 
@@ -1570,6 +1587,9 @@ async fn run(cli: Cli) -> Result<()> {
             }
         }
         Commands::Killchain { action } => killchain_commands::run_killchain_command(action),
+        Commands::Hub { action } => hub_commands::run_hub_command(action).await,
+        Commands::Service { action } => service_commands::run_service_command(action),
+        Commands::Storage { action } => service_commands::run_storage_command(action),
     }
 }
 
@@ -1663,6 +1683,96 @@ fn handle_ipc(
             IpcResponse::ok(
                 format!("session {session_id} reset"),
                 serde_json::json!({ "session_id": session_id, "mode": "normal" }),
+            )
+        }
+        IpcRequest::GetThreatIntel => {
+            let events = match store.recent_events(500) {
+                Ok(ev) => ev,
+                Err(e) => return IpcResponse::err(format!("failed to read events: {e}")),
+            };
+            let mut by_mitre = std::collections::BTreeMap::<String, usize>::new();
+            let mut by_owasp = std::collections::BTreeMap::<String, usize>::new();
+            let mut by_action = std::collections::BTreeMap::<String, usize>::new();
+            let mut honey_hits = 0usize;
+            for ev in &events {
+                let ext = &ev.matesec_ext;
+                if !ext.action.is_empty() {
+                    *by_action.entry(ext.action.clone()).or_insert(0) += 1;
+                }
+                if ext.honey_loot_triggered {
+                    honey_hits += 1;
+                }
+                if !ext.mitre_technique.is_empty() {
+                    *by_mitre.entry(ext.mitre_technique.clone()).or_insert(0) += 1;
+                }
+                if !ext.owasp_llm.is_empty() {
+                    *by_owasp.entry(ext.owasp_llm.clone()).or_insert(0) += 1;
+                }
+            }
+            IpcResponse::ok(
+                "ok",
+                serde_json::json!({
+                    "total_events_analyzed": events.len(),
+                    "honey_loot_hits": honey_hits,
+                    "by_mitre_technique": by_mitre,
+                    "by_owasp_llm": by_owasp,
+                    "by_action": by_action,
+                }),
+            )
+        }
+        IpcRequest::CompactStorage { max_events } => match store.compact_and_prune(max_events, 0) {
+            Ok(pruned) => {
+                let stats = store.storage_stats().unwrap_or_default();
+                IpcResponse::ok(
+                    format!("pruned {pruned} row(s)"),
+                    serde_json::json!({
+                        "pruned": pruned,
+                        "db_bytes": stats.db_bytes,
+                        "wal_bytes": stats.wal_bytes,
+                        "event_count": stats.event_count,
+                    }),
+                )
+            }
+            Err(e) => IpcResponse::err(format!("compact failed: {e}")),
+        },
+        IpcRequest::DryRunGuard {
+            method,
+            path,
+            tool,
+            body,
+            session_id,
+        } => {
+            let body_str = body.unwrap_or_default();
+            let tool_name = tool.unwrap_or_default();
+            let mcp_method = if tool_name.is_empty() {
+                String::new()
+            } else {
+                "tools/call".to_string()
+            };
+            let ctx = matesec_engine::RequestContext {
+                method,
+                path,
+                source_ip: "127.0.0.1".to_string(),
+                session_id,
+                user_agent: "matesec-ipc-dryrun".to_string(),
+                headers_joined: String::new(),
+                body: body_str.clone(),
+                mcp_method,
+                mcp_tool: tool_name,
+                mcp_args: body_str,
+            };
+            let d = engine.evaluate(&ctx);
+            IpcResponse::ok(
+                "ok",
+                serde_json::json!({
+                    "action": d.action.as_str(),
+                    "stage": d.stage.as_str(),
+                    "severity_id": d.severity_id,
+                    "matched_rules": d.matched_rules,
+                    "matched_tags": d.matched_tags,
+                    "latency_us": d.latency_us,
+                    "reason": d.reason,
+                }),
             )
         }
     }
