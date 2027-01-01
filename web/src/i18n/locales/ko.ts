@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: '메모',
   allowlistAddedMsg: '저장되었습니다. 번들을 배포하면 엣지 노드에 적용됩니다.',
   allowlistDeletedMsg: '항목이 삭제되었습니다.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: '적용 중',
+  bundleDownloadBtn: '다운로드',
+  bundleRollbackBtn: '롤백',
+  bundleRollbackConfirm: '활성 번들을 v{version}(으)로 롤백하고 엣지 노드에 재로드를 전파할까요?',
+  bundleRolledBackMsg: '번들 v{version}(으)로 롤백되었습니다.',
 }
 
 

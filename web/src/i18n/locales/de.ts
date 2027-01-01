@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Notiz',
   allowlistAddedMsg: 'Gespeichert. Paket veröffentlichen, um es auszurollen.',
   allowlistDeletedMsg: 'Eintrag entfernt.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Aktiv',
+  bundleDownloadBtn: 'Download',
+  bundleRollbackBtn: 'Rollback',
+  bundleRollbackConfirm: 'Aktives Paket auf v{version} zurücksetzen und Reload ausrollen?',
+  bundleRolledBackMsg: 'Auf Paket v{version} zurückgesetzt und ausgerollt.',
 }
 
 

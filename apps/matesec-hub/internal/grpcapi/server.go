@@ -138,6 +138,7 @@ type HubServer struct {
 
 func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitter *siem.Emitter, initial *compiler.CompiledBundle) *HubServer {
 	if initial != nil {
+		policiesJSON, _ := json.Marshal(initial.Policies)
 		_ = st.RecordBundle(store.BundleHistoryRecord{
 			ETag:         initial.ETag,
 			BundleID:     initial.Manifest.BundleID,
@@ -145,6 +146,16 @@ func NewHubServer(hubID string, st *store.Store, comp *compiler.Compiler, emitte
 			SHA256:       initial.Manifest.SHA256,
 			RuleCount:    initial.RuleCount,
 			SignatureHex: initial.Manifest.Signature,
+		})
+		_ = st.SaveBundleArchive(store.BundleArchiveRecord{
+			ETag:         initial.ETag,
+			BundleID:     initial.Manifest.BundleID,
+			Version:      initial.Manifest.Version,
+			SHA256:       initial.Manifest.SHA256,
+			RuleCount:    initial.RuleCount,
+			SignatureHex: initial.Manifest.Signature,
+			ArchiveBlob:  initial.ArchiveBytes,
+			PoliciesJSON: string(policiesJSON),
 		})
 		if len(initial.Policies) > 0 {
 			seeds := make([]store.PolicyRuleRecord, 0, len(initial.Policies))
@@ -646,6 +657,17 @@ func (h *HubServer) HTTPHandler() http.Handler {
 			SHA256:       compiled.Manifest.SHA256,
 			RuleCount:    compiled.RuleCount,
 			SignatureHex: compiled.Manifest.Signature,
+		})
+		policiesJSON, _ := json.Marshal(compiled.Policies)
+		_ = h.store.SaveBundleArchive(store.BundleArchiveRecord{
+			ETag:         compiled.ETag,
+			BundleID:     compiled.Manifest.BundleID,
+			Version:      compiled.Manifest.Version,
+			SHA256:       compiled.Manifest.SHA256,
+			RuleCount:    compiled.RuleCount,
+			SignatureHex: compiled.Manifest.Signature,
+			ArchiveBlob:  compiled.ArchiveBytes,
+			PoliciesJSON: string(policiesJSON),
 		})
 		writeJSON(w, http.StatusOK, map[string]any{
 			"bundle_id":         compiled.Manifest.BundleID,

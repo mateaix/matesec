@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'ملاحظة',
   allowlistAddedMsg: 'تم الحفظ. انشر الحزمة لتطبيقها على العقد.',
   allowlistDeletedMsg: 'تمت إزالة الإدخال.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'نشط',
+  bundleDownloadBtn: 'تنزيل',
+  bundleRollbackBtn: 'تراجع',
+  bundleRollbackConfirm: 'هل تريد استعادة الحزمة النشطة إلى v{version} وإبلاغ العقد الطرفية؟',
+  bundleRolledBackMsg: 'تم التراجع إلى الحزمة v{version} وإبلاغ العقد.',
 }
 
 

@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Note',
   allowlistAddedMsg: 'Enregistré. Publiez le paquet pour le diffuser.',
   allowlistDeletedMsg: 'Entrée supprimée.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Actif',
+  bundleDownloadBtn: 'Télécharger',
+  bundleRollbackBtn: 'Restaurer',
+  bundleRollbackConfirm: 'Restaurer le paquet actif en v{version} et notifier les nœuds ?',
+  bundleRolledBackMsg: 'Paquet v{version} restauré et diffusé aux nœuds.',
 }
 
 

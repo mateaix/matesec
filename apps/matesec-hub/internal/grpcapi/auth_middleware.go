@@ -23,7 +23,8 @@ func isProtectedAdminRoute(method, path string) bool {
 	}
 	if strings.HasPrefix(path, "/api/v1/tokens") ||
 		strings.HasPrefix(path, "/api/v1/audit/") ||
-		strings.HasPrefix(path, "/api/v1/control/") {
+		strings.HasPrefix(path, "/api/v1/control/") ||
+		path == "/api/v1/bundles/rollback" {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/agents/") && (method == http.MethodPost || method == http.MethodDelete) {

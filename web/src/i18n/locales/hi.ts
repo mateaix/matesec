@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'टिप्पणी',
   allowlistAddedMsg: 'सहेजा गया। एज नोड्स पर लागू करने हेतु बंडल प्रकाशित करें।',
   allowlistDeletedMsg: 'प्रविष्टि हटाई गई।',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'सक्रिय',
+  bundleDownloadBtn: 'डाउनलोड',
+  bundleRollbackBtn: 'रोलबैक',
+  bundleRollbackConfirm: 'क्या सक्रिय बंडल को v{version} पर वापस लाकर रीलोड प्रसारित करें?',
+  bundleRolledBackMsg: 'बंडल v{version} पर वापस कर दिया गया और एज नोड्स को सूचित किया गया।',
 }
 
 

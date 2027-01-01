@@ -55,6 +55,18 @@ type AllowlistEntryRecord struct {
 	CreatedAtMs int64  `json:"created_at_ms"`
 }
 
+type BundleArchiveRecord struct {
+	ETag         string
+	BundleID     string
+	Version      string
+	SHA256       string
+	RuleCount    int
+	SignatureHex string
+	ArchiveBlob  []byte
+	PoliciesJSON string
+	CreatedAtMs  int64
+}
+
 func initGovernanceSchema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS policy_rules (
@@ -101,6 +113,17 @@ func initGovernanceSchema(db *sql.DB) error {
 			created_at_ms INTEGER NOT NULL
 		);`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_allowlist_kind_value ON allowlist_entries(kind, value);`,
+		`CREATE TABLE IF NOT EXISTS bundle_archives (
+			etag TEXT PRIMARY KEY,
+			bundle_id TEXT NOT NULL,
+			version TEXT NOT NULL,
+			sha256 TEXT NOT NULL,
+			rule_count INTEGER NOT NULL DEFAULT 0,
+			signature_hex TEXT NOT NULL DEFAULT '',
+			archive_blob BLOB NOT NULL,
+			policies_json TEXT NOT NULL DEFAULT '[]',
+			created_at_ms INTEGER NOT NULL
+		);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -420,4 +443,35 @@ func (s *Store) DeleteAllowlistEntry(id string) error {
 		return fmt.Errorf("allowlist entry %q not found", id)
 	}
 	return nil
+}
+
+func (s *Store) SaveBundleArchive(rec BundleArchiveRecord) error {
+	if rec.ETag == "" || len(rec.ArchiveBlob) == 0 {
+		return fmt.Errorf("etag and archive_blob are required")
+	}
+	if rec.CreatedAtMs == 0 {
+		rec.CreatedAtMs = time.Now().UnixMilli()
+	}
+	if rec.PoliciesJSON == "" {
+		rec.PoliciesJSON = "[]"
+	}
+	_, err := s.db.Exec(
+		`INSERT OR REPLACE INTO bundle_archives (etag, bundle_id, version, sha256, rule_count, signature_hex, archive_blob, policies_json, created_at_ms)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rec.ETag, rec.BundleID, rec.Version, rec.SHA256, rec.RuleCount, rec.SignatureHex, rec.ArchiveBlob, rec.PoliciesJSON, rec.CreatedAtMs,
+	)
+	return err
+}
+
+func (s *Store) GetBundleArchive(etag string) (*BundleArchiveRecord, error) {
+	var r BundleArchiveRecord
+	err := s.db.QueryRow(
+		`SELECT etag, bundle_id, version, sha256, rule_count, signature_hex, archive_blob, policies_json, created_at_ms
+		 FROM bundle_archives WHERE etag = ?`,
+		etag,
+	).Scan(&r.ETag, &r.BundleID, &r.Version, &r.SHA256, &r.RuleCount, &r.SignatureHex, &r.ArchiveBlob, &r.PoliciesJSON, &r.CreatedAtMs)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
 }

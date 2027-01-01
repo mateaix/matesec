@@ -728,6 +728,8 @@ export interface TransportAdapter {
   listEvents(limit?: number): Promise<SecurityEvent[]>
   getThreatIntel(): Promise<ThreatIntelSummary>
   listBundleHistory(limit?: number): Promise<BundleHistoryItem[]>
+  bundleDownloadUrl(etag: string): string
+  rollbackBundle(etag: string): Promise<{ ok: boolean; etag?: string; version?: string; error?: string }>
   loadPolicy(path: string): Promise<{ ok: boolean; message: string }>
   broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }>
   isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }>
@@ -962,6 +964,15 @@ export class TauriIpcAdapter implements TransportAdapter {
   async listBundleHistory(): Promise<BundleHistoryItem[]> {
     const r = await this.ensureRemote()
     return r ? r.listBundleHistory() : []
+  }
+
+  bundleDownloadUrl(etag: string): string {
+    return this.remote ? this.remote.bundleDownloadUrl(etag) : ''
+  }
+
+  async rollbackBundle(etag: string): Promise<{ ok: boolean; etag?: string; version?: string; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.rollbackBundle(etag) : { ok: false, error: 'hub-only' }
   }
 
   async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {
@@ -1255,6 +1266,19 @@ export class HttpWsAdapter implements TransportAdapter {
       ruleCount: Number(b.rule_count ?? 0),
       createdAtMs: Number(b.created_at_ms ?? 0),
     }))
+  }
+
+  bundleDownloadUrl(etag: string): string {
+    return `${this.baseUrl}/api/v1/bundles/download?etag=${encodeURIComponent(etag)}`
+  }
+
+  async rollbackBundle(etag: string): Promise<{ ok: boolean; etag?: string; version?: string; error?: string }> {
+    const res = await this.apiFetch(`/api/v1/bundles/rollback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ etag }),
+    })
+    return await res.json()
   }
 
   async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {

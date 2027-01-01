@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Nota',
   allowlistAddedMsg: 'Salvo. Publique o pacote para aplicar nos nós.',
   allowlistDeletedMsg: 'Entrada removida.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Ativo',
+  bundleDownloadBtn: 'Baixar',
+  bundleRollbackBtn: 'Reverter',
+  bundleRollbackConfirm: 'Reverter o pacote ativo para v{version} e notificar os nós?',
+  bundleRolledBackMsg: 'Revertido para o pacote v{version} e notificado aos nós.',
 }
 
 

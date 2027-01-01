@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: '備註',
   allowlistAddedMsg: '白名單已儲存，點擊「發佈規則包」後下發至邊緣節點。',
   allowlistDeletedMsg: '白名單項目已移除。',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: '目前生效',
+  bundleDownloadBtn: '下載',
+  bundleRollbackBtn: '回滾',
+  bundleRollbackConfirm: '確認將全域生效規則包回滾至 v{version} 並廣播熱更新？',
+  bundleRolledBackMsg: '已回滾至規則包 v{version} 並廣播至邊緣節點。',
 }
 
 

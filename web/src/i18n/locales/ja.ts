@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'メモ',
   allowlistAddedMsg: '保存しました。ルールパックを公開するとエッジへ反映されます。',
   allowlistDeletedMsg: 'エントリを削除しました。',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: '適用中',
+  bundleDownloadBtn: 'ダウンロード',
+  bundleRollbackBtn: 'ロールバック',
+  bundleRollbackConfirm: '有効なルールパックを v{version} に戻し、エッジへ再読込を通知しますか？',
+  bundleRolledBackMsg: 'ルールパック v{version} にロールバックしました。',
 }
 
 

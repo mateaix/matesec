@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Примечание',
   allowlistAddedMsg: 'Сохранено. Опубликуйте пакет для отправки на узлы.',
   allowlistDeletedMsg: 'Запись удалена.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Активен',
+  bundleDownloadBtn: 'Скачать',
+  bundleRollbackBtn: 'Откатить',
+  bundleRollbackConfirm: 'Откатить активный пакет до v{version} и разослать обновление узлам?',
+  bundleRolledBackMsg: 'Пакет откачен до v{version}, обновление отправлено узлам.',
 }
 
 

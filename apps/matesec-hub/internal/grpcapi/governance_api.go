@@ -214,6 +214,17 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 			RuleCount:    compiled.RuleCount,
 			SignatureHex: compiled.Manifest.Signature,
 		})
+		policiesJSON, _ := json.Marshal(compiled.Policies)
+		_ = h.store.SaveBundleArchive(store.BundleArchiveRecord{
+			ETag:         compiled.ETag,
+			BundleID:     compiled.Manifest.BundleID,
+			Version:      compiled.Manifest.Version,
+			SHA256:       compiled.Manifest.SHA256,
+			RuleCount:    compiled.RuleCount,
+			SignatureHex: compiled.Manifest.Signature,
+			ArchiveBlob:  compiled.ArchiveBytes,
+			PoliciesJSON: string(policiesJSON),
+		})
 		h.store.RecordAdminAudit("console-admin", "bundle.publish", compiled.ETag, "ok", fmt.Sprintf("version=%s rules=%d", compiled.Manifest.Version, compiled.RuleCount))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":              true,
@@ -437,6 +448,93 @@ func (h *HubServer) registerGovernanceRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"logs": logs})
+	})
+
+	mux.HandleFunc("/api/v1/bundles/download", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+			return
+		}
+		etag := strings.TrimSpace(r.URL.Query().Get("etag"))
+		if etag == "" {
+			etag = h.ActiveBundle().ETag
+		}
+		arch, err := h.store.GetBundleArchive(etag)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "bundle archive not found"})
+			return
+		}
+		safeVer := strings.Map(func(c rune) rune {
+			if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' {
+				return c
+			}
+			return '_'
+		}, arch.Version)
+		if safeVer == "" {
+			safeVer = "bundle"
+		}
+		w.Header().Set("Content-Type", "application/zstd")
+		w.Header().Set("ETag", arch.ETag)
+		w.Header().Set("X-MateSec-SHA256", arch.SHA256)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="matesec-bundle-%s.tar.zst"`, safeVer))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(arch.ArchiveBlob)
+	})
+
+	mux.HandleFunc("/api/v1/bundles/rollback", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+			return
+		}
+		var req struct {
+			ETag string `json:"etag"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		targetETag := strings.TrimSpace(req.ETag)
+		if targetETag == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "etag is required"})
+			return
+		}
+		arch, err := h.store.GetBundleArchive(targetETag)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "bundle archive not found"})
+			return
+		}
+		var policies []compiler.CelPolicyRule
+		_ = json.Unmarshal([]byte(arch.PoliciesJSON), &policies)
+		restored := &compiler.CompiledBundle{
+			Manifest: compiler.BundleManifest{
+				BundleID:  arch.BundleID,
+				Version:   arch.Version,
+				SHA256:    arch.SHA256,
+				Signature: arch.SignatureHex,
+			},
+			ETag:            arch.ETag,
+			VerifyingKeyHex: h.compiler.VerifyingKeyHex(),
+			ArchiveBytes:    arch.ArchiveBlob,
+			RuleCount:       arch.RuleCount,
+			Policies:        policies,
+		}
+		h.mu.Lock()
+		h.activeBundle = restored
+		h.commands["*"] = append(h.commands["*"], ControlCommand{
+			CommandID:     fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
+			TargetAgentID: "*",
+			Type:          "COMMAND_TYPE_RELOAD_BUNDLE",
+			PayloadJSON:   fmt.Sprintf(`{"etag":%q,"version":%q,"rollback":true}`, restored.ETag, restored.Manifest.Version),
+			IssuedAtMs:    time.Now().UnixMilli(),
+		})
+		h.mu.Unlock()
+		h.store.RecordAdminAudit("console-admin", "bundle.rollback", restored.ETag, "ok", fmt.Sprintf("version=%s rules=%d", restored.Manifest.Version, restored.RuleCount))
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"etag":       restored.ETag,
+			"version":    restored.Manifest.Version,
+			"rule_count": restored.RuleCount,
+		})
 	})
 
 	mux.HandleFunc("/api/v1/audit/export", func(w http.ResponseWriter, r *http.Request) {

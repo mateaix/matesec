@@ -132,7 +132,12 @@ onMounted(() => {
       @changed="loadGovernance"
     />
 
-    <BundleHistoryCard :history="bundleHistory" />
+    <BundleHistoryCard
+      :history="bundleHistory"
+      :active-etag="status.bundleEtag"
+      :adapter="adapter"
+      @rolled-back="handlePublished"
+    />
 
     <AdminAuditCard :logs="auditLogs" />
 

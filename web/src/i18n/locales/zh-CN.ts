@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: '备注',
   allowlistAddedMsg: '白名单已保存，点击“发布规则包”后下发至边缘节点。',
   allowlistDeletedMsg: '白名单条目已移除。',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: '当前生效',
+  bundleDownloadBtn: '下载',
+  bundleRollbackBtn: '回滚',
+  bundleRollbackConfirm: '确认将全局生效规则包回滚至 v{version} 并广播热更新？',
+  bundleRolledBackMsg: '已回滚至规则包 v{version} 并广播至边缘节点。',
 }
 
 

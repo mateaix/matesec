@@ -848,4 +848,11 @@ export interface Messages {
   allowlistColNote: string
   allowlistAddedMsg: string
   allowlistDeletedMsg: string
+
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: string
+  bundleDownloadBtn: string
+  bundleRollbackBtn: string
+  bundleRollbackConfirm: string
+  bundleRolledBackMsg: string
 }

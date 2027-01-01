@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Nota',
   allowlistAddedMsg: 'Guardado. Publica el paquete para enviarlo a los nodos.',
   allowlistDeletedMsg: 'Entrada eliminada.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Activo',
+  bundleDownloadBtn: 'Descargar',
+  bundleRollbackBtn: 'Revertir',
+  bundleRollbackConfirm: '¿Revertir el paquete activo a v{version} y notificar a los nodos?',
+  bundleRolledBackMsg: 'Revertido al paquete v{version} y difundido a los nodos.',
 }
 
 

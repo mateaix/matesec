@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -272,5 +273,25 @@ func TestGovernancePolicyDryRunPublishTokensAudit(t *testing.T) {
 	rr = doJSONReq(t, handler, http.MethodDelete, "/api/v1/policies/allowlist/"+alResp.Entry.ID, nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("delete allowlist HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// 7. Bundle archive download & 1-click rollback.
+	dlReq := httptest.NewRequest(http.MethodGet, "/api/v1/bundles/download?etag="+url.QueryEscape(initialETag), nil)
+	dlRec := httptest.NewRecorder()
+	handler.ServeHTTP(dlRec, dlReq)
+	if dlRec.Code != http.StatusOK || dlRec.Body.Len() < 32 {
+		t.Fatalf("download initial bundle HTTP %d len=%d: %s", dlRec.Code, dlRec.Body.Len(), dlRec.Body.String())
+	}
+	if ct := dlRec.Header().Get("Content-Type"); ct != "application/zstd" {
+		t.Fatalf("expected application/zstd content type, got %q", ct)
+	}
+	rr = doJSONReq(t, handler, http.MethodPost, "/api/v1/bundles/rollback", map[string]any{
+		"etag": initialETag,
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("rollback HTTP %d: %s", rr.Code, rr.Body.String())
+	}
+	if hub.ActiveBundle().ETag != initialETag {
+		t.Fatalf("expected active ETag restored to %s, got %s", initialETag, hub.ActiveBundle().ETag)
 	}
 }

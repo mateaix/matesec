@@ -765,6 +765,12 @@ const messages: Messages = {
   allowlistColNote: 'Note',
   allowlistAddedMsg: 'Allowlist saved. Publish bundle to push to edge nodes.',
   allowlistDeletedMsg: 'Allowlist entry removed.',
+  // Bundle Archive Download & Rollback
+  bundleActiveBadge: 'Active',
+  bundleDownloadBtn: 'Download',
+  bundleRollbackBtn: 'Rollback',
+  bundleRollbackConfirm: 'Roll back the active policy bundle to v{version} and broadcast reload?',
+  bundleRolledBackMsg: 'Rolled back to bundle v{version} and notified edge nodes.',
 }
 
 
