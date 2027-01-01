@@ -16,6 +16,13 @@ pub fn run_patrol_cycle(store: &AuditStore, memory: &ThreatMemoryStore) -> Resul
         bundle: None,
     };
     let report = reg.run("threat-hunt", &ctx)?;
+    // Keep SQLite WAL bounded for 24x7 unattended deployments (retain 50k events / 7 days).
+    let seven_days_ms = 7 * 24 * 3600 * 1000_i64;
+    if let Ok(pruned) = store.compact_and_prune(50_000, seven_days_ms) {
+        if pruned > 0 {
+            tracing::info!(pruned, "Pruned expired audit rows and truncated WAL");
+        }
+    }
     tracing::info!(
         skill = %report.skill_id,
         score = report.score,

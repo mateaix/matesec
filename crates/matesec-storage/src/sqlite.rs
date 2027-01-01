@@ -3,7 +3,7 @@
 use chrono::Utc;
 use matesec_core::{MateSecError, OcsfSecurityEvent, Result};
 use rusqlite::{params, Connection};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Entry fetched from the offline sync queue awaiting Hub upload.
@@ -15,10 +15,20 @@ pub struct QueuedEvent {
     pub created_at: i64,
 }
 
+/// Live storage footprint and queue counters for 24×7 agent maintenance.
+#[derive(Debug, Clone, Default)]
+pub struct StorageStats {
+    pub db_bytes: u64,
+    pub wal_bytes: u64,
+    pub event_count: u64,
+    pub offline_queue_count: u64,
+}
+
 /// Thread-safe SQLite WAL store for security audit events and offline caching.
 #[derive(Clone)]
 pub struct AuditStore {
     conn: Arc<Mutex<Connection>>,
+    db_path: Option<PathBuf>,
 }
 
 impl AuditStore {
@@ -31,17 +41,17 @@ impl AuditStore {
         }
         let conn = Connection::open(path)
             .map_err(|e| MateSecError::Storage(format!("failed to open sqlite: {e}")))?;
-        Self::init_conn(conn)
+        Self::init_conn(conn, Some(path.to_path_buf()))
     }
 
     /// Open an isolated in-memory SQLite database (useful for tests).
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()
             .map_err(|e| MateSecError::Storage(format!("failed to open memory sqlite: {e}")))?;
-        Self::init_conn(conn)
+        Self::init_conn(conn, None)
     }
 
-    fn init_conn(conn: Connection) -> Result<Self> {
+    fn init_conn(conn: Connection, db_path: Option<PathBuf>) -> Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -74,6 +84,7 @@ impl AuditStore {
 
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            db_path,
         })
     }
 
@@ -205,6 +216,67 @@ impl AuditStore {
         .map(|n| n.max(0) as u64)
         .map_err(|e| MateSecError::Storage(format!("event_count query failed: {e}")))
     }
+
+    /// Return current DB/WAL file sizes and table counts.
+    pub fn storage_stats(&self) -> Result<StorageStats> {
+        let (db_bytes, wal_bytes) = if let Some(ref p) = self.db_path {
+            let db_b = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+            let mut wal_os = p.as_os_str().to_os_string();
+            wal_os.push("-wal");
+            let wal_b = std::fs::metadata(PathBuf::from(wal_os))
+                .map(|m| m.len())
+                .unwrap_or(0);
+            (db_b, wal_b)
+        } else {
+            (0, 0)
+        };
+        let conn = self.lock_conn();
+        let event_count = conn
+            .query_row("SELECT COUNT(*) FROM ocsf_events;", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as u64;
+        let offline_queue_count = conn
+            .query_row(
+                "SELECT COUNT(*) FROM offline_queue WHERE synced = 0;",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            .max(0) as u64;
+        Ok(StorageStats {
+            db_bytes,
+            wal_bytes,
+            event_count,
+            offline_queue_count,
+        })
+    }
+
+    /// Bound OCSF retention, drop synced offline queue rows, truncate WAL, and optimize indexes.
+    pub fn compact_and_prune(&self, max_events: usize, max_age_ms: i64) -> Result<usize> {
+        let conn = self.lock_conn();
+        let mut deleted = 0usize;
+        if max_age_ms > 0 {
+            let cutoff = Utc::now().timestamp_millis().saturating_sub(max_age_ms);
+            deleted += conn
+                .execute("DELETE FROM ocsf_events WHERE ts_ms < ?1", params![cutoff])
+                .map_err(|e| MateSecError::Storage(format!("prune by age failed: {e}")))?;
+        }
+        if max_events > 0 {
+            deleted += conn
+                .execute(
+                    "DELETE FROM ocsf_events WHERE id NOT IN (
+                        SELECT id FROM ocsf_events ORDER BY ts_ms DESC LIMIT ?1
+                    )",
+                    params![max_events as i64],
+                )
+                .map_err(|e| MateSecError::Storage(format!("prune by count failed: {e}")))?;
+        }
+        deleted += conn
+            .execute("DELETE FROM offline_queue WHERE synced = 1", [])
+            .map_err(|e| MateSecError::Storage(format!("prune offline queue failed: {e}")))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;");
+        Ok(deleted)
+    }
 }
 
 #[cfg(test)]
@@ -273,5 +345,21 @@ mod tests {
         assert_eq!(remaining[0].event_id, queued[1].event_id);
 
         store.save_session_mode("s-1", "isolated").expect("save mode");
+    }
+
+    #[test]
+    fn compact_and_prune_bounds_events_and_reports_stats() {
+        let store = AuditStore::open_in_memory().expect("open mem store");
+        for i in 0..10 {
+            store
+                .record_event(&sample_event("warn", &format!("s-{i}")))
+                .expect("insert");
+        }
+        let stats_before = store.storage_stats().expect("stats");
+        assert_eq!(stats_before.event_count, 10);
+
+        let pruned = store.compact_and_prune(4, 0).expect("prune");
+        assert!(pruned >= 6);
+        assert_eq!(store.event_count().expect("count after"), 4);
     }
 }
