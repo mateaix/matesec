@@ -26,7 +26,6 @@ pub struct DiscoveredListener {
     pub process: String,
     pub port: u16,
     pub is_wildcard: bool,
-    pub raw_addr: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -139,7 +138,6 @@ pub fn parse_lsof_listeners_detailed(output: &str) -> (Vec<HostAuditFinding>, Ve
                 process: proc_name.to_string(),
                 port,
                 is_wildcard,
-                raw_addr: name_field.to_string(),
             });
         }
 
@@ -222,7 +220,6 @@ fn check_listeners(findings: &mut Vec<HostAuditFinding>) -> Vec<DiscoveredListen
                             process: "unknown".into(),
                             port,
                             is_wildcard,
-                            raw_addr: addr.to_string(),
                         });
                     }
                     if is_wildcard {
@@ -669,7 +666,6 @@ ollama    23873 mate    4u  IPv4 0x3353      0t0  TCP 127.0.0.1:11434 (LISTEN)
             process: "mock-app".into(),
             port: addr.port(),
             is_wildcard: true,
-            raw_addr: format!("*:{}", addr.port()),
         }];
         let probed = active_probe_listeners(&target).await;
         assert!(probed.iter().any(|f| f.id == format!("PROBE_DNS_REBINDING_{}", addr.port())));

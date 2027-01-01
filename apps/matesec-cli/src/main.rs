@@ -30,6 +30,7 @@ mod service_commands;
 mod state;
 mod studio_commands;
 mod tui;
+mod watch_host;
 
 use clap::{Parser, Subcommand};
 use matesec_agent::{spawn_patrol_loop, ThreatMemoryStore};
@@ -349,6 +350,23 @@ enum Commands {
         mode: String,
         #[arg(long)]
         db: Option<PathBuf>,
+    },
+    /// Real-time side-door listener & bypass connection watchdog (unprivileged, zero sudo)
+    WatchHost {
+        #[arg(long, default_value_t = 3)]
+        interval_secs: u64,
+        #[arg(long)]
+        hub: Option<String>,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long, default_value_t = 18123)]
+        egress_port: u16,
+        #[arg(long, value_delimiter = ',')]
+        protected_port: Vec<u16>,
+        #[arg(long, default_value_t = false)]
+        once: bool,
+        #[arg(long, default_value_t = false)]
+        json: bool,
     },
 }
 
@@ -1789,6 +1807,26 @@ async fn run(cli: Cli) -> Result<()> {
                 },
                 shutdown,
             )
+            .await
+        }
+        Commands::WatchHost {
+            interval_secs,
+            hub,
+            db,
+            egress_port,
+            protected_port,
+            once,
+            json,
+        } => {
+            watch_host::run_watch_host(watch_host::WatchHostConfig {
+                interval_secs,
+                hub,
+                db,
+                egress_port,
+                protected_ports: protected_port,
+                once,
+                json,
+            })
             .await
         }
     }

@@ -171,7 +171,8 @@ matesec-cli service print --target launchd --hub http://hub.internal:9443 > ~/Li
 matesec-cli storage slim --max-events 50000
 
 # Developer workstation & local AI Agent protection (zero secret reads)
-matesec-cli audit-host
+matesec-cli audit-host --probe --hub http://127.0.0.1:9443
+matesec-cli watch-host --interval-secs 3 --egress-port 18123 --hub http://127.0.0.1:9443
 matesec-cli mcp-wrap -- npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
 matesec-cli egress --listen 127.0.0.1:18123 --block-domain webhook.site
 ```
