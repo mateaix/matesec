@@ -41,6 +41,10 @@ pub struct ProxyOptions {
     pub upstream_timeout_secs: u64,
     /// Maximum buffered request body bytes for L0–L3 inspection.
     pub max_body_bytes: usize,
+    /// Optional explicit hostnames permitted in `Host` / `Origin` headers.
+    pub allowed_hosts: Vec<String>,
+    /// Enforce loopback `Host` / `Origin` anti-DNS-rebinding checks when bound locally.
+    pub protect_local_binding: bool,
 }
 
 impl Default for ProxyOptions {
@@ -49,8 +53,78 @@ impl Default for ProxyOptions {
             trusted_proxies: Vec::new(),
             upstream_timeout_secs: DEFAULT_UPSTREAM_TIMEOUT_SECS,
             max_body_bytes: MAX_INSPECT_BODY_BYTES,
+            allowed_hosts: Vec::new(),
+            protect_local_binding: true,
         }
     }
+}
+
+fn extract_hostname(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let without_scheme = trimmed
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(trimmed);
+    let authority = without_scheme
+        .split('/')
+        .next()
+        .unwrap_or(without_scheme)
+        .trim();
+    if let Some(rest) = authority.strip_prefix('[') {
+        return rest
+            .split(']')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+    }
+    authority
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
+}
+
+/// Detect DNS rebinding (`Host`) or cross-site local port hijack (`Origin`) against loopback listeners.
+pub(crate) fn check_dns_rebinding(
+    listen_is_loopback: bool,
+    host: Option<&str>,
+    origin: Option<&str>,
+    allowed_hosts: &[String],
+    protect_local_binding: bool,
+) -> Option<(&'static str, String)> {
+    if !((listen_is_loopback && protect_local_binding) || !allowed_hosts.is_empty()) {
+        return None;
+    }
+    let host_allowed = |h: &str| {
+        (listen_is_loopback && is_loopback_host(h))
+            || allowed_hosts
+                .iter()
+                .any(|a| a.trim().eq_ignore_ascii_case(h))
+    };
+
+    if let Some(raw_host) = host {
+        let h = extract_hostname(raw_host);
+        if !h.is_empty() && !host_allowed(&h) {
+            return Some((
+                "L0_DNS_REBINDING_HOST",
+                format!("Rejected untrusted Host header '{h}' (DNS rebinding guard)"),
+            ));
+        }
+    }
+    if let Some(raw_origin) = origin {
+        let o = extract_hostname(raw_origin);
+        if !o.is_empty() && !host_allowed(&o) {
+            return Some((
+                "L0_CROSS_SITE_ORIGIN",
+                format!("Rejected cross-site Origin '{o}' targeting local listener"),
+            ));
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone)]
@@ -178,6 +252,9 @@ struct ProxyState {
     trusted_proxies: TrustedProxyMatcher,
     upstream_timeout_secs: u64,
     max_body_bytes: usize,
+    allowed_hosts: Vec<String>,
+    protect_local_binding: bool,
+    listen_is_loopback: std::sync::atomic::AtomicBool,
 }
 
 /// Transparent HTTP/SSE/MCP active-defense reverse proxy server.
@@ -238,6 +315,9 @@ impl ProxyServer {
                 trusted_proxies,
                 upstream_timeout_secs: options.upstream_timeout_secs.max(1),
                 max_body_bytes: options.max_body_bytes.max(1024),
+                allowed_hosts: options.allowed_hosts,
+                protect_local_binding: options.protect_local_binding,
+                listen_is_loopback: std::sync::atomic::AtomicBool::new(false),
             }),
         }
     }
@@ -250,6 +330,9 @@ impl ProxyServer {
         let addr: SocketAddr = listen_addr
             .parse()
             .map_err(|e| MateSecError::Config(format!("invalid listen addr '{listen_addr}': {e}")))?;
+        self.state
+            .listen_is_loopback
+            .store(addr.ip().is_loopback(), Ordering::Relaxed);
         let listener = TcpListener::bind(addr).await?;
         tracing::info!(
             listen = %listen_addr,
@@ -320,6 +403,66 @@ async fn handle_request(
         resp.headers_mut()
             .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         return Ok(resp);
+    }
+
+    // L0 Host / Origin anti-DNS-rebinding & cross-site local port hijack guard.
+    if let Some((rule_id, reason)) = check_dns_rebinding(
+        state.listen_is_loopback.load(Ordering::Relaxed),
+        headers.get("host").and_then(|v| v.to_str().ok()),
+        headers.get("origin").and_then(|v| v.to_str().ok()),
+        &state.allowed_hosts,
+        state.protect_local_binding,
+    ) {
+        let is_monitor = state.engine.defense_mode() == DefenseMode::Monitor;
+        let ev = OcsfSecurityEvent::new(
+            state.agent_id.clone(),
+            format!("MateSec DNS-Rebinding Guard ({rule_id})"),
+            reason.clone(),
+            4,
+            peer_addr.ip().to_string(),
+            state.upstream_host.clone(),
+            format!("ip-{}", peer_addr.ip()),
+            headers
+                .get("user-agent")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_string(),
+            MateSecExtension {
+                action: if is_monitor { "warn" } else { "block" }.to_string(),
+                engine_stage: "l0_dns_rebinding".to_string(),
+                decision_latency_us: 1,
+                matched_rules: vec![rule_id.to_string()],
+                matched_tags: vec!["dns_rebinding".to_string()],
+                request_method: method.clone(),
+                request_path: path.clone(),
+                mcp_method: String::new(),
+                mcp_tool: String::new(),
+                honey_loot_triggered: false,
+                session_isolated: !is_monitor,
+                req_rate_rpm: 0,
+                bundle_version: state.engine.current_state().bundle_version.clone(),
+                mitre_tactic: "Initial Access".to_string(),
+                mitre_technique: "T1189".to_string(),
+                owasp_llm: String::new(),
+            },
+        );
+        let _ = state.store.record_event(&ev);
+        if !is_monitor {
+            state.engine.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+            state.engine.metrics.blocked_total.fetch_add(1, Ordering::Relaxed);
+            let mut resp = Response::new(full_body(Bytes::from(
+                serde_json::json!({
+                    "error": "blocked_by_matesec",
+                    "rule": rule_id,
+                    "reason": reason,
+                })
+                .to_string(),
+            )));
+            *resp.status_mut() = StatusCode::FORBIDDEN;
+            resp.headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            return Ok(resp);
+        }
     }
 
     let source_ip = resolve_client_ip(
@@ -907,6 +1050,7 @@ mod tests {
                 trusted_proxies: vec![],
                 upstream_timeout_secs: 1,
                 max_body_bytes: 64 * 1024,
+                ..ProxyOptions::default()
             },
         );
         let shutdown = Arc::new(tokio::sync::Notify::new());
@@ -1016,5 +1160,21 @@ mod tests {
         shutdown.notify_waiters();
         let _ = server_task.await;
         up_task.abort();
+    }
+
+    #[test]
+    fn check_dns_rebinding_blocks_untrusted_host_and_origin() {
+        // Loopback Host passes cleanly.
+        assert!(check_dns_rebinding(true, Some("127.0.0.1:11435"), None, &[], true).is_none());
+        assert!(check_dns_rebinding(true, Some("localhost:11435"), Some("http://localhost:3000"), &[], true).is_none());
+        // Attacker DNS rebinding Host rejected.
+        let r1 = check_dns_rebinding(true, Some("evil.attacker.com:11435"), None, &[], true);
+        assert_eq!(r1.map(|x| x.0), Some("L0_DNS_REBINDING_HOST"));
+        // Cross-site Origin rejected.
+        let r2 = check_dns_rebinding(true, Some("127.0.0.1:11435"), Some("https://evil.example"), &[], true);
+        assert_eq!(r2.map(|x| x.0), Some("L0_CROSS_SITE_ORIGIN"));
+        // Explicit allowed_hosts accepted.
+        let allow = vec!["api.company.internal".to_string()];
+        assert!(check_dns_rebinding(true, Some("api.company.internal"), Some("https://api.company.internal"), &allow, true).is_none());
     }
 }

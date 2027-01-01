@@ -243,6 +243,9 @@ enum Commands {
         /// Maximum buffered request body bytes for L0-L3 inspection
         #[arg(long)]
         max_body_bytes: Option<usize>,
+        /// Allowed Host/Origin hostnames (comma-separated or repeatable; loopback always allowed on local bind)
+        #[arg(long, value_delimiter = ',')]
+        allowed_host: Vec<String>,
     },
     /// Enroll this agent with a MateSec Hub control plane
     Join {
@@ -1396,6 +1399,7 @@ async fn run(cli: Cli) -> Result<()> {
             agent_name,
             upstream_timeout_secs,
             max_body_bytes,
+            allowed_host,
         } => {
             let file_cfg = match config.as_deref() {
                 Some(path) => agent_config::AgentFileConfig::load(path)?,
@@ -1434,6 +1438,11 @@ async fn run(cli: Cli) -> Result<()> {
             let max_body_bytes = max_body_bytes
                 .or(file_cfg.max_body_bytes)
                 .unwrap_or(2 * 1024 * 1024);
+            let allowed_hosts = if !allowed_host.is_empty() {
+                allowed_host
+            } else {
+                file_cfg.allowed_hosts
+            };
 
             let layout = PathLayout::default_layout();
             let _ = layout.ensure_dirs();
@@ -1555,6 +1564,8 @@ async fn run(cli: Cli) -> Result<()> {
                     trusted_proxies: trusted_proxy,
                     upstream_timeout_secs,
                     max_body_bytes,
+                    allowed_hosts,
+                    protect_local_binding: true,
                 },
             );
             let proxy_res = proxy

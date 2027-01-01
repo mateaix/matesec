@@ -23,6 +23,8 @@ pub struct AgentFileConfig {
     pub mode: Option<String>,
     #[serde(default)]
     pub trusted_proxies: Vec<String>,
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
     pub upstream_timeout_secs: Option<u64>,
     pub max_body_bytes: Option<usize>,
 }
