@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
 import ModelsPanel from '../components/agents/ModelsPanel.vue'
@@ -20,13 +20,16 @@ import type {
   HarnessTraceItem,
   KillChainSessionItem,
   KillChainSummaryItem,
+  ManagerStatusItem,
   McpGuardLogItem,
   McpInspectInput,
   McpServerItem,
   ModelProviderItem,
+  PatrolJobItem,
   PendingApprovalItem,
   ProviderPresetItem,
   RapidRespondInput,
+  RuntimeEventItem,
   RuntimeSummaryItem,
   SecurityExpertItem,
   SecuritySlmItem,
@@ -127,6 +130,24 @@ const runtimeRuns = ref<HarnessRunItem[]>([])
 const lastRuntimeRun = ref<HarnessRunItem | null>(null)
 const runtimeCheckpoints = ref<ActionCheckpointItem[]>([])
 const runtimeApprovals = ref<PendingApprovalItem[]>([])
+const managerStatus = ref<ManagerStatusItem>({
+  state: 'stopped',
+  uptime_sec: 0,
+  worker_count: 4,
+  active_count: 0,
+  queue_depth: 0,
+  total_dispatched: 0,
+  total_completed: 0,
+  total_cancelled: 0,
+  sse_subscribers: 0,
+  active_handles: [],
+  recent_events: [],
+})
+const patrolJobs = ref<PatrolJobItem[]>([])
+const sseConnected = ref(false)
+const liveEvents = ref<RuntimeEventItem[]>([])
+let unsubEvents: (() => void) | null = null
+let uptimeTimer: ReturnType<typeof setInterval> | null = null
 const killChainSummary = ref<KillChainSummaryItem>({
   tracked_sessions: 0,
   active_killchains: 0,
@@ -152,17 +173,91 @@ async function loadKillChain() {
 }
 
 async function loadRuntime() {
-  const [sum, runs, cps, apprs] = await Promise.all([
+  const [sum, runs, cps, apprs, mgr, pats] = await Promise.all([
     props.adapter.getHarnessRuntimeSummary().catch(() => runtimeSummary.value),
     props.adapter.listHarnessRuns(12).catch(() => runtimeRuns.value),
     props.adapter.listHarnessCheckpoints(20).catch(() => runtimeCheckpoints.value),
     props.adapter.listHarnessApprovals('all').catch(() => runtimeApprovals.value),
+    props.adapter.getHarnessManagerStatus().catch(() => managerStatus.value),
+    props.adapter.listPatrolJobs().catch(() => patrolJobs.value),
   ])
   runtimeSummary.value = sum
   runtimeRuns.value = runs
   runtimeCheckpoints.value = cps
   runtimeApprovals.value = apprs
+  managerStatus.value = mgr
+  patrolJobs.value = pats
+  if (!liveEvents.value.length && mgr.recent_events?.length) {
+    liveEvents.value = mgr.recent_events.slice(0, 40)
+  }
   if (!lastRuntimeRun.value && runs.length) lastRuntimeRun.value = runs[0]
+}
+
+async function handlePauseManager() {
+  try {
+    managerStatus.value = await props.adapter.pauseHarnessManager()
+    ElMessage.warning(t('mgrPausedMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleResumeManager() {
+  try {
+    managerStatus.value = await props.adapter.resumeHarnessManager()
+    ElMessage.success(t('mgrResumedMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleScaleWorkers(count: number) {
+  try {
+    const res = await props.adapter.scaleHarnessWorkers(count)
+    managerStatus.value = res.snapshot
+    ElMessage.success(t('mgrScaledMsg'))
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleCancelRun(runId: string) {
+  try {
+    const res = await props.adapter.cancelHarnessRun(runId)
+    lastRuntimeRun.value = res.run
+    ElMessage.warning(t('mgrCancelledMsg'))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleTogglePatrol(id: string, enabled: boolean) {
+  try {
+    await props.adapter.updatePatrolJob(id, { enabled })
+    patrolJobs.value = await props.adapter.listPatrolJobs()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleChangePatrolInterval(id: string, intervalSec: number) {
+  try {
+    await props.adapter.updatePatrolJob(id, { interval_sec: intervalSec })
+    patrolJobs.value = await props.adapter.listPatrolJobs()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleRunPatrolNow(id: string) {
+  try {
+    await props.adapter.triggerPatrolJob(id)
+    ElMessage.success(t('mgrPatrolRanMsg'))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
 }
 
 async function loadAll() {
@@ -251,7 +346,10 @@ async function handleRapidRespond(input: RapidRespondInput) {
 
 async function handleResolveApproval(id: string, decision: 'approve' | 'reject') {
   try {
-    await props.adapter.resolveHarnessApproval(id, decision, 'soc-operator')
+    const res = await props.adapter.resolveHarnessApproval(id, decision, 'soc-operator')
+    if ((res as any)?.run) {
+      lastRuntimeRun.value = (res as any).run
+    }
     ElMessage.success(decision === 'approve' ? t('runtimeApprovedMsg') : t('runtimeRejectedMsg'))
     await loadRuntime()
   } catch (err: any) {
@@ -556,7 +654,45 @@ async function handleDryRun(input: HarnessDryRunInput) {
   }
 }
 
-onMounted(loadAll)
+onMounted(() => {
+  loadAll()
+  unsubEvents = props.adapter.subscribeHarnessEvents(
+    (ev) => {
+      liveEvents.value = [ev, ...liveEvents.value.filter((x) => x.event_id !== ev.event_id)].slice(0, 40)
+      if (
+        ev.type === 'state_changed' ||
+        ev.type === 'run_completed' ||
+        ev.type === 'run_cancelled' ||
+        ev.type === 'run_resumed' ||
+        ev.type === 'approval_resolved' ||
+        ev.type === 'checkpoint_reverted' ||
+        ev.type === 'circuit_changed' ||
+        ev.type === 'patrol_tick'
+      ) {
+        loadRuntime()
+      }
+    },
+    (snap) => {
+      managerStatus.value = snap
+      if (snap.recent_events?.length) {
+        liveEvents.value = snap.recent_events.slice(0, 40)
+      }
+    },
+    (connected) => {
+      sseConnected.value = connected
+    },
+  )
+  uptimeTimer = setInterval(() => {
+    if (managerStatus.value.state === 'running' || managerStatus.value.state === 'paused') {
+      managerStatus.value.uptime_sec = (managerStatus.value.uptime_sec || 0) + 1
+    }
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  unsubEvents?.()
+  if (uptimeTimer) clearInterval(uptimeTimer)
+})
 </script>
 
 <template>
@@ -600,24 +736,38 @@ onMounted(loadAll)
       <el-tab-pane :label="t('tabAgentHarness')" name="harness">
         <HarnessRuntimePanel
           :summary="runtimeSummary"
+          :manager-status="managerStatus"
+          :sse-connected="sseConnected"
+          :live-events="liveEvents"
+          :patrols="patrolJobs"
           :runs="runtimeRuns"
           :last-run="lastRuntimeRun"
           :checkpoints="runtimeCheckpoints"
           :approvals="runtimeApprovals"
           @respond="handleRapidRespond"
           @resolve-approval="handleResolveApproval"
+          @cancel-run="handleCancelRun"
           @rollback="handleRollbackCheckpoint"
           @trip-circuit="handleTripCircuit"
           @reset-circuit="handleResetCircuit"
-        />
-        <HarnessPanel
-          :config="harnessConfig"
-          :traces="harnessTraces"
-          :last-trace="lastTrace"
-          @save="handleSaveHarness"
-          @reset-guards="handleResetGuards"
-          @dry-run="handleDryRun"
-        />
+          @pause-manager="handlePauseManager"
+          @resume-manager="handleResumeManager"
+          @scale-workers="handleScaleWorkers"
+          @toggle-patrol="handleTogglePatrol"
+          @change-patrol-interval="handleChangePatrolInterval"
+          @run-patrol-now="handleRunPatrolNow"
+        >
+          <template #guard-config>
+            <HarnessPanel
+              :config="harnessConfig"
+              :traces="harnessTraces"
+              :last-trace="lastTrace"
+              @save="handleSaveHarness"
+              @reset-guards="handleResetGuards"
+              @dry-run="handleDryRun"
+            />
+          </template>
+        </HarnessRuntimePanel>
       </el-tab-pane>
 
       <el-tab-pane :label="t('tabKillChain')" name="killchain">
