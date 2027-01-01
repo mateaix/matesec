@@ -23,9 +23,10 @@ pub fn cmd_model_presets(json_out: bool) -> Result<()> {
     println!("MateSec Model Provider Presets ({}):", presets.len());
     for p in &presets {
         let auth = if p.requires_api_key { "api-key" } else { "no-key" };
+        let region = if p.region.is_empty() { p.category.as_str() } else { p.region.as_str() };
         println!(
             "  {:<20} [{:<6} / {:<17} / {:<7}] {}",
-            p.id, p.category, p.protocol, auth, p.name
+            p.id, region, p.protocol, auth, p.name
         );
     }
     Ok(())

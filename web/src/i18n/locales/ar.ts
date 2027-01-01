@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "تم حفظ الموصل",
   vendorsDeletedMsg: "تم حذف الموصل",
   vendorsMcpReadyTag: "MCP",
+  providerRegionAll: "الكل",
+  providerRegionCn: "الصين مباشر",
+  providerRegionGlobal: "سحابة عالمية",
+  providerRegionLocal: "محلي وداخلي",
+  providerSearchPlaceholder: "ابحث عن المزود أو النموذج (DeepSeek، Qwen، Ollama)…",
+  providerDocsLink: "المفتاح / الوثائق",
+  providerFetchModelsBtn: "مزامنة النماذج",
+  providerFetchSuccessMsg: "تمت مزامنة {count} نموذجًا متاحًا",
+  providerFetchFailMsg: "فشلت المزامنة: {reason}",
+  providerKeyPrefixHint: "بادئة المفتاح: {prefix}",
+  providerTagReasoning: "استدلال",
+  providerTagEmbedding: "تضمين",
+  providerTagNoKey: "بلا مفتاح",
+  providerModelsCount: "{count} نماذج",
 }
 
 export default messages

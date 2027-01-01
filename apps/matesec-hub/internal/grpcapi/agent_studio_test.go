@@ -105,6 +105,55 @@ func TestAgentStudioModelsAndSecretMasking(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("presets: %d", rr.Code)
 	}
+	var allPresets struct {
+		Presets []store.ProviderPreset `json:"presets"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &allPresets); err != nil || len(allPresets.Presets) != 28 {
+		t.Fatalf("expected 28 presets, got %d (err=%v)", len(allPresets.Presets), err)
+	}
+	for region, want := range map[string]int{"cn": 16, "global": 7, "local": 5} {
+		rr = doJSON(t, h, http.MethodGet, "/api/v1/models/presets?region="+region, nil)
+		var rp struct {
+			Presets []store.ProviderPreset `json:"presets"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &rp); err != nil || len(rp.Presets) != want {
+			t.Fatalf("region=%s expected %d presets, got %d (err=%v)", region, want, len(rp.Presets), err)
+		}
+	}
+
+	// Model discovery endpoint against local mock OpenAI /models server
+	mockSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen3-max"},{"id":"deepseek-r1"}]}`))
+	}))
+	defer mockSrv.Close()
+
+	rr = doJSON(t, h, http.MethodPost, "/api/v1/models/providers", map[string]any{
+		"id":         "mock-cn",
+		"preset_id":  "dashscope",
+		"name":       "Mock CN",
+		"protocol":   "openai-compatible",
+		"base_url":   mockSrv.URL + "/v1",
+		"api_key":    "sk-mock123456",
+		"enabled":    true,
+		"timeout_ms": 2000,
+		"models":     []map[string]any{{"id": "qwen-plus", "display_name": "Qwen Plus"}},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("create mock provider: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doJSON(t, h, http.MethodPost, "/api/v1/models/providers/mock-cn/fetch-models", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("fetch-models: %d %s", rr.Code, rr.Body.String())
+	}
+	var fm fetchModelsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &fm); err != nil || !fm.OK || fm.Fetched != 2 || len(fm.Models) != 3 {
+		t.Fatalf("unexpected fetch-models response: %+v (err=%v)", fm, err)
+	}
 
 	// Offline probe is healthy in 0ms
 	rr = doJSON(t, h, http.MethodPost, "/api/v1/models/providers/offline-heuristic/probe", nil)

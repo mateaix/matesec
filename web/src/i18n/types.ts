@@ -461,4 +461,20 @@ export interface Messages {
   vendorsSavedMsg: string
   vendorsDeletedMsg: string
   vendorsMcpReadyTag: string
+
+  // Expanded LLM Provider Gallery (CN Direct / Global / Local + Discovery)
+  providerRegionAll: string
+  providerRegionCn: string
+  providerRegionGlobal: string
+  providerRegionLocal: string
+  providerSearchPlaceholder: string
+  providerDocsLink: string
+  providerFetchModelsBtn: string
+  providerFetchSuccessMsg: string
+  providerFetchFailMsg: string
+  providerKeyPrefixHint: string
+  providerTagReasoning: string
+  providerTagEmbedding: string
+  providerTagNoKey: string
+  providerModelsCount: string
 }

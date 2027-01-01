@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "벤더 연동이 저장되었습니다",
   vendorsDeletedMsg: "벤더 연동이 삭제되었습니다",
   vendorsMcpReadyTag: "MCP 지원",
+  providerRegionAll: "전체",
+  providerRegionCn: "중국 직연결",
+  providerRegionGlobal: "글로벌 클라우드",
+  providerRegionLocal: "로컬 및 사내망",
+  providerSearchPlaceholder: "제공사, 모델 또는 프로토콜 검색 (DeepSeek, Qwen, Ollama…)",
+  providerDocsLink: "키 발급 / 문서",
+  providerFetchModelsBtn: "모델 동기화",
+  providerFetchSuccessMsg: "사용 가능한 모델 {count}개를 동기화했습니다",
+  providerFetchFailMsg: "모델 동기화 실패: {reason}",
+  providerKeyPrefixHint: "키 접두사 참고: {prefix}",
+  providerTagReasoning: "추론",
+  providerTagEmbedding: "임베딩",
+  providerTagNoKey: "키 불필요",
+  providerModelsCount: "기본 모델 {count}개",
 }
 
 export default messages

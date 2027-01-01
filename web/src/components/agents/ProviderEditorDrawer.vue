@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { Delete, Plus } from '@element-plus/icons-vue'
+import { Delete, Link, Plus, Refresh } from '@element-plus/icons-vue'
 import { useI18n } from '../../i18n'
-import type { ModelProviderItem, ModelSpecItem } from '../../transport/adapter'
+import type { ModelProviderItem, ModelSpecItem, ProviderPresetItem } from '../../transport/adapter'
 
 const open = defineModel<boolean>({ default: false })
 
 const props = defineProps<{
   provider: ModelProviderItem | null
+  preset?: ProviderPresetItem | null
   isNew: boolean
 }>()
 
 const emit = defineEmits<{
   save: [provider: ModelProviderItem, isNew: boolean]
+  fetchModels: [id: string]
 }>()
 
 const { locale, t } = useI18n()
@@ -37,6 +39,12 @@ const newModelId = ref('')
 const newModelName = ref('')
 const newModelCtx = ref(65536)
 const newModelReasoning = ref(false)
+
+const keyPlaceholder = computed(() => {
+  const prefix = props.preset?.api_key_prefix?.trim()
+  if (prefix) return `${prefix}...`
+  return t('providerApiKeyKeepHint')
+})
 
 watch(
   () => [open.value, props.provider],
@@ -122,21 +130,51 @@ function handleSave() {
         <el-input v-model="form.base_url" class="font-mono-tech" :disabled="form.id === 'offline-heuristic'" />
       </el-form-item>
 
-      <el-form-item v-if="form.id !== 'offline-heuristic'" :label="t('providerApiKeyLabel')">
+      <el-form-item v-if="form.id !== 'offline-heuristic'">
+        <template #label>
+          <div class="flex items-center justify-between gap-2 w-full">
+            <span>{{ t('providerApiKeyLabel') }}</span>
+            <a
+              v-if="preset?.docs_url"
+              :href="preset.docs_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-[11px] inline-flex items-center gap-1 hover:underline font-normal"
+              style="color: var(--accent)"
+            >
+              <el-icon :size="11"><Link /></el-icon>
+              <span>{{ t('providerDocsLink') }}</span>
+            </a>
+          </div>
+        </template>
         <el-input
           v-model="form.api_key"
           type="password"
           show-password
-          :placeholder="t('providerApiKeyKeepHint')"
+          :placeholder="keyPlaceholder"
         />
-        <div class="text-[11px] mt-1" style="color: var(--text-muted)">
-          {{ t('providerApiKeyKeepHint') }}
+        <div class="text-[11px] mt-1 flex items-center gap-2 flex-wrap" style="color: var(--text-muted)">
+          <span>{{ t('providerApiKeyKeepHint') }}</span>
+          <span v-if="preset?.api_key_prefix" class="font-mono-tech">
+            {{ t('providerKeyPrefixHint', { prefix: preset.api_key_prefix }) }}
+          </span>
         </div>
       </el-form-item>
 
       <div class="pt-2 hairline-t">
-        <div class="text-[13px] font-semibold mb-2" style="color: var(--text-primary)">
-          {{ t('providerModelsLabel') }} ({{ form.models.length }})
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="text-[13px] font-semibold" style="color: var(--text-primary)">
+            {{ t('providerModelsLabel') }} ({{ form.models.length }})
+          </div>
+          <el-button
+            v-if="!isNew && form.id !== 'offline-heuristic'"
+            size="small"
+            plain
+            :icon="Refresh"
+            @click="emit('fetchModels', form.id)"
+          >
+            {{ t('providerFetchModelsBtn') }}
+          </el-button>
         </div>
 
         <div class="space-y-1.5 mb-3 max-h-48 overflow-y-auto soc-scroll">
@@ -152,7 +190,8 @@ function handleSave() {
               </div>
               <div class="text-[11px]" style="color: var(--text-muted)">
                 {{ Math.round(m.context_window / 1000) }}K ctx
-                <span v-if="m.supports_reasoning"> · reasoning</span>
+                <span v-if="m.supports_reasoning"> · {{ t('providerTagReasoning') }}</span>
+                <span v-if="m.capabilities?.includes('embedding')"> · {{ t('providerTagEmbedding') }}</span>
               </div>
             </div>
             <el-button

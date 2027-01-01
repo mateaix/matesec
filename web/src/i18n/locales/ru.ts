@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "Коннектор сохранён",
   vendorsDeletedMsg: "Коннектор удалён",
   vendorsMcpReadyTag: "MCP",
+  providerRegionAll: "Все",
+  providerRegionCn: "Китай (прямое)",
+  providerRegionGlobal: "Международные",
+  providerRegionLocal: "Локальные / Сеть",
+  providerSearchPlaceholder: "Поиск провайдера или модели (DeepSeek, Qwen, Ollama)…",
+  providerDocsLink: "Ключ / Документация",
+  providerFetchModelsBtn: "Загрузить модели",
+  providerFetchSuccessMsg: "Синхронизировано моделей: {count}",
+  providerFetchFailMsg: "Ошибка загрузки: {reason}",
+  providerKeyPrefixHint: "Префикс ключа: {prefix}",
+  providerTagReasoning: "Рассуждения",
+  providerTagEmbedding: "Эмбеддинги",
+  providerTagNoKey: "Без ключа",
+  providerModelsCount: "Моделей: {count}",
 }
 
 export default messages

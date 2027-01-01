@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "Konnektor gespeichert",
   vendorsDeletedMsg: "Konnektor entfernt",
   vendorsMcpReadyTag: "MCP",
+  providerRegionAll: "Alle",
+  providerRegionCn: "China Direkt",
+  providerRegionGlobal: "Global Cloud",
+  providerRegionLocal: "Lokal & Intranet",
+  providerSearchPlaceholder: "Anbieter, Modell oder Protokoll suchen (DeepSeek, Qwen, Ollama)…",
+  providerDocsLink: "API-Key / Doku",
+  providerFetchModelsBtn: "Modelle laden",
+  providerFetchSuccessMsg: "{count} verfügbare Modelle synchronisiert",
+  providerFetchFailMsg: "Modelle konnten nicht geladen werden: {reason}",
+  providerKeyPrefixHint: "Key-Präfix: {prefix}",
+  providerTagReasoning: "Reasoning",
+  providerTagEmbedding: "Embedding",
+  providerTagNoKey: "Kein Key",
+  providerModelsCount: "{count} Modelle",
 }
 
 export default messages

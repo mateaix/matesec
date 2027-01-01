@@ -141,7 +141,18 @@ export interface ProviderPresetItem {
   requires_api_key: boolean
   description: string
   category: string
+  region?: 'cn' | 'global' | 'local' | string
+  api_key_prefix?: string
+  docs_url?: string
+  tags?: string[]
   models: ModelSpecItem[]
+}
+
+export interface FetchModelsResultItem {
+  ok: boolean
+  fetched: number
+  models: ModelSpecItem[]
+  message: string
 }
 
 export interface ModelProviderItem {
@@ -401,6 +412,7 @@ export interface TransportAdapter {
   saveModelProvider(provider: ModelProviderItem, isNew?: boolean): Promise<ModelProviderItem>
   deleteModelProvider(id: string): Promise<{ ok: boolean; message?: string }>
   probeModelProvider(id: string): Promise<ProbeResultItem>
+  fetchProviderModels(id: string): Promise<FetchModelsResultItem>
   getActiveModelPool(): Promise<ActiveModelPoolItem>
   saveActiveModelPool(pool: ActiveModelPoolItem): Promise<ActiveModelPoolItem>
   // Agent Studio: Harness
@@ -531,6 +543,9 @@ export class TauriIpcAdapter implements TransportAdapter {
   async deleteModelProvider() { return { ok: false, message: 'hub-only' } }
   async probeModelProvider(): Promise<ProbeResultItem> {
     return { ok: true, status: 'healthy', latency_ms: 0, message: 'offline-local' }
+  }
+  async fetchProviderModels(): Promise<FetchModelsResultItem> {
+    return { ok: false, fetched: 0, models: [], message: 'hub-only' }
   }
   async getActiveModelPool(): Promise<ActiveModelPoolItem> {
     return {
@@ -788,6 +803,12 @@ export class HttpWsAdapter implements TransportAdapter {
 
   async probeModelProvider(id: string): Promise<ProbeResultItem> {
     return this.requestJson<ProbeResultItem>(`/api/v1/models/providers/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    })
+  }
+
+  async fetchProviderModels(id: string): Promise<FetchModelsResultItem> {
+    return this.requestJson<FetchModelsResultItem>(`/api/v1/models/providers/${encodeURIComponent(id)}/fetch-models`, {
       method: 'POST',
     })
   }

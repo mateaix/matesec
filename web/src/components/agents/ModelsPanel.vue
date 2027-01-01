@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Connection, Delete, Plus, Setting } from '@element-plus/icons-vue'
+import { Connection, Delete, Link, Plus, Refresh, Search, Setting } from '@element-plus/icons-vue'
 import ProviderEditorDrawer from './ProviderEditorDrawer.vue'
 import { useI18n } from '../../i18n'
 import type {
@@ -19,6 +19,7 @@ const emit = defineEmits<{
   saveProvider: [provider: ModelProviderItem, isNew: boolean]
   deleteProvider: [id: string]
   probeProvider: [id: string]
+  fetchModels: [id: string]
   savePool: [pool: ActiveModelPoolItem]
 }>()
 
@@ -26,12 +27,71 @@ const { t } = useI18n()
 
 const drawerOpen = ref(false)
 const editingProvider = ref<ModelProviderItem | null>(null)
+const editingPreset = ref<ProviderPresetItem | null>(null)
 const isNewProvider = ref(false)
+
+const regionFilter = ref<'all' | 'cn' | 'global' | 'local'>('all')
+const query = ref('')
 
 const primaryKey = ref('')
 const fastKey = ref('')
 const embedKey = ref('')
 const fallbackKeys = ref<string[]>([])
+
+const quickPresets = computed(() => props.presets.filter((x) => x.id !== 'offline-heuristic'))
+
+function presetRegion(p: ProviderPresetItem): string {
+  if (p.region) return p.region
+  if (p.category === 'local' || p.category === 'custom') return 'local'
+  return 'global'
+}
+
+const cnCount = computed(() => quickPresets.value.filter((p) => presetRegion(p) === 'cn').length)
+const globalCount = computed(() => quickPresets.value.filter((p) => presetRegion(p) === 'global').length)
+const localCount = computed(() => quickPresets.value.filter((p) => presetRegion(p) === 'local').length)
+
+const regionOptions = computed(() => [
+  { value: 'all', label: `${t('providerRegionAll')} (${quickPresets.value.length})` },
+  { value: 'cn', label: `${t('providerRegionCn')} (${cnCount.value})` },
+  { value: 'global', label: `${t('providerRegionGlobal')} (${globalCount.value})` },
+  { value: 'local', label: `${t('providerRegionLocal')} (${localCount.value})` },
+])
+
+const filteredPresets = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return quickPresets.value.filter((p) => {
+    const reg = presetRegion(p)
+    if (regionFilter.value !== 'all' && reg !== regionFilter.value) return false
+    if (!q) return true
+    return (
+      p.id.toLowerCase().includes(q) ||
+      p.name.toLowerCase().includes(q) ||
+      p.protocol.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      p.models.some((m) => m.id.toLowerCase().includes(q) || m.display_name.toLowerCase().includes(q))
+    )
+  })
+})
+
+function findPresetForProvider(p: ModelProviderItem): ProviderPresetItem | null {
+  return props.presets.find((x) => x.id === p.preset_id || x.id === p.id) ?? null
+}
+
+function regionTagType(region: string): 'warning' | 'primary' | 'success' {
+  if (region === 'cn') return 'warning'
+  if (region === 'global') return 'primary'
+  return 'success'
+}
+
+function regionLabel(region: string): string {
+  if (region === 'cn') return t('providerRegionCn')
+  if (region === 'global') return t('providerRegionGlobal')
+  return t('providerRegionLocal')
+}
+
+function hasCapability(p: ProviderPresetItem, cap: string): boolean {
+  return p.tags?.includes(cap) || p.models.some((m) => m.capabilities?.includes(cap))
+}
 
 const allModelChoices = computed(() => {
   const out: { value: string; label: string }[] = []
@@ -91,6 +151,7 @@ function healthLabel(status: string): string {
 }
 
 function openFromPreset(preset: ProviderPresetItem) {
+  editingPreset.value = preset
   editingProvider.value = {
     id: preset.id === 'custom-openai' ? `custom-${Date.now() % 1000}` : preset.id,
     preset_id: preset.id,
@@ -110,6 +171,7 @@ function openFromPreset(preset: ProviderPresetItem) {
 }
 
 function openEditProvider(p: ModelProviderItem) {
+  editingPreset.value = findPresetForProvider(p)
   editingProvider.value = p
   isNewProvider.value = false
   drawerOpen.value = true
@@ -129,7 +191,7 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
   <div class="space-y-5">
     <!-- Active Model Pool -->
     <el-card shadow="never" class="soc-card">
-      <div class="flex items-center justify-between gap-3 mb-3">
+      <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
         <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
           {{ t('poolSectionTitle') }}
         </div>
@@ -182,10 +244,18 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
         >
           <div class="px-5 pt-4 flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-[14px] font-semibold truncate" style="color: var(--text-primary)">
                   {{ p.name }}
                 </span>
+                <el-tag
+                  v-if="findPresetForProvider(p)"
+                  size="small"
+                  effect="light"
+                  :type="regionTagType(presetRegion(findPresetForProvider(p)!))"
+                >
+                  {{ regionLabel(presetRegion(findPresetForProvider(p)!)) }}
+                </el-tag>
                 <el-tag size="small" effect="light" :type="healthType(p.health_status)">
                   {{ healthLabel(p.health_status) }}
                 </el-tag>
@@ -197,6 +267,7 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
             <el-switch
               :model-value="p.enabled"
               size="small"
+              class="shrink-0"
               :disabled="p.id === 'offline-heuristic'"
               @change="(val: string | number | boolean) => toggleProviderEnabled(p, Boolean(val))"
             />
@@ -221,17 +292,48 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
               >
                 {{ m.id }}
               </el-tag>
+              <el-tag
+                v-if="p.models.length > 4"
+                size="small"
+                type="info"
+                effect="plain"
+                class="tabular-nums"
+              >
+                +{{ p.models.length - 4 }}
+              </el-tag>
             </div>
           </div>
 
           <div
-            class="px-4 h-12 hairline-t flex items-center justify-end gap-1.5"
+            class="px-3 py-2 hairline-t flex items-center justify-end gap-1 flex-wrap"
             style="background-color: var(--bg-subtle)"
           >
-            <el-button text size="small" :icon="Connection" @click="emit('probeProvider', p.id)">
+            <el-button
+              v-if="p.id !== 'offline-heuristic'"
+              text
+              size="small"
+              class="!px-1.5 whitespace-nowrap"
+              :icon="Refresh"
+              @click="emit('fetchModels', p.id)"
+            >
+              {{ t('providerFetchModelsBtn') }}
+            </el-button>
+            <el-button
+              text
+              size="small"
+              class="!px-1.5 whitespace-nowrap"
+              :icon="Connection"
+              @click="emit('probeProvider', p.id)"
+            >
               {{ t('providerProbeBtn') }}
             </el-button>
-            <el-button text size="small" :icon="Setting" @click="openEditProvider(p)">
+            <el-button
+              text
+              size="small"
+              class="!px-1.5 whitespace-nowrap"
+              :icon="Setting"
+              @click="openEditProvider(p)"
+            >
               {{ t('providerConfigBtn') }}
             </el-button>
             <el-button
@@ -239,6 +341,7 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
               text
               type="danger"
               size="small"
+              class="!px-1.5"
               :icon="Delete"
               @click="emit('deleteProvider', p.id)"
             />
@@ -247,35 +350,99 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
       </div>
     </div>
 
-    <!-- Preset Quick-Add Gallery -->
+    <!-- Preset Quick-Add Gallery with CN / Global / Local Filter -->
     <div class="space-y-3">
-      <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
-        {{ t('presetsSectionTitle') }}
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
+          {{ t('presetsSectionTitle') }} ({{ filteredPresets.length }})
+        </div>
+        <div class="flex items-center gap-2 flex-wrap max-w-full">
+          <div class="overflow-x-auto max-w-full">
+            <el-segmented v-model="regionFilter" :options="regionOptions" size="small" class="soc-region-segmented" />
+          </div>
+          <el-input
+            v-model="query"
+            size="small"
+            clearable
+            :prefix-icon="Search"
+            :placeholder="t('providerSearchPlaceholder')"
+            class="!w-full sm:!w-64"
+          />
+        </div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         <el-card
-          v-for="preset in presets.filter((x) => x.id !== 'offline-heuristic')"
+          v-for="preset in filteredPresets"
           :key="preset.id"
           shadow="never"
-          class="soc-card cursor-pointer hover:border-[var(--accent)] transition-colors"
+          class="soc-card !p-0 overflow-hidden cursor-pointer hover:border-[var(--accent)] transition-colors"
+          :body-style="{ padding: '0', display: 'flex', flexDirection: 'column', height: '100%' }"
           @click="openFromPreset(preset)"
         >
-          <div class="flex items-start justify-between gap-2">
+          <div class="px-4 pt-3.5 flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="text-[13px] font-semibold truncate" style="color: var(--text-primary)">
                 {{ preset.name }}
               </div>
-              <div class="text-[11px] font-mono-tech mt-0.5" style="color: var(--text-muted)">
+              <div class="text-[11px] font-mono-tech mt-0.5 truncate" style="color: var(--text-muted)">
                 {{ preset.protocol }}
               </div>
             </div>
-            <el-button size="small" type="primary" text :icon="Plus" @click.stop="openFromPreset(preset)">
+            <el-tag size="small" effect="light" :type="regionTagType(presetRegion(preset))" class="shrink-0">
+              {{ regionLabel(presetRegion(preset)) }}
+            </el-tag>
+          </div>
+
+          <div class="px-4 py-2.5 flex-1 flex flex-col justify-between gap-2">
+            <p class="text-[11.5px] line-clamp-2" style="color: var(--text-secondary)">
+              {{ preset.description }}
+            </p>
+            <div class="flex flex-wrap gap-1">
+              <el-tag v-if="hasCapability(preset, 'reasoning')" size="small" effect="plain" type="warning">
+                {{ t('providerTagReasoning') }}
+              </el-tag>
+              <el-tag v-if="hasCapability(preset, 'embedding')" size="small" effect="plain" type="success">
+                {{ t('providerTagEmbedding') }}
+              </el-tag>
+              <el-tag v-if="!preset.requires_api_key" size="small" effect="plain" type="info">
+                {{ t('providerTagNoKey') }}
+              </el-tag>
+            </div>
+          </div>
+
+          <div
+            class="px-3.5 h-10 hairline-t flex items-center justify-between gap-2"
+            style="background-color: var(--bg-subtle)"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[11px] truncate tabular-nums" style="color: var(--text-muted)">
+                {{ t('providerModelsCount', { count: preset.models.length }) }}
+              </span>
+              <a
+                v-if="preset.docs_url"
+                :href="preset.docs_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[11px] inline-flex items-center gap-0.5 shrink-0 hover:underline"
+                style="color: var(--accent)"
+                @click.stop
+              >
+                <el-icon :size="11"><Link /></el-icon>
+                <span>{{ t('providerDocsLink') }}</span>
+              </a>
+            </div>
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :icon="Plus"
+              class="shrink-0 whitespace-nowrap !px-2"
+              @click.stop="openFromPreset(preset)"
+            >
               {{ t('providerAddPresetBtn') }}
             </el-button>
           </div>
-          <p class="text-[11.5px] mt-2 line-clamp-2" style="color: var(--text-secondary)">
-            {{ preset.description }}
-          </p>
         </el-card>
       </div>
     </div>
@@ -283,8 +450,16 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
     <ProviderEditorDrawer
       v-model="drawerOpen"
       :provider="editingProvider"
+      :preset="editingPreset"
       :is-new="isNewProvider"
       @save="onSaveProvider"
+      @fetch-models="(id) => emit('fetchModels', id)"
     />
   </div>
 </template>
+
+<style scoped>
+[dir="rtl"] .soc-region-segmented {
+  direction: ltr;
+}
+</style>

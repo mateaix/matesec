@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "厂商对接配置已保存",
   vendorsDeletedMsg: "已移除厂商对接",
   vendorsMcpReadyTag: "支持 MCP",
+  providerRegionAll: "全部",
+  providerRegionCn: "国内直连",
+  providerRegionGlobal: "国际主流",
+  providerRegionLocal: "本地与内网",
+  providerSearchPlaceholder: "搜索厂商、模型名或协议，如 DeepSeek / 百炼 / 豆包 / Ollama…",
+  providerDocsLink: "获取 Key / 文档",
+  providerFetchModelsBtn: "拉取模型",
+  providerFetchSuccessMsg: "已同步 {count} 个可用模型",
+  providerFetchFailMsg: "拉取模型失败：{reason}",
+  providerKeyPrefixHint: "密钥前缀参考：{prefix}",
+  providerTagReasoning: "推理",
+  providerTagEmbedding: "向量",
+  providerTagNoKey: "免密钥",
+  providerModelsCount: "{count} 个预设模型",
 }
 
 export default messages

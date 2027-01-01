@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "कनेक्टर सहेजा गया",
   vendorsDeletedMsg: "कनेक्टर हटाया गया",
   vendorsMcpReadyTag: "MCP",
+  providerRegionAll: "सभी",
+  providerRegionCn: "चीन डायरेक्ट",
+  providerRegionGlobal: "वैश्विक क्लाउड",
+  providerRegionLocal: "लोकल व इंट्रानेट",
+  providerSearchPlaceholder: "प्रदाता, मॉडल या प्रोटोकॉल खोजें (DeepSeek, Qwen, Ollama)…",
+  providerDocsLink: "API कुंजी / दस्तावेज़",
+  providerFetchModelsBtn: "मॉडल सिंक करें",
+  providerFetchSuccessMsg: "{count} उपलब्ध मॉडल सिंक हुए",
+  providerFetchFailMsg: "मॉडल सिंक विफल: {reason}",
+  providerKeyPrefixHint: "कुंजी उपसर्ग: {prefix}",
+  providerTagReasoning: "तर्कशक्ति",
+  providerTagEmbedding: "एम्बेडिंग",
+  providerTagNoKey: "कुंजी नहीं चाहिए",
+  providerModelsCount: "{count} मॉडल",
 }
 
 export default messages

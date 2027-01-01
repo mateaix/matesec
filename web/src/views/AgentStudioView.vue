@@ -310,6 +310,20 @@ async function handleProbeProvider(id: string) {
   }
 }
 
+async function handleFetchModels(id: string) {
+  try {
+    const res = await props.adapter.fetchProviderModels(id)
+    if (res.ok) {
+      ElMessage.success(t('providerFetchSuccessMsg', { count: res.fetched }))
+      await loadAll()
+    } else {
+      ElMessage.warning(t('providerFetchFailMsg', { reason: res.message }))
+    }
+  } catch (err: any) {
+    ElMessage.error(t('providerFetchFailMsg', { reason: String(err?.message ?? err) }))
+  }
+}
+
 async function handleSavePool(nextPool: ActiveModelPoolItem) {
   try {
     pool.value = await props.adapter.saveActiveModelPool(nextPool)
@@ -383,6 +397,7 @@ onMounted(loadAll)
           @save-provider="handleSaveProvider"
           @delete-provider="handleDeleteProvider"
           @probe-provider="handleProbeProvider"
+          @fetch-models="handleFetchModels"
           @save-pool="handleSavePool"
         />
       </el-tab-pane>

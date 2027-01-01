@@ -267,7 +267,18 @@ func (h *HubServer) registerAgentStudioRoutes(mux *http.ServeMux) {
 
 	// Model Presets, Providers, Probe & Active Pool
 	mux.HandleFunc("/api/v1/models/presets", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"presets": store.BuiltinProviderPresets()})
+		all := store.BuiltinProviderPresets()
+		region := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("region")))
+		if region != "" && region != "all" {
+			filtered := make([]store.ProviderPreset, 0, len(all))
+			for _, p := range all {
+				if strings.EqualFold(p.Region, region) {
+					filtered = append(filtered, p)
+				}
+			}
+			all = filtered
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"presets": all})
 	})
 
 	mux.HandleFunc("/api/v1/models/providers", func(w http.ResponseWriter, r *http.Request) {
@@ -324,6 +335,22 @@ func (h *HubServer) registerAgentStudioRoutes(mux *http.ServeMux) {
 			p.LastLatencyMs = res.LatencyMs
 			p.LastCheckedMs = time.Now().UnixMilli()
 			_, _ = h.store.UpsertProvider(*p)
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+
+		if sub == "fetch-models" && r.Method == http.MethodPost {
+			p, err := h.store.GetProvider(id)
+			if err != nil || p == nil {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": "provider not found"})
+				return
+			}
+			res := fetchProviderModels(*p)
+			if res.OK && len(res.Models) > 0 {
+				p.Models = mergeModelSpecs(p.Models, res.Models)
+				_, _ = h.store.UpsertProvider(*p)
+				res.Models = p.Models
+			}
 			writeJSON(w, http.StatusOK, res)
 			return
 		}
@@ -731,5 +758,150 @@ func executeHarnessDryRun(cfg store.HarnessConfig, req harnessDryRunRequest) sto
 		Compacted:       compacted,
 		TotalDurationUs: totalUs,
 		Steps:           steps,
+	}
+}
+
+type fetchModelsResponse struct {
+	OK      bool              `json:"ok"`
+	Fetched int               `json:"fetched"`
+	Models  []store.ModelSpec `json:"models"`
+	Message string            `json:"message"`
+}
+
+func mergeModelSpecs(existing, incoming []store.ModelSpec) []store.ModelSpec {
+	out := make([]store.ModelSpec, 0, len(existing)+len(incoming))
+	seen := make(map[string]struct{}, len(existing)+len(incoming))
+	for _, m := range existing {
+		id := strings.TrimSpace(m.ID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, m)
+	}
+	for _, m := range incoming {
+		id := strings.TrimSpace(m.ID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, m)
+	}
+	return out
+}
+
+func fetchProviderModels(p store.ModelProviderRecord) fetchModelsResponse {
+	if p.Protocol == "offline" || p.ID == store.OfflineProviderID {
+		return fetchModelsResponse{
+			OK:      true,
+			Fetched: len(p.Models),
+			Models:  p.Models,
+			Message: "Built-in offline models ready.",
+		}
+	}
+
+	root := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+	if root == "" || strings.HasPrefix(root, "local://") {
+		return fetchModelsResponse{OK: false, Message: "Invalid base URL"}
+	}
+
+	target := root + "/models"
+	isOllama := strings.EqualFold(p.Protocol, "ollama")
+	if isOllama {
+		target = root + "/api/tags"
+	}
+
+	parsed, err := url.Parse(target)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return fetchModelsResponse{OK: false, Message: "Unsupported endpoint scheme"}
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return fetchModelsResponse{OK: false, Message: "Failed to build discovery request"}
+	}
+	req.Header.Set("Accept", "application/json")
+	if !isOllama && strings.TrimSpace(p.APIKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(p.APIKey))
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fetchModelsResponse{OK: false, Message: "Endpoint unreachable: " + err.Error()}
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fetchModelsResponse{OK: false, Message: "Failed reading model catalog response"}
+	}
+	if resp.StatusCode >= 400 {
+		return fetchModelsResponse{OK: false, Message: fmt.Sprintf("HTTP %d from model catalog endpoint", resp.StatusCode)}
+	}
+
+	discovered := make([]store.ModelSpec, 0)
+	if isOllama {
+		var payload struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return fetchModelsResponse{OK: false, Message: "Invalid Ollama /api/tags JSON"}
+		}
+		for _, m := range payload.Models {
+			id := strings.TrimSpace(m.Name)
+			if id == "" {
+				continue
+			}
+			discovered = append(discovered, store.ModelSpec{
+				ID:              id,
+				DisplayName:     id,
+				Capabilities:    []string{"chat", "tools"},
+				ContextWindow:   65536,
+				MaxOutputTokens: 4096,
+			})
+		}
+	} else {
+		var payload struct {
+			Data []struct {
+				ID          string `json:"id"`
+				DisplayName string `json:"display_name"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return fetchModelsResponse{OK: false, Message: "Invalid OpenAI-compatible /models JSON"}
+		}
+		for _, m := range payload.Data {
+			id := strings.TrimSpace(m.ID)
+			if id == "" {
+				continue
+			}
+			name := strings.TrimSpace(m.DisplayName)
+			if name == "" {
+				name = id
+			}
+			discovered = append(discovered, store.ModelSpec{
+				ID:              id,
+				DisplayName:     name,
+				Capabilities:    []string{"chat", "tools"},
+				ContextWindow:   65536,
+				MaxOutputTokens: 4096,
+			})
+		}
+	}
+
+	return fetchModelsResponse{
+		OK:      true,
+		Fetched: len(discovered),
+		Models:  discovered,
+		Message: fmt.Sprintf("Synced %d models from endpoint.", len(discovered)),
 	}
 }

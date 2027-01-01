@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "Connecteur enregistré",
   vendorsDeletedMsg: "Connecteur supprimé",
   vendorsMcpReadyTag: "MCP",
+  providerRegionAll: "Tous",
+  providerRegionCn: "Chine Direct",
+  providerRegionGlobal: "Cloud Global",
+  providerRegionLocal: "Local & Intranet",
+  providerSearchPlaceholder: "Rechercher un fournisseur ou modèle (DeepSeek, Qwen, Ollama)…",
+  providerDocsLink: "Clé API / Docs",
+  providerFetchModelsBtn: "Synchroniser",
+  providerFetchSuccessMsg: "{count} modèles synchronisés",
+  providerFetchFailMsg: "Échec de synchronisation : {reason}",
+  providerKeyPrefixHint: "Préfixe de clé : {prefix}",
+  providerTagReasoning: "Raisonnement",
+  providerTagEmbedding: "Embedding",
+  providerTagNoKey: "Sans clé",
+  providerModelsCount: "{count} modèles",
 }
 
 export default messages

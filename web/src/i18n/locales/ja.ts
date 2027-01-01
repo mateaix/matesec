@@ -401,6 +401,20 @@ const messages: Messages = {
   vendorsSavedMsg: "連携設定を保存しました",
   vendorsDeletedMsg: "連携設定を削除しました",
   vendorsMcpReadyTag: "MCP 対応",
+  providerRegionAll: "すべて",
+  providerRegionCn: "中国直結",
+  providerRegionGlobal: "グローバル",
+  providerRegionLocal: "ローカル / 社内網",
+  providerSearchPlaceholder: "提供元・モデル名・プロトコルで検索（DeepSeek / Qwen / Ollama など）",
+  providerDocsLink: "キー取得 / 資料",
+  providerFetchModelsBtn: "モデル取得",
+  providerFetchSuccessMsg: "{count} 件の利用可能モデルを同期しました",
+  providerFetchFailMsg: "モデル取得に失敗しました: {reason}",
+  providerKeyPrefixHint: "キー接頭辞の目安: {prefix}",
+  providerTagReasoning: "推論",
+  providerTagEmbedding: "埋め込み",
+  providerTagNoKey: "キー不要",
+  providerModelsCount: "標準 {count} モデル",
 }
 
 export default messages
