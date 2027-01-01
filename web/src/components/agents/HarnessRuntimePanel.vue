@@ -11,6 +11,7 @@ import {
   Warning,
 } from '@element-plus/icons-vue'
 import { useI18n } from '../../i18n'
+import HarnessHealthCard from './HarnessHealthCard.vue'
 import HarnessPatrolsPanel from './HarnessPatrolsPanel.vue'
 import type {
   ActionCheckpointItem,
@@ -20,11 +21,13 @@ import type {
   PendingApprovalItem,
   RapidRespondInput,
   RuntimeEventItem,
+  RuntimeHealthItem,
   RuntimeSummaryItem,
 } from '../../transport/adapter'
 
 const props = defineProps<{
   summary: RuntimeSummaryItem
+  health: RuntimeHealthItem
   managerStatus: ManagerStatusItem
   sseConnected: boolean
   liveEvents: RuntimeEventItem[]
@@ -48,6 +51,7 @@ const emit = defineEmits<{
   togglePatrol: [id: string, enabled: boolean]
   changePatrolInterval: [id: string, intervalSec: number]
   runPatrolNow: [id: string]
+  slimStorage: []
 }>()
 
 const { t, formatTime } = useI18n()
@@ -157,6 +161,30 @@ function runStatusType(status: string): 'success' | 'warning' | 'danger' | 'prim
   if (status === 'cancelled') return 'info'
   if (status === 'rolled_back') return 'danger'
   return 'success'
+}
+
+function runStatusLabel(status: string): string {
+  switch (status) {
+    case 'awaiting_approval':
+      return t('statusAwaitingApproval')
+    case 'completed':
+      return t('statusCompleted')
+    case 'cancelled':
+      return t('statusCancelled')
+    case 'contained':
+      return t('statusContained')
+    case 'allowed':
+      return t('statusAllowed')
+    default:
+      return status
+  }
+}
+
+function approvalStatusLabel(status: string): string {
+  if (status === 'pending') return t('statusPending')
+  if (status === 'approved') return t('statusApproved')
+  if (status === 'rejected') return t('statusRejected')
+  return status
 }
 
 function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
@@ -379,7 +407,7 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
               "
               @click="selectedRunId = r.run_id"
             >
-              {{ r.scenario_id }} · {{ r.status }}
+              {{ r.scenario_id }} · {{ runStatusLabel(r.status) }}
             </button>
           </div>
 
@@ -388,7 +416,7 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
             <div class="flex items-center justify-between gap-2 flex-wrap pb-2 hairline-b">
               <div class="flex items-center gap-2 flex-wrap">
                 <el-tag size="small" :type="runStatusType(activeRun.status)" effect="dark">
-                  {{ activeRun.status }}
+                  {{ runStatusLabel(activeRun.status) }}
                 </el-tag>
                 <span class="text-[12px] font-mono-tech" style="color: var(--text-primary)">
                   {{ activeRun.scenario_id }} · {{ activeRun.session_id }}
@@ -459,7 +487,7 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
                     size="small"
                     :type="a.status === 'pending' ? 'warning' : a.status === 'approved' ? 'success' : 'danger'"
                   >
-                    {{ a.status }}
+                    {{ approvalStatusLabel(a.status) }}
                   </el-tag>
                 </div>
                 <div class="text-[11px] leading-snug" style="color: var(--text-secondary)">
@@ -555,6 +583,9 @@ function eventTagType(sev: string): 'success' | 'warning' | 'danger' | 'info' {
           </el-card>
         </div>
       </div>
+
+      <!-- Stability Telemetry & 1-Click WAL Slimming -->
+      <HarnessHealthCard :health="health" @slim="emit('slimStorage')" />
 
       <!-- Atomic Action Checkpoints & 1-Click Rollback -->
       <el-card shadow="never" class="soc-card">

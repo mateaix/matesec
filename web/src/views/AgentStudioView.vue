@@ -30,6 +30,7 @@ import type {
   ProviderPresetItem,
   RapidRespondInput,
   RuntimeEventItem,
+  RuntimeHealthItem,
   RuntimeSummaryItem,
   SecurityExpertItem,
   SecuritySlmItem,
@@ -126,6 +127,27 @@ const runtimeSummary = ref<RuntimeSummaryItem>({
   failover_active: false,
   circuits: [],
 })
+const runtimeHealth = ref<RuntimeHealthItem>({
+  p50_us: 0,
+  p95_us: 0,
+  p99_us: 0,
+  max_us: 0,
+  total_samples: 0,
+  goroutines: 0,
+  heap_alloc_mb: 0,
+  num_gc: 0,
+  panic_recoveries: 0,
+  burst_shed_count: 0,
+  storage: {
+    db_bytes: 0,
+    wal_bytes: 0,
+    ocsf_count: 0,
+    runs_count: 0,
+    checkpoints_count: 0,
+    killchain_count: 0,
+    mcp_logs_count: 0,
+  },
+})
 const runtimeRuns = ref<HarnessRunItem[]>([])
 const lastRuntimeRun = ref<HarnessRunItem | null>(null)
 const runtimeCheckpoints = ref<ActionCheckpointItem[]>([])
@@ -182,13 +204,14 @@ async function loadKillChain() {
 }
 
 async function loadRuntime() {
-  const [sum, runs, cps, apprs, mgr, pats] = await Promise.all([
+  const [sum, runs, cps, apprs, mgr, pats, hlth] = await Promise.all([
     props.adapter.getHarnessRuntimeSummary().catch(() => runtimeSummary.value),
     props.adapter.listHarnessRuns(12).catch(() => runtimeRuns.value),
     props.adapter.listHarnessCheckpoints(20).catch(() => runtimeCheckpoints.value),
     props.adapter.listHarnessApprovals('all').catch(() => runtimeApprovals.value),
     props.adapter.getHarnessManagerStatus().catch(() => managerStatus.value),
     props.adapter.listPatrolJobs().catch(() => patrolJobs.value),
+    props.adapter.getHarnessHealth().catch(() => runtimeHealth.value),
   ])
   runtimeSummary.value = sum
   runtimeRuns.value = runs
@@ -196,6 +219,7 @@ async function loadRuntime() {
   runtimeApprovals.value = apprs
   managerStatus.value = mgr
   patrolJobs.value = pats
+  runtimeHealth.value = hlth
   if (!liveEvents.value.length && mgr.recent_events?.length) {
     liveEvents.value = mgr.recent_events.slice(0, 40)
   }
@@ -263,6 +287,16 @@ async function handleRunPatrolNow(id: string) {
   try {
     await props.adapter.triggerPatrolJob(id)
     ElMessage.success(t('mgrPatrolRanMsg'))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleSlimStorage() {
+  try {
+    await props.adapter.triggerStorageSlim()
+    ElMessage.success(t('mgrSlimOkMsg'))
     await loadRuntime()
   } catch (err: any) {
     ElMessage.error(String(err?.message ?? err))
@@ -748,6 +782,7 @@ onBeforeUnmount(() => {
       <el-tab-pane :label="t('tabAgentHarness')" name="harness">
         <HarnessRuntimePanel
           :summary="runtimeSummary"
+          :health="runtimeHealth"
           :manager-status="managerStatus"
           :sse-connected="sseConnected"
           :live-events="liveEvents"
@@ -768,6 +803,7 @@ onBeforeUnmount(() => {
           @toggle-patrol="handleTogglePatrol"
           @change-patrol-interval="handleChangePatrolInterval"
           @run-patrol-now="handleRunPatrolNow"
+          @slim-storage="handleSlimStorage"
         >
           <template #guard-config>
             <HarnessPanel
