@@ -1,6 +1,7 @@
 //! Core L0–L3 decision pipeline types and immutable compiled policy state.
 
 use crate::anomaly::shannon_entropy;
+use crate::killchain::evaluate_kill_chain_and_fingerprint;
 use crate::l0_fast::L0FastFilter;
 use crate::l1_policy::{CelInput, L1PolicyEngine};
 use crate::ml::{BehaviorFeatures, BehaviorModelL2, SemanticInput, SemanticModelL3};
@@ -12,7 +13,7 @@ use matesec_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Final enforcement action emitted by the decision funnel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +53,7 @@ pub enum EngineStage {
     SessionIsolation,
     L0Fast,
     L1Cel,
+    KillChain,
     L2Behavior,
     L3Semantic,
 }
@@ -63,6 +65,7 @@ impl EngineStage {
             EngineStage::SessionIsolation => "session_isolation",
             EngineStage::L0Fast => "l0_fast",
             EngineStage::L1Cel => "l1_cel",
+            EngineStage::KillChain => "kill_chain",
             EngineStage::L2Behavior => "l2_behavior",
             EngineStage::L3Semantic => "l3_semantic",
         }
@@ -134,8 +137,27 @@ impl CompiledPolicyState {
         })
     }
 
-    /// Execute the full L0 -> L1 -> L2 -> L3 decision funnel.
+    /// Execute the full L0 -> L1 -> KillChain -> L2 -> L3 decision funnel.
     pub fn evaluate_funnel(
+        &self,
+        req: &RequestContext,
+        defense_mode: DefenseMode,
+        sessions: &SessionTracker,
+        l2_model: &dyn BehaviorModelL2,
+        l3_model: &dyn SemanticModelL3,
+        metrics: &RuntimeMetrics,
+    ) -> Decision {
+        let decision =
+            self.evaluate_funnel_inner(req, defense_mode, sessions, l2_model, l3_model, metrics);
+        sessions.record_decision_outcome(
+            &req.session_id,
+            decision.action.as_str(),
+            matches!(decision.action, Action::Block | Action::Tarpit),
+        );
+        decision
+    }
+
+    fn evaluate_funnel_inner(
         &self,
         req: &RequestContext,
         defense_mode: DefenseMode,
@@ -208,14 +230,26 @@ impl CompiledPolicyState {
         haystack.push_str(&req.mcp_args);
 
         let l0_out = self.l0.scan(&haystack, &req.mcp_tool, &req.mcp_args);
+        let payload_entropy = if req.mcp_args.is_empty() {
+            shannon_entropy(req.body.as_bytes())
+        } else {
+            shannon_entropy(req.mcp_args.as_bytes())
+        };
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
 
         // Update sliding window & cross-tool-chain session state.
-        let session_snap = sessions.record_request(
+        let session_snap = sessions.record_request_with_context(
             &req.session_id,
             self.l0.window_secs,
             &req.path,
             &req.mcp_tool,
+            &req.mcp_args,
+            payload_entropy,
             l0_out.read_secret_detected,
+            now_ms,
         );
 
         if l0_out.honey_loot_hit {
@@ -307,6 +341,59 @@ impl CompiledPolicyState {
             );
         }
 
+        // 4.5. Stateful Cross-Tool Kill-Chain & Behavioral Fingerprinting.
+        let (fingerprint, kc_match) = evaluate_kill_chain_and_fingerprint(
+            &req.session_id,
+            &session_snap.chain_edges,
+            session_snap.read_secret,
+            session_snap.retry_after_block,
+            session_snap.risk_score,
+        );
+        if let Some(kc) = kc_match {
+            if kc.isolate_session {
+                sessions.isolate(&req.session_id, None);
+                metrics
+                    .active_isolated_sessions
+                    .store(sessions.isolated_count(), Ordering::Relaxed);
+            } else {
+                sessions.add_risk(&req.session_id, kc.risk_boost);
+            }
+            let mut matched_rules = vec![kc.chain_id.clone()];
+            matched_rules.extend(l0_out.matched_rule_ids);
+            matched_rules.extend(l0_out.honey_loot_ids);
+            let mut matched_tags = l0_out.matched_tags;
+            for ph in &kc.phases_hit {
+                if !matched_tags.iter().any(|t| t == ph) {
+                    matched_tags.push(ph.clone());
+                }
+            }
+            return self.finalize_with_mode(
+                started,
+                defense_mode,
+                metrics,
+                Decision {
+                    action: kc.recommended_action,
+                    stage: EngineStage::KillChain,
+                    severity_id: kc.severity,
+                    matched_rules,
+                    matched_tags,
+                    reason: format!(
+                        "{}: {} (bot_score={}, class={})",
+                        kc.chain_id, kc.name, fingerprint.bot_score, fingerprint.classification
+                    ),
+                    tarpit_template: "mcp_exfil_decoy".to_string(),
+                    isolate_session: kc.isolate_session,
+                    honey_loot_triggered: l0_out.honey_loot_hit,
+                    req_rate_rpm: session_snap.rate_rpm,
+                    latency_us: 0,
+                    bundle_version: self.bundle_version.clone(),
+                    mitre_tactic: kc.mitre_tactic,
+                    mitre_technique: kc.mitre_technique,
+                    owasp_llm: kc.owasp_llm,
+                },
+            );
+        }
+
         // 5. L0 rate-limit fallback (if no CEL rule handled the burst).
         if session_snap.rate_rpm >= self.l0.block_rpm {
             return self.finalize_with_mode(
@@ -358,11 +445,6 @@ impl CompiledPolicyState {
         }
 
         // 6. L2 Behavior & L3 Semantic micro-model escalation (gray-zone scoring).
-        let payload_entropy = if req.mcp_args.is_empty() {
-            shannon_entropy(req.body.as_bytes())
-        } else {
-            shannon_entropy(req.mcp_args.as_bytes())
-        };
         let l2 = l2_model.score(&BehaviorFeatures {
             rate_rpm: session_snap.rate_rpm,
             session_tool_count: session_snap.recent_tools.len(),
@@ -487,7 +569,7 @@ impl CompiledPolicyState {
     fn finalize(&self, started: Instant, metrics: &RuntimeMetrics, mut decision: Decision) -> Decision {
         let elapsed_us = started.elapsed().as_micros() as u64;
         decision.latency_us = elapsed_us;
-        if decision.action != Action::Allow {
+        if decision.action != Action::Allow && decision.mitre_technique.is_empty() {
             let class = classify_threat(
                 &decision.matched_rules,
                 &decision.matched_tags,

@@ -16,6 +16,7 @@
 
 pub mod anomaly;
 pub mod hot_reload;
+pub mod killchain;
 pub mod l0_fast;
 pub mod l1_policy;
 pub mod ml;
@@ -27,6 +28,10 @@ pub mod slm;
 pub use anomaly::{shannon_entropy, BehavioralAnomalyModelL2};
 
 pub use hot_reload::{BundleReloadInfo, HotReloadEngine};
+pub use killchain::{
+    classify_phase, evaluate_kill_chain_and_fingerprint, AgentFingerprint, ChainEdge,
+    KillChainPhase, KillChainRuleMatch,
+};
 pub use l0_fast::{L0FastFilter, L0Outcome};
 pub use l1_policy::{L1Match, L1PolicyEngine};
 pub use ml::{

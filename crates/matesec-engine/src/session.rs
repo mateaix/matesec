@@ -3,13 +3,17 @@
 //! Inspired by Octop's `HitlSessionPolicy` sticky per-thread state, extended for
 //! active defense with secret-read taint flags and automatic session micro-isolation.
 
+use crate::killchain::{
+    classify_phase, evaluate_kill_chain_and_fingerprint, AgentFingerprint, ChainEdge,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::RwLock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECENT_TOOLS: usize = 32;
 const MAX_UNIQUE_PATHS: usize = 64;
+const MAX_CHAIN_EDGES: usize = 32;
 const DEFAULT_ISOLATION_SECS: u64 = 300;
 
 /// Per-session trust / containment mode.
@@ -38,6 +42,10 @@ struct SessionState {
     timestamps: VecDeque<Instant>,
     recent_tools: VecDeque<String>,
     unique_paths: HashSet<String>,
+    chain_edges: VecDeque<ChainEdge>,
+    next_step_index: u32,
+    retry_after_block: u32,
+    last_blocked: bool,
     read_secret: bool,
     risk_score: i64,
     mode: SessionMode,
@@ -50,6 +58,10 @@ impl Default for SessionState {
             timestamps: VecDeque::new(),
             recent_tools: VecDeque::new(),
             unique_paths: HashSet::new(),
+            chain_edges: VecDeque::new(),
+            next_step_index: 1,
+            retry_after_block: 0,
+            last_blocked: false,
             read_secret: false,
             risk_score: 0,
             mode: SessionMode::Normal,
@@ -64,6 +76,8 @@ pub struct SessionSnapshot {
     pub rate_rpm: u64,
     pub recent_tools: Vec<String>,
     pub unique_paths_count: usize,
+    pub chain_edges: Vec<ChainEdge>,
+    pub retry_after_block: u32,
     pub read_secret: bool,
     pub risk_score: i64,
     pub mode: SessionMode,
@@ -110,6 +124,35 @@ impl SessionTracker {
         mcp_tool: &str,
         read_secret_hint: bool,
     ) -> SessionSnapshot {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        self.record_request_with_context(
+            session_id,
+            window_secs,
+            path,
+            mcp_tool,
+            "",
+            0.0,
+            read_secret_hint,
+            now_ms,
+        )
+    }
+
+    /// Record an incoming request along with MCP args, payload entropy, and explicit timestamp.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_request_with_context(
+        &self,
+        session_id: &str,
+        window_secs: u64,
+        path: &str,
+        mcp_tool: &str,
+        mcp_args: &str,
+        entropy: f32,
+        read_secret_hint: bool,
+        timestamp_ms: i64,
+    ) -> SessionSnapshot {
         let now = Instant::now();
         let window = Duration::from_secs(window_secs.max(1));
 
@@ -141,6 +184,10 @@ impl SessionTracker {
         }
         state.timestamps.push_back(now);
 
+        if state.last_blocked {
+            state.retry_after_block = state.retry_after_block.saturating_add(1);
+        }
+
         if !path.is_empty() && state.unique_paths.len() < MAX_UNIQUE_PATHS {
             state.unique_paths.insert(path.to_string());
         }
@@ -157,6 +204,26 @@ impl SessionTracker {
             state.risk_score = state.risk_score.saturating_add(20).min(100);
         }
 
+        let phase = classify_phase(mcp_tool, path, mcp_args, read_secret_hint);
+        if phase == crate::killchain::KillChainPhase::SecretAccess {
+            state.read_secret = true;
+        }
+        if state.chain_edges.len() >= MAX_CHAIN_EDGES {
+            state.chain_edges.pop_front();
+        }
+        let step_index = state.next_step_index;
+        state.next_step_index = state.next_step_index.saturating_add(1);
+        state.chain_edges.push_back(ChainEdge {
+            step_index,
+            timestamp_ms,
+            tool: mcp_tool.to_string(),
+            path: path.to_string(),
+            phase,
+            tainted: state.read_secret,
+            entropy,
+            action: "pending".to_string(),
+        });
+
         // Normalize to requests-per-minute even if window differs from 60s.
         let count = state.timestamps.len() as u64;
         let rate_rpm = if window_secs == 60 || window_secs == 0 {
@@ -169,11 +236,65 @@ impl SessionTracker {
             rate_rpm,
             recent_tools: state.recent_tools.iter().cloned().collect(),
             unique_paths_count: state.unique_paths.len(),
+            chain_edges: state.chain_edges.iter().cloned().collect(),
+            retry_after_block: state.retry_after_block,
             read_secret: state.read_secret,
             risk_score: state.risk_score,
             mode: state.mode,
             is_isolated: state.mode == SessionMode::Isolated,
         }
+    }
+
+    /// Record the enforcement action for the session's latest step to track retry persistence.
+    pub fn record_decision_outcome(&self, session_id: &str, action: &str, blocked_or_tarpit: bool) {
+        let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(state) = map.get_mut(session_id) {
+            state.last_blocked = blocked_or_tarpit;
+            if let Some(last) = state.chain_edges.back_mut() {
+                last.action = action.to_string();
+            }
+        }
+    }
+
+    /// Compute the live agentic behavioral fingerprint for one session.
+    pub fn session_fingerprint(&self, session_id: &str) -> Option<AgentFingerprint> {
+        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let state = map.get(session_id)?;
+        let edges: Vec<ChainEdge> = state.chain_edges.iter().cloned().collect();
+        let (fp, _) = evaluate_kill_chain_and_fingerprint(
+            session_id,
+            &edges,
+            state.read_secret,
+            state.retry_after_block,
+            state.risk_score,
+        );
+        Some(fp)
+    }
+
+    /// Return behavioral fingerprints for all tracked sessions sorted by risk score descending.
+    pub fn list_fingerprints(&self) -> Vec<AgentFingerprint> {
+        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<AgentFingerprint> = map
+            .iter()
+            .map(|(id, state)| {
+                let edges: Vec<ChainEdge> = state.chain_edges.iter().cloned().collect();
+                let (fp, _) = evaluate_kill_chain_and_fingerprint(
+                    id,
+                    &edges,
+                    state.read_secret,
+                    state.retry_after_block,
+                    state.risk_score,
+                );
+                fp
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.risk_score
+                .cmp(&a.risk_score)
+                .then_with(|| b.bot_score.cmp(&a.bot_score))
+                .then_with(|| a.session_id.cmp(&b.session_id))
+        });
+        out
     }
 
     /// Place a session into temporary micro-isolation (all future requests steered to Tarpit).
