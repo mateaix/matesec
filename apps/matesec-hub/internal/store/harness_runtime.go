@@ -89,6 +89,22 @@ type RuntimeSummary struct {
 	Circuits            []ProviderCircuitRecord `json:"circuits"`
 }
 
+// PatrolJobRecord represents a 24x7 background defense patrol managed by the Go runtime.
+type PatrolJobRecord struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"` // circuit_recovery | killchain_sweep | stale_approvals | agent_heartbeat
+	Description string `json:"description"`
+	IntervalSec int    `json:"interval_sec"`
+	Enabled     bool   `json:"enabled"`
+	LastRunMs   int64  `json:"last_run_ms"`
+	NextRunMs   int64  `json:"next_run_ms"`
+	RunCount    int64  `json:"run_count"`
+	LastStatus  string `json:"last_status"` // idle | ok | warn | error
+	LastSummary string `json:"last_summary"`
+	UpdatedAtMs int64  `json:"updated_at_ms"`
+}
+
 func initHarnessRuntimeSchema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS harness_runs (
@@ -120,10 +136,75 @@ func initHarnessRuntimeSchema(db *sql.DB) error {
 			payload_json TEXT NOT NULL,
 			updated_at_ms INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS harness_patrol_jobs (
+			id TEXT PRIMARY KEY,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			next_run_ms INTEGER NOT NULL,
+			payload_json TEXT NOT NULL,
+			updated_at_ms INTEGER NOT NULL
+		);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("init harness runtime schema: %w", err)
+		}
+	}
+	// Seed 4 built-in 24x7 defense patrol jobs if empty.
+	var count int
+	_ = db.QueryRow(`SELECT COUNT(*) FROM harness_patrol_jobs`).Scan(&count)
+	if count == 0 {
+		tmp := &Store{db: db}
+		now := time.Now().UnixMilli()
+		seeds := []PatrolJobRecord{
+			{
+				ID:          "patrol-circuit-recovery",
+				Name:        "模型熔断自愈巡检",
+				Kind:        "circuit_recovery",
+				Description: "Automatically restores expired open model circuits back to healthy state.",
+				IntervalSec: 15,
+				Enabled:     true,
+				NextRunMs:   now + 15_000,
+				LastStatus:  "idle",
+				LastSummary: "Waiting for first sweep",
+			},
+			{
+				ID:          "patrol-killchain-sweep",
+				Name:        "跨工具杀伤链扫描",
+				Kind:        "killchain_sweep",
+				Description: "Scans tracked sessions for high-risk active kill-chains that are not yet isolated.",
+				IntervalSec: 30,
+				Enabled:     true,
+				NextRunMs:   now + 30_000,
+				LastStatus:  "idle",
+				LastSummary: "Waiting for first sweep",
+			},
+			{
+				ID:          "patrol-stale-approvals",
+				Name:        "待审批队列超时巡检",
+				Kind:        "stale_approvals",
+				Description: "Checks pending HITL high-blast-radius approvals for operator SLA aging.",
+				IntervalSec: 45,
+				Enabled:     true,
+				NextRunMs:   now + 45_000,
+				LastStatus:  "idle",
+				LastSummary: "Waiting for first sweep",
+			},
+			{
+				ID:          "patrol-agent-heartbeat",
+				Name:        "边缘节点心跳体检",
+				Kind:        "agent_heartbeat",
+				Description: "Monitors registered edge gateway nodes and reports heartbeat freshness.",
+				IntervalSec: 60,
+				Enabled:     true,
+				NextRunMs:   now + 60_000,
+				LastStatus:  "idle",
+				LastSummary: "Waiting for first sweep",
+			},
+		}
+		for _, job := range seeds {
+			if err := tmp.UpsertPatrolJob(job); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -397,4 +478,94 @@ func (s *Store) GetRuntimeSummary(activeRoute string, failoverActive bool) (Runt
 		}
 	}
 	return sum, nil
+}
+
+// --- 24x7 Autonomous Patrol Jobs ---
+
+func (s *Store) UpsertPatrolJob(rec PatrolJobRecord) error {
+	if strings.TrimSpace(rec.ID) == "" {
+		return errors.New("patrol job id required")
+	}
+	if rec.IntervalSec < 5 {
+		rec.IntervalSec = 5
+	}
+	if rec.LastStatus == "" {
+		rec.LastStatus = "idle"
+	}
+	now := time.Now().UnixMilli()
+	rec.UpdatedAtMs = now
+	if rec.NextRunMs <= 0 {
+		rec.NextRunMs = now + int64(rec.IntervalSec)*1000
+	}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	en := 0
+	if rec.Enabled {
+		en = 1
+	}
+	_, err = s.db.Exec(
+		`INSERT INTO harness_patrol_jobs (id, enabled, next_run_ms, payload_json, updated_at_ms)
+		 VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+		   enabled=excluded.enabled,
+		   next_run_ms=excluded.next_run_ms,
+		   payload_json=excluded.payload_json,
+		   updated_at_ms=excluded.updated_at_ms`,
+		rec.ID, en, rec.NextRunMs, string(raw), now,
+	)
+	return err
+}
+
+func (s *Store) ListPatrolJobs() ([]PatrolJobRecord, error) {
+	rows, err := s.db.Query(`SELECT payload_json FROM harness_patrol_jobs ORDER BY id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]PatrolJobRecord, 0)
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			continue
+		}
+		var rec PatrolJobRecord
+		if err := json.Unmarshal([]byte(raw), &rec); err == nil {
+			out = append(out, rec)
+		}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetPatrolJob(id string) (*PatrolJobRecord, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT payload_json FROM harness_patrol_jobs WHERE id = ?`, strings.TrimSpace(id)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rec PatrolJobRecord
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		return nil, err
+	}
+	return &rec, nil
+}
+
+func (s *Store) UpdatePatrolJobRun(id, status, summary string, lastRunMs, nextRunMs int64) (*PatrolJobRecord, error) {
+	rec, err := s.GetPatrolJob(id)
+	if err != nil || rec == nil {
+		return nil, err
+	}
+	rec.RunCount++
+	rec.LastStatus = status
+	rec.LastSummary = summary
+	rec.LastRunMs = lastRunMs
+	rec.NextRunMs = nextRunMs
+	if err := s.UpsertPatrolJob(*rec); err != nil {
+		return nil, err
+	}
+	return rec, nil
 }
