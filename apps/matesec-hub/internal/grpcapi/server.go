@@ -943,6 +943,7 @@ func (h *HubServer) HTTPHandler() http.Handler {
 	h.registerSecurityEcosystemRoutes(mux)
 	h.registerHarnessRuntimeRoutes(mux)
 	h.registerKillChainRoutes(mux)
+	h.registerAuthEndpoints(mux)
 	h.registerGovernanceRoutes(mux)
 	h.registerPolicyTemplateRoutes(mux)
 	h.registerOpsEndpoints(mux)

@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: 'Enterprise Security Rule Templates',
   govTplInstallBtn: 'Install Rule',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: 'Admin Token Required',
+  authDesc: 'Enter the Hub --admin-token / MATESEC_ADMIN_TOKEN to unlock policy, token, and control actions.',
+  authPlaceholder: 'Enter Bearer admin token...',
+  authSubmitBtn: 'Unlock',
+  authClearBtn: 'Clear & Lock',
+  authButtonTip: 'Admin token settings',
+  authUnlockedMsg: 'Admin token saved for this browser session.',
+  authInvalidMsg: 'Invalid token — Hub returned 401 Unauthorized.',
 }
 
 

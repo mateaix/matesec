@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: '企業實戰安全規則範本庫',
   govTplInstallBtn: '一鍵匯入',
   govTplInstalledMsg: '已匯入規則範本 {id}，點擊「一鍵簽章發佈」即可下發節點。',
+  // Admin Token Auth Dialog
+  authTitle: '管理員權杖驗證',
+  authDesc: '輸入 Hub 啟動時設定的 --admin-token / MATESEC_ADMIN_TOKEN，以解鎖規則、入網權杖與控制操作。',
+  authPlaceholder: '請輸入 Bearer 管理員權杖...',
+  authSubmitBtn: '解鎖',
+  authClearBtn: '清除並鎖定',
+  authButtonTip: '管理員權杖設定',
+  authUnlockedMsg: '管理員權杖已在目前瀏覽器工作階段生效。',
+  authInvalidMsg: '權杖無效，Hub 回傳 401 Unauthorized。',
 }
 
 

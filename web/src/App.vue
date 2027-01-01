@@ -5,6 +5,7 @@ import TopNavBar from './components/layout/TopNavBar.vue'
 import SidebarNav, { type ConsoleView } from './components/layout/sidebar/SidebarNav.vue'
 import FeedbackBanner from './components/common/FeedbackBanner.vue'
 import GlobalSearchDialog from './components/common/GlobalSearchDialog.vue'
+import AdminAuthDialog from './components/controls/AdminAuthDialog.vue'
 import OverviewView from './views/OverviewView.vue'
 import {
   createTransportAdapter,
@@ -15,6 +16,7 @@ import {
   type ThreatIntelSummary,
 } from './transport/adapter'
 import { useTheme } from './composables/useTheme'
+import { checkAuthStatus } from './composables/useAdminAuth'
 import { parsePathname, syncUrl, type StudioTab } from './composables/useConsoleRoute'
 import { useI18n, type Messages } from './i18n'
 import { ELEMENT_LOCALE_MAP } from './i18n/elementLocale'
@@ -307,6 +309,7 @@ onMounted(() => {
   if (typeof window !== 'undefined' && window.location.pathname === '/') {
     syncUrl(currentRoute('overview'), true)
   }
+  checkAuthStatus()
   refresh()
   refreshModelLabel()
   window.addEventListener('keydown', onGlobalKeydown)
@@ -423,5 +426,6 @@ onUnmounted(() => {
       @simulate="handleSimulate"
       @toggle-theme="toggleTheme"
     />
+    <AdminAuthDialog @unlocked="refresh" />
   </el-config-provider>
 </template>

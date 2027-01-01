@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: 'Enterprise Security Rule Templates',
   govTplInstallBtn: 'Install Rule',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: 'एडमिन टोकन आवश्यक',
+  authDesc: 'नियम, टोकन और नियंत्रण कार्रवाइयाँ अनलॉक करने के लिए Hub का --admin-token / MATESEC_ADMIN_TOKEN दर्ज करें।',
+  authPlaceholder: 'Bearer एडमिन टोकन दर्ज करें...',
+  authSubmitBtn: 'अनलॉक करें',
+  authClearBtn: 'हटाएँ और लॉक करें',
+  authButtonTip: 'एडमिन टोकन सेटिंग्स',
+  authUnlockedMsg: 'इस ब्राउज़र सत्र के लिए एडमिन टोकन सहेजा गया।',
+  authInvalidMsg: 'अमान्य टोकन — Hub ने 401 Unauthorized लौटाया।',
 }
 
 

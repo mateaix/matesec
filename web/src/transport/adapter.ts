@@ -4,6 +4,8 @@
  * - HTTPS/REST/WS (when served by the Go Hub control plane)
  */
 
+import { authRequired, authenticated, getAdminToken, openAuthDialog } from '../composables/useAdminAuth'
+
 export interface NodeStatus {
   mode: string
   bundleId: string
@@ -1137,8 +1139,23 @@ export class HttpWsAdapter implements TransportAdapter {
     this.baseUrl = baseUrl
   }
 
+  private async apiFetch(path: string, init?: RequestInit): Promise<Response> {
+    const headers = new Headers(init?.headers)
+    const token = getAdminToken()
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+    const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers })
+    if (res.status === 401) {
+      authRequired.value = true
+      authenticated.value = false
+      openAuthDialog(token.length > 0)
+    }
+    return res
+  }
+
   async getStatus(): Promise<NodeStatus> {
-    const res = await fetch(`${this.baseUrl}/api/v1/status`)
+    const res = await this.apiFetch(`/api/v1/status`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return {
@@ -1164,7 +1181,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async listAgents(): Promise<AgentNodeItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/agents`)
+    const res = await this.apiFetch(`/api/v1/agents`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const items: any[] = Array.isArray(data.agents) ? data.agents : []
@@ -1182,7 +1199,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async listEvents(limit = 80): Promise<SecurityEvent[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/events?limit=${limit}`)
+    const res = await this.apiFetch(`/api/v1/events?limit=${limit}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const items: any[] = Array.isArray(data.events) ? data.events : []
@@ -1190,7 +1207,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async getThreatIntel(): Promise<ThreatIntelSummary> {
-    const res = await fetch(`${this.baseUrl}/api/v1/threat-intel`)
+    const res = await this.apiFetch(`/api/v1/threat-intel`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return {
@@ -1203,7 +1220,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async listBundleHistory(limit = 10): Promise<BundleHistoryItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/bundles/history?limit=${limit}`)
+    const res = await this.apiFetch(`/api/v1/bundles/history?limit=${limit}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const items: any[] = Array.isArray(data.bundles) ? data.bundles : []
@@ -1218,13 +1235,13 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/control/broadcast-reload`, { method: 'POST' })
+    const res = await this.apiFetch(`/api/v1/control/broadcast-reload`, { method: 'POST' })
     const data = await res.json()
     return { ok: res.ok, etag: data.etag ? String(data.etag) : undefined, message: String(data.etag ?? '') }
   }
 
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/control/isolate`, {
+    const res = await this.apiFetch(`/api/v1/control/isolate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: sessionId, agent_id: '*' }),
@@ -1234,13 +1251,13 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async simulateAttack(): Promise<{ ok: boolean; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/demo/simulate`, { method: 'POST' })
+    const res = await this.apiFetch(`/api/v1/demo/simulate`, { method: 'POST' })
     const data = await res.json()
     return { ok: res.ok, message: String(data.message ?? '') }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/bundles/compile`, {
+    const res = await this.apiFetch(`/api/v1/bundles/compile`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bundle_dir: path }),
@@ -1250,7 +1267,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async setPanic(enabled: boolean, mode: 'block_all' | 'passthrough' = 'block_all') {
-    const res = await fetch(`${this.baseUrl}/api/v1/control/panic`, {
+    const res = await this.apiFetch(`/api/v1/control/panic`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled, mode }),
@@ -1260,7 +1277,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   private async requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${url}`, init)
+    const res = await this.apiFetch(`${url}`, init)
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(String((data as any)?.error ?? `HTTP ${res.status}`))
     return data as T
@@ -1297,7 +1314,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteExpert(id: string): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/experts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/experts/${encodeURIComponent(id)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
     return { ok: res.ok, message: data.error ? String(data.error) : undefined }
   }
@@ -1317,7 +1334,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteTeam(id: string): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
     return { ok: res.ok, message: data.error ? String(data.error) : undefined }
   }
@@ -1346,7 +1363,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteModelProvider(id: string): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/models/providers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/models/providers/${encodeURIComponent(id)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
     return { ok: res.ok, message: data.error ? String(data.error) : undefined }
   }
@@ -1442,7 +1459,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteVendorConnector(id: string): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/vendors/connectors/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/vendors/connectors/${encodeURIComponent(id)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
     return { ok: res.ok, message: data.error ? String(data.error) : undefined }
   }
@@ -1476,7 +1493,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteMcpServer(id: string): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/mcp/servers/${encodeURIComponent(id)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
     return { ok: res.ok, message: data.error ? String(data.error) : undefined }
   }
@@ -1701,14 +1718,14 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async listPolicyRules(): Promise<PolicyRuleItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules`)
+    const res = await this.apiFetch(`/api/v1/policies/rules`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return Array.isArray(data.rules) ? data.rules : []
   }
 
   async savePolicyRule(rule: PolicyRuleItem): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules`, {
+    const res = await this.apiFetch(`/api/v1/policies/rules`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(rule),
@@ -1717,13 +1734,13 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deletePolicyRule(id: string): Promise<{ ok: boolean }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/rules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/policies/rules/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   }
 
   async dryRunPolicyRule(rule: PolicyRuleItem, sample?: Record<string, unknown>): Promise<PolicyDryRunResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/dryrun`, {
+    const res = await this.apiFetch(`/api/v1/policies/dryrun`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rule, sample: sample ?? {} }),
@@ -1732,7 +1749,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async publishPolicyBundle(version?: string): Promise<PolicyPublishResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/publish`, {
+    const res = await this.apiFetch(`/api/v1/policies/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ version: version ?? '' }),
@@ -1741,26 +1758,26 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async listPolicyTemplates(): Promise<PolicyTemplateItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/templates`)
+    const res = await this.apiFetch(`/api/v1/policies/templates`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return Array.isArray(data.templates) ? data.templates : []
   }
 
   async installPolicyTemplate(id: string): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/policies/templates/${encodeURIComponent(id)}/install`, { method: 'POST' })
+    const res = await this.apiFetch(`/api/v1/policies/templates/${encodeURIComponent(id)}/install`, { method: 'POST' })
     return await res.json()
   }
 
   async listJoinTokens(): Promise<JoinTokenItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/tokens`)
+    const res = await this.apiFetch(`/api/v1/tokens`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return Array.isArray(data.tokens) ? data.tokens : []
   }
 
   async createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/tokens`, {
+    const res = await this.apiFetch(`/api/v1/tokens`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -1770,7 +1787,7 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async revokeJoinToken(id: string): Promise<{ ok: boolean }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   }
@@ -1780,7 +1797,7 @@ export class HttpWsAdapter implements TransportAdapter {
     type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION',
     extra?: { enabled?: boolean; mode?: string; session_id?: string },
   ): Promise<{ ok: boolean; message?: string }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/agents/${encodeURIComponent(agentId)}/command`, {
+    const res = await this.apiFetch(`/api/v1/agents/${encodeURIComponent(agentId)}/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type, ...(extra ?? {}) }),
@@ -1790,13 +1807,13 @@ export class HttpWsAdapter implements TransportAdapter {
   }
 
   async deleteAgent(agentId: string): Promise<{ ok: boolean }> {
-    const res = await fetch(`${this.baseUrl}/api/v1/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' })
+    const res = await this.apiFetch(`/api/v1/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   }
 
   async listAdminAuditLogs(limit = 50): Promise<AdminAuditLogItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/v1/audit/logs?limit=${limit}`)
+    const res = await this.apiFetch(`/api/v1/audit/logs?limit=${limit}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     return Array.isArray(data.logs) ? data.logs : []

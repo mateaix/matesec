@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: '보안 규칙 템플릿 라이브러리',
   govTplInstallBtn: '설치',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: '관리자 토큰 인증',
+  authDesc: 'Hub의 --admin-token / MATESEC_ADMIN_TOKEN을 입력해 정책·토큰·제어 작업을 잠금 해제하세요.',
+  authPlaceholder: 'Bearer 관리자 토큰 입력...',
+  authSubmitBtn: '잠금 해제',
+  authClearBtn: '지우기 및 잠금',
+  authButtonTip: '관리자 토큰 설정',
+  authUnlockedMsg: '현재 브라우저 세션에 관리자 토큰이 저장되었습니다.',
+  authInvalidMsg: '유효하지 않은 토큰입니다 — Hub가 401을 반환했습니다.',
 }
 
 

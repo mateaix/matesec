@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: 'セキュリティルールテンプレート',
   govTplInstallBtn: '導入',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: '管理者トークン認証',
+  authDesc: 'Hub の --admin-token / MATESEC_ADMIN_TOKEN を入力して、ルール・トークン・制御操作を有効にします。',
+  authPlaceholder: 'Bearer 管理者トークンを入力...',
+  authSubmitBtn: 'ロック解除',
+  authClearBtn: 'クリアしてロック',
+  authButtonTip: '管理者トークン設定',
+  authUnlockedMsg: 'このブラウザセッションに管理者トークンを保存しました。',
+  authInvalidMsg: 'トークンが無効です — Hub が 401 を返しました。',
 }
 
 

@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: 'Enterprise Security Rule Templates',
   govTplInstallBtn: 'Install Rule',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: 'Jeton administrateur requis',
+  authDesc: 'Saisissez le --admin-token / MATESEC_ADMIN_TOKEN du Hub pour déverrouiller les règles, jetons et contrôles.',
+  authPlaceholder: 'Saisir le jeton Bearer...',
+  authSubmitBtn: 'Déverrouiller',
+  authClearBtn: 'Effacer et verrouiller',
+  authButtonTip: 'Paramètres du jeton administrateur',
+  authUnlockedMsg: 'Jeton enregistré pour cette session.',
+  authInvalidMsg: 'Jeton invalide — le Hub a renvoyé 401 Unauthorized.',
 }
 
 

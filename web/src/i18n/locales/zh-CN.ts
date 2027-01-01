@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: '企业实战安全规则模板库',
   govTplInstallBtn: '一键导入',
   govTplInstalledMsg: '已导入规则模板 {id}，点击「一键签名发布」即可下发到节点。',
+  // Admin Token Auth Dialog
+  authTitle: '管理员令牌验证',
+  authDesc: '输入 Hub 启动时配置的 --admin-token / MATESEC_ADMIN_TOKEN，以解锁规则、入网令牌与控制操作。',
+  authPlaceholder: '请输入 Bearer 管理员令牌...',
+  authSubmitBtn: '解锁',
+  authClearBtn: '清除并锁定',
+  authButtonTip: '管理员令牌设置',
+  authUnlockedMsg: '管理员令牌已在当前浏览器会话生效。',
+  authInvalidMsg: '令牌无效，Hub 返回 401 Unauthorized。',
 }
 
 

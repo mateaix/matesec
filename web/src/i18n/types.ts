@@ -823,4 +823,14 @@ export interface Messages {
   govTplDialogTitle: string
   govTplInstallBtn: string
   govTplInstalledMsg: string
+
+  // Admin Token Auth Dialog
+  authTitle: string
+  authDesc: string
+  authPlaceholder: string
+  authSubmitBtn: string
+  authClearBtn: string
+  authButtonTip: string
+  authUnlockedMsg: string
+  authInvalidMsg: string
 }

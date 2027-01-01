@@ -742,6 +742,15 @@ const messages: Messages = {
   govTplDialogTitle: 'Enterprise Security Rule Templates',
   govTplInstallBtn: 'Install Rule',
   govTplInstalledMsg: 'Installed template {id}. Click Sign & Publish to push to fleet.',
+  // Admin Token Auth Dialog
+  authTitle: 'مطلوب رمز المسؤول',
+  authDesc: 'أدخل --admin-token / MATESEC_ADMIN_TOKEN الخاص بالمركز لفتح القواعد والرموز وإجراءات التحكم.',
+  authPlaceholder: 'أدخل رمز Bearer...',
+  authSubmitBtn: 'فتح القفل',
+  authClearBtn: 'مسح وقفل',
+  authButtonTip: 'إعدادات رمز المسؤول',
+  authUnlockedMsg: 'تم حفظ رمز المسؤول لهذه الجلسة.',
+  authInvalidMsg: 'رمز غير صالح — أعاد المركز 401 Unauthorized.',
 }
 
 
