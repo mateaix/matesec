@@ -604,4 +604,35 @@ export interface Messages {
   kcIsolatedMsg: string
   kcResetMsg: string
   kcEmptySessions: string
+
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: string
+  mgrStatePaused: string
+  mgrStateStopped: string
+  mgrSseLive: string
+  mgrSseReconnecting: string
+  mgrWorkersLabel: string
+  mgrQueueLabel: string
+  mgrUptimeLabel: string
+  mgrPauseBtn: string
+  mgrResumeBtn: string
+  mgrTabLiveDeck: string
+  mgrTabPatrols: string
+  mgrTabGuardConfig: string
+  mgrRecentRunsLabel: string
+  mgrCancelRunBtn: string
+  mgrCustomPayloadPlaceholder: string
+  mgrCustomRunBtn: string
+  mgrLiveFeedTitle: string
+  mgrLiveFeedEmpty: string
+  mgrPatrolsTitle: string
+  mgrPatrolsSubtitle: string
+  mgrPatrolIntervalLabel: string
+  mgrPatrolRunNowBtn: string
+  mgrPatrolRunCountLabel: string
+  mgrPatrolRanMsg: string
+  mgrPausedMsg: string
+  mgrResumedMsg: string
+  mgrScaledMsg: string
+  mgrCancelledMsg: string
 }

@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'Sitzung mit Rollback-Punkt isoliert',
   kcResetMsg: 'Sitzungsstatus zurückgesetzt',
   kcEmptySessions: 'Starten Sie ein Szenario oder eine MCP-Prüfung',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'Läuft',
+  mgrStatePaused: 'Pausiert',
+  mgrStateStopped: 'Gestoppt',
+  mgrSseLive: 'Live-SSE',
+  mgrSseReconnecting: 'Verbinde...',
+  mgrWorkersLabel: 'Worker',
+  mgrQueueLabel: 'Warteschlange',
+  mgrUptimeLabel: 'Laufzeit',
+  mgrPauseBtn: 'Pausieren',
+  mgrResumeBtn: 'Fortsetzen',
+  mgrTabLiveDeck: 'Live-Konsole',
+  mgrTabPatrols: '24×7 Patrouillen',
+  mgrTabGuardConfig: 'Regeln & Trockenlauf',
+  mgrRecentRunsLabel: 'Letzte Läufe',
+  mgrCancelRunBtn: 'Abbrechen',
+  mgrCustomPayloadPlaceholder: 'Befehl oder Payload eingeben und mit Enter an den Go-Pool senden...',
+  mgrCustomRunBtn: 'Ausführen',
+  mgrLiveFeedTitle: 'Live-Ereignisstrom',
+  mgrLiveFeedEmpty: 'Warte auf Ereignisse vom Go-Hub...',
+  mgrPatrolsTitle: '24×7 Autonome Patrouillen',
+  mgrPatrolsSubtitle: 'Dauerhaft vom Go-Hub verwaltet: Circuit-Recovery, Kill-Chain-Scans und SLA-Überwachung',
+  mgrPatrolIntervalLabel: 'Intervall',
+  mgrPatrolRunNowBtn: 'Jetzt prüfen',
+  mgrPatrolRunCountLabel: 'Läufe',
+  mgrPatrolRanMsg: 'Patrouille ausgeführt',
+  mgrPausedMsg: 'Dispatch pausiert',
+  mgrResumedMsg: 'Dispatch fortgesetzt',
+  mgrScaledMsg: 'Worker angepasst',
+  mgrCancelledMsg: 'Lauf abgebrochen',
 }
+
 
 
 export default messages

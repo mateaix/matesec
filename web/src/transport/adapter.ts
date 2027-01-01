@@ -455,6 +455,55 @@ export interface KillChainSimulateResult {
   checkpoint_id?: string
 }
 
+export interface RuntimeEventItem {
+  event_id: string
+  type: string
+  run_id?: string
+  title: string
+  detail: string
+  severity: 'info' | 'success' | 'warning' | 'critical' | string
+  timestamp_ms: number
+  data?: Record<string, unknown>
+}
+
+export interface ActiveRunHandleItem {
+  run_id: string
+  scenario_id: string
+  session_id: string
+  stage: string
+  started_at_ms: number
+}
+
+export interface PatrolJobItem {
+  id: string
+  name: string
+  kind: string
+  description: string
+  interval_sec: number
+  enabled: boolean
+  last_run_ms: number
+  next_run_ms: number
+  run_count: number
+  last_status: string
+  last_summary: string
+  updated_at_ms: number
+}
+
+export interface ManagerStatusItem {
+  state: 'running' | 'paused' | 'stopped' | string
+  uptime_sec: number
+  worker_count: number
+  active_count: number
+  queue_depth: number
+  total_dispatched: number
+  total_completed: number
+  total_cancelled: number
+  sse_subscribers: number
+  active_handles: ActiveRunHandleItem[]
+  recent_events: RuntimeEventItem[]
+  summary?: RuntimeSummaryItem
+}
+
 export interface RuntimeSummaryItem {
   total_runs: number
   avg_reflex_us: number
@@ -609,6 +658,21 @@ export interface TransportAdapter {
   ingestKillChainStep(input: KillChainIngestInput): Promise<KillChainSimulateResult>
   isolateKillChainSession(sessionId: string): Promise<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }>
   resetKillChainSession(sessionId: string): Promise<{ ok: boolean }>
+
+  // Managed Go Harness Runtime Supervisor + Live SSE + 24x7 Patrols
+  getHarnessManagerStatus(): Promise<ManagerStatusItem>
+  pauseHarnessManager(): Promise<ManagerStatusItem>
+  resumeHarnessManager(): Promise<ManagerStatusItem>
+  scaleHarnessWorkers(workerCount: number): Promise<{ ok: boolean; worker_count: number; snapshot: ManagerStatusItem }>
+  cancelHarnessRun(runId: string): Promise<{ ok: boolean; run: HarnessRunItem }>
+  listPatrolJobs(): Promise<PatrolJobItem[]>
+  updatePatrolJob(id: string, patch: { enabled?: boolean; interval_sec?: number }): Promise<PatrolJobItem>
+  triggerPatrolJob(id: string): Promise<{ ok: boolean; patrol: PatrolJobItem }>
+  subscribeHarnessEvents(
+    onEvent: (event: RuntimeEventItem) => void,
+    onSnapshot?: (snap: ManagerStatusItem) => void,
+    onStatus?: (connected: boolean) => void,
+  ): () => void
 }
 
 interface TauriWindow extends Window {
@@ -769,6 +833,22 @@ export class TauriIpcAdapter implements TransportAdapter {
   async ingestKillChainStep(): Promise<KillChainSimulateResult> { throw new Error('hub-only') }
   async isolateKillChainSession(): Promise<{ ok: boolean; session: KillChainSessionItem; checkpoint_id: string }> { throw new Error('hub-only') }
   async resetKillChainSession(): Promise<{ ok: boolean }> { throw new Error('hub-only') }
+
+  async getHarnessManagerStatus(): Promise<ManagerStatusItem> {
+    return {
+      state: 'stopped', uptime_sec: 0, worker_count: 0, active_count: 0, queue_depth: 0,
+      total_dispatched: 0, total_completed: 0, total_cancelled: 0, sse_subscribers: 0,
+      active_handles: [], recent_events: [],
+    }
+  }
+  async pauseHarnessManager(): Promise<ManagerStatusItem> { throw new Error('hub-only') }
+  async resumeHarnessManager(): Promise<ManagerStatusItem> { throw new Error('hub-only') }
+  async scaleHarnessWorkers(): Promise<{ ok: boolean; worker_count: number; snapshot: ManagerStatusItem }> { throw new Error('hub-only') }
+  async cancelHarnessRun(): Promise<{ ok: boolean; run: HarnessRunItem }> { throw new Error('hub-only') }
+  async listPatrolJobs(): Promise<PatrolJobItem[]> { return [] }
+  async updatePatrolJob(): Promise<PatrolJobItem> { throw new Error('hub-only') }
+  async triggerPatrolJob(): Promise<{ ok: boolean; patrol: PatrolJobItem }> { throw new Error('hub-only') }
+  subscribeHarnessEvents(): () => void { return () => {} }
 }
 
 export class HttpWsAdapter implements TransportAdapter {
@@ -1247,6 +1327,91 @@ export class HttpWsAdapter implements TransportAdapter {
       `/api/v1/killchain/sessions/${encodeURIComponent(sessionId)}`,
       { method: 'DELETE' },
     )
+  }
+
+  async getHarnessManagerStatus(): Promise<ManagerStatusItem> {
+    return this.requestJson<ManagerStatusItem>('/api/v1/harness/manager/status')
+  }
+
+  async pauseHarnessManager(): Promise<ManagerStatusItem> {
+    return this.requestJson<ManagerStatusItem>('/api/v1/harness/manager/pause', { method: 'POST' })
+  }
+
+  async resumeHarnessManager(): Promise<ManagerStatusItem> {
+    return this.requestJson<ManagerStatusItem>('/api/v1/harness/manager/resume', { method: 'POST' })
+  }
+
+  async scaleHarnessWorkers(workerCount: number): Promise<{ ok: boolean; worker_count: number; snapshot: ManagerStatusItem }> {
+    return this.requestJson<{ ok: boolean; worker_count: number; snapshot: ManagerStatusItem }>(
+      '/api/v1/harness/manager/workers',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worker_count: workerCount }),
+      },
+    )
+  }
+
+  async cancelHarnessRun(runId: string): Promise<{ ok: boolean; run: HarnessRunItem }> {
+    return this.requestJson<{ ok: boolean; run: HarnessRunItem }>(
+      `/api/v1/harness/runs/${encodeURIComponent(runId)}/cancel`,
+      { method: 'POST' },
+    )
+  }
+
+  async listPatrolJobs(): Promise<PatrolJobItem[]> {
+    const data = await this.requestJson<{ patrols?: PatrolJobItem[] }>('/api/v1/harness/patrols')
+    return Array.isArray(data.patrols) ? data.patrols : []
+  }
+
+  async updatePatrolJob(id: string, patch: { enabled?: boolean; interval_sec?: number }): Promise<PatrolJobItem> {
+    return this.requestJson<PatrolJobItem>(`/api/v1/harness/patrols/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+  }
+
+  async triggerPatrolJob(id: string): Promise<{ ok: boolean; patrol: PatrolJobItem }> {
+    return this.requestJson<{ ok: boolean; patrol: PatrolJobItem }>(
+      `/api/v1/harness/patrols/${encodeURIComponent(id)}/run`,
+      { method: 'POST' },
+    )
+  }
+
+  subscribeHarnessEvents(
+    onEvent: (event: RuntimeEventItem) => void,
+    onSnapshot?: (snap: ManagerStatusItem) => void,
+    onStatus?: (connected: boolean) => void,
+  ): () => void {
+    if (typeof EventSource === 'undefined') {
+      onStatus?.(false)
+      return () => {}
+    }
+    const es = new EventSource(`${this.baseUrl}/api/v1/harness/events`)
+    es.onopen = () => onStatus?.(true)
+    es.onerror = () => onStatus?.(false)
+    es.addEventListener('snapshot', (e: MessageEvent) => {
+      try {
+        const snap = JSON.parse(String(e.data)) as ManagerStatusItem
+        onStatus?.(true)
+        onSnapshot?.(snap)
+      } catch {
+        // Ignore malformed snapshot frame
+      }
+    })
+    es.addEventListener('runtime', (e: MessageEvent) => {
+      try {
+        const ev = JSON.parse(String(e.data)) as RuntimeEventItem
+        onEvent(ev)
+      } catch {
+        // Ignore malformed runtime frame
+      }
+    })
+    return () => {
+      es.close()
+      onStatus?.(false)
+    }
   }
 }
 

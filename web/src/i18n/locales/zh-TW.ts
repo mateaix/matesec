@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: '會話已微隔離，並寫入可回滾快照',
   kcResetMsg: '已清空該會話的殺傷鏈狀態',
   kcEmptySessions: '點擊上方場景按鈕回放多步呼叫，或透過即時 MCP 檢測自動匯聚會話圖譜',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: '排程運行中',
+  mgrStatePaused: '排程已暫停',
+  mgrStateStopped: '已停止',
+  mgrSseLive: '即時串流已連線',
+  mgrSseReconnecting: '重新連線中...',
+  mgrWorkersLabel: '併發工作協程',
+  mgrQueueLabel: '排隊',
+  mgrUptimeLabel: '運行時長',
+  mgrPauseBtn: '暫停排程',
+  mgrResumeBtn: '恢復排程',
+  mgrTabLiveDeck: '即時運行台',
+  mgrTabPatrols: '24×7 自動巡檢',
+  mgrTabGuardConfig: '護欄策略與試演',
+  mgrRecentRunsLabel: '近期執行',
+  mgrCancelRunBtn: '中止運行',
+  mgrCustomPayloadPlaceholder: '輸入自訂指令或威脅載荷，按 Enter 提交至 Go 執行緒池...',
+  mgrCustomRunBtn: '提交執行',
+  mgrLiveFeedTitle: '即時運行事件流',
+  mgrLiveFeedEmpty: '等待 Go 後台推送即時事件...',
+  mgrPatrolsTitle: '24×7 後台自動巡檢任務',
+  mgrPatrolsSubtitle: '由 Go 後台常駐排程，自動恢復過期熔斷、掃描未隔離殺傷鏈與逾時待審任務',
+  mgrPatrolIntervalLabel: '週期',
+  mgrPatrolRunNowBtn: '立即巡檢',
+  mgrPatrolRunCountLabel: '已執行',
+  mgrPatrolRanMsg: '已執行巡檢任務',
+  mgrPausedMsg: '已暫停新任務排程',
+  mgrResumedMsg: '已恢復後台任務排程',
+  mgrScaledMsg: '併發協程已調整',
+  mgrCancelledMsg: '運行已中止',
 }
+
 
 
 export default messages

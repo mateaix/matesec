@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'Sessão isolada com ponto reversível',
   kcResetMsg: 'Estado da sessão limpo',
   kcEmptySessions: 'Execute um cenário ou uma inspeção MCP',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'Em execução',
+  mgrStatePaused: 'Pausado',
+  mgrStateStopped: 'Parado',
+  mgrSseLive: 'SSE ao vivo',
+  mgrSseReconnecting: 'Reconectando...',
+  mgrWorkersLabel: 'Workers',
+  mgrQueueLabel: 'Fila',
+  mgrUptimeLabel: 'Uptime',
+  mgrPauseBtn: 'Pausar',
+  mgrResumeBtn: 'Retomar',
+  mgrTabLiveDeck: 'Painel ao vivo',
+  mgrTabPatrols: 'Patrulhas 24×7',
+  mgrTabGuardConfig: 'Regras e simulação',
+  mgrRecentRunsLabel: 'Execuções recentes',
+  mgrCancelRunBtn: 'Cancelar',
+  mgrCustomPayloadPlaceholder: 'Digite um comando ou carga e pressione Enter para o pool Go...',
+  mgrCustomRunBtn: 'Executar',
+  mgrLiveFeedTitle: 'Eventos em tempo real',
+  mgrLiveFeedEmpty: 'Aguardando eventos do Hub Go...',
+  mgrPatrolsTitle: 'Patrulhas autônomas 24×7',
+  mgrPatrolsSubtitle: 'Gerenciadas continuamente pelo Go Hub para recuperar circuitos e monitorar cadeias',
+  mgrPatrolIntervalLabel: 'Intervalo',
+  mgrPatrolRunNowBtn: 'Executar agora',
+  mgrPatrolRunCountLabel: 'Execuções',
+  mgrPatrolRanMsg: 'Patrulha executada',
+  mgrPausedMsg: 'Despacho pausado',
+  mgrResumedMsg: 'Despacho retomado',
+  mgrScaledMsg: 'Workers ajustados',
+  mgrCancelledMsg: 'Execução cancelada',
 }
+
 
 
 export default messages

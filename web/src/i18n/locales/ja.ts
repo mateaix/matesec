@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: '可逆スナップショット付きで隔離しました',
   kcResetMsg: 'セッション状態をクリアしました',
   kcEmptySessions: '上のシナリオを実行するかリアルタイムMCP検査でグラフを生成します',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: '稼働中',
+  mgrStatePaused: '一時停止',
+  mgrStateStopped: '停止',
+  mgrSseLive: 'ライブSSE',
+  mgrSseReconnecting: '再接続中...',
+  mgrWorkersLabel: 'ワーカー数',
+  mgrQueueLabel: '待機',
+  mgrUptimeLabel: '稼働時間',
+  mgrPauseBtn: '一時停止',
+  mgrResumeBtn: '再開',
+  mgrTabLiveDeck: 'ライブ実行台',
+  mgrTabPatrols: '24×7 自動巡回',
+  mgrTabGuardConfig: 'ガード設定・試運転',
+  mgrRecentRunsLabel: '最近の実行',
+  mgrCancelRunBtn: '実行中止',
+  mgrCustomPayloadPlaceholder: '任意のコマンドやペイロードを入力してEnterでGoワーカープールへ送信...',
+  mgrCustomRunBtn: '実行',
+  mgrLiveFeedTitle: 'リアルタイムイベント',
+  mgrLiveFeedEmpty: 'Goバックエンドのイベントを待機中...',
+  mgrPatrolsTitle: '24×7 自律巡回ジョブ',
+  mgrPatrolsSubtitle: '期限切れ遮断回路の自動復旧やキルチェーン監視を常駐実行します',
+  mgrPatrolIntervalLabel: '間隔',
+  mgrPatrolRunNowBtn: '今すぐ実行',
+  mgrPatrolRunCountLabel: '回数',
+  mgrPatrolRanMsg: '巡回ジョブを実行しました',
+  mgrPausedMsg: 'ディスパッチを一時停止しました',
+  mgrResumedMsg: 'ディスパッチを再開しました',
+  mgrScaledMsg: 'ワーカー数を変更しました',
+  mgrCancelledMsg: '実行を中止しました',
 }
+
 
 
 export default messages

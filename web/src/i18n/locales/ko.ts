@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: '복구 스냅샷과 함께 세션 격리 완료',
   kcResetMsg: '세션 킬체인 상태 초기화됨',
   kcEmptySessions: '시나리오를 실행하거나 MCP 검사를 수행하면 세션 그래프가 채워집니다',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: '실행 중',
+  mgrStatePaused: '일시정지',
+  mgrStateStopped: '중지됨',
+  mgrSseLive: '실시간 SSE',
+  mgrSseReconnecting: '재연결 중...',
+  mgrWorkersLabel: '워커 수',
+  mgrQueueLabel: '대기',
+  mgrUptimeLabel: '가동 시간',
+  mgrPauseBtn: '일시정지',
+  mgrResumeBtn: '재개',
+  mgrTabLiveDeck: '실시간 실행대',
+  mgrTabPatrols: '24×7 자동 순찰',
+  mgrTabGuardConfig: '가드 정책/모의실행',
+  mgrRecentRunsLabel: '최근 실행',
+  mgrCancelRunBtn: '실행 취소',
+  mgrCustomPayloadPlaceholder: '사용자 지정 명령 또는 페이로드를 입력하고 Enter를 눌러 Go 워커 풀로 전송...',
+  mgrCustomRunBtn: '전송',
+  mgrLiveFeedTitle: '실시간 이벤트 스트림',
+  mgrLiveFeedEmpty: 'Go 허브 실시간 이벤트 대기 중...',
+  mgrPatrolsTitle: '24×7 자동 순찰 작업',
+  mgrPatrolsSubtitle: '만료된 서킷 브레이커 자동 복구 및 킬체인 점검을 상시 수행합니다',
+  mgrPatrolIntervalLabel: '주기',
+  mgrPatrolRunNowBtn: '즉시 실행',
+  mgrPatrolRunCountLabel: '실행',
+  mgrPatrolRanMsg: '순찰 작업 완료',
+  mgrPausedMsg: '스케줄링이 일시정지되었습니다',
+  mgrResumedMsg: '스케줄링이 재개되었습니다',
+  mgrScaledMsg: '워커 수가 조정되었습니다',
+  mgrCancelledMsg: '실행이 취소되었습니다',
 }
+
 
 
 export default messages

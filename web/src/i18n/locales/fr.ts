@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'Session isolée avec point de retour',
   kcResetMsg: 'État de session effacé',
   kcEmptySessions: 'Lancez un scénario ou une inspection MCP',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'En cours',
+  mgrStatePaused: 'En pause',
+  mgrStateStopped: 'Arrêté',
+  mgrSseLive: 'SSE en direct',
+  mgrSseReconnecting: 'Reconnexion...',
+  mgrWorkersLabel: 'Workers',
+  mgrQueueLabel: 'File',
+  mgrUptimeLabel: 'Disponibilité',
+  mgrPauseBtn: 'Mettre en pause',
+  mgrResumeBtn: 'Reprendre',
+  mgrTabLiveDeck: 'Console live',
+  mgrTabPatrols: 'Patrouilles 24×7',
+  mgrTabGuardConfig: 'Règles & test',
+  mgrRecentRunsLabel: 'Exécutions récentes',
+  mgrCancelRunBtn: 'Annuler',
+  mgrCustomPayloadPlaceholder: 'Saisissez une commande ou charge utile puis Entrée...',
+  mgrCustomRunBtn: 'Exécuter',
+  mgrLiveFeedTitle: 'Flux d’événements live',
+  mgrLiveFeedEmpty: 'En attente d’événements du Hub Go...',
+  mgrPatrolsTitle: 'Tâches de patrouille 24×7',
+  mgrPatrolsSubtitle: 'Gérées en continu par le démon Go : récupération des circuits et surveillance SLA',
+  mgrPatrolIntervalLabel: 'Intervalle',
+  mgrPatrolRunNowBtn: 'Lancer',
+  mgrPatrolRunCountLabel: 'Exécutions',
+  mgrPatrolRanMsg: 'Patrouille exécutée',
+  mgrPausedMsg: 'Planification en pause',
+  mgrResumedMsg: 'Planification reprise',
+  mgrScaledMsg: 'Pool ajusté',
+  mgrCancelledMsg: 'Exécution annulée',
 }
+
 
 
 export default messages

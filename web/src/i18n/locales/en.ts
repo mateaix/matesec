@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'Session micro-isolated with reversible checkpoint',
   kcResetMsg: 'Session kill-chain state cleared',
   kcEmptySessions: 'Replay a scenario above or run live MCP inspections to populate session graphs',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'Running',
+  mgrStatePaused: 'Paused',
+  mgrStateStopped: 'Stopped',
+  mgrSseLive: 'Live SSE',
+  mgrSseReconnecting: 'Reconnecting...',
+  mgrWorkersLabel: 'Workers',
+  mgrQueueLabel: 'Queue',
+  mgrUptimeLabel: 'Uptime',
+  mgrPauseBtn: 'Pause',
+  mgrResumeBtn: 'Resume',
+  mgrTabLiveDeck: 'Live Deck',
+  mgrTabPatrols: '24×7 Patrols',
+  mgrTabGuardConfig: 'Guard Policy & Dry-Run',
+  mgrRecentRunsLabel: 'Recent Runs',
+  mgrCancelRunBtn: 'Cancel Run',
+  mgrCustomPayloadPlaceholder: 'Enter a custom command or payload and press Enter to dispatch to the Go worker pool...',
+  mgrCustomRunBtn: 'Dispatch',
+  mgrLiveFeedTitle: 'Live Runtime Event Stream',
+  mgrLiveFeedEmpty: 'Waiting for live events from the Go Hub supervisor...',
+  mgrPatrolsTitle: '24×7 Autonomous Patrol Jobs',
+  mgrPatrolsSubtitle: 'Managed continuously by the Go Hub daemon to auto-recover expired circuits, sweep kill-chains, and watch approval SLAs',
+  mgrPatrolIntervalLabel: 'Interval',
+  mgrPatrolRunNowBtn: 'Run Now',
+  mgrPatrolRunCountLabel: 'Runs',
+  mgrPatrolRanMsg: 'Patrol sweep executed',
+  mgrPausedMsg: 'Runtime dispatching paused',
+  mgrResumedMsg: 'Runtime dispatching resumed',
+  mgrScaledMsg: 'Worker pool scaled',
+  mgrCancelledMsg: 'Run cancelled',
 }
+
 
 
 export default messages

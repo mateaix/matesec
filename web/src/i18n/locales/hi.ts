@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'रिवर्सिबल स्नैपशॉट के साथ आइसोलेट किया गया',
   kcResetMsg: 'सत्र स्थिति साफ की गई',
   kcEmptySessions: 'ऊपर परिदृश्य चलाएँ या MCP जाँच करें',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'चालू',
+  mgrStatePaused: 'रोका गया',
+  mgrStateStopped: 'बंद',
+  mgrSseLive: 'लाइव SSE',
+  mgrSseReconnecting: 'पुनः जुड़ रहा है...',
+  mgrWorkersLabel: 'वर्कर्स',
+  mgrQueueLabel: 'कतार',
+  mgrUptimeLabel: 'अपटाइम',
+  mgrPauseBtn: 'रोकें',
+  mgrResumeBtn: 'फिर शुरू करें',
+  mgrTabLiveDeck: 'लाइव डेक',
+  mgrTabPatrols: '24×7 पेट्रोल',
+  mgrTabGuardConfig: 'गार्ड नीति व परीक्षण',
+  mgrRecentRunsLabel: 'हाल के रन',
+  mgrCancelRunBtn: 'रद्द करें',
+  mgrCustomPayloadPlaceholder: 'कस्टम कमांड या पेलोड लिखें और Enter दबाएँ...',
+  mgrCustomRunBtn: 'भेजें',
+  mgrLiveFeedTitle: 'लाइव इवेंट स्ट्रीम',
+  mgrLiveFeedEmpty: 'Go हब के लाइव इवेंट का इंतजार...',
+  mgrPatrolsTitle: '24×7 स्वचालित पेट्रोल जॉब्स',
+  mgrPatrolsSubtitle: 'Go बैकएंड द्वारा सर्किट रिकवरी और किल-चेन निगरानी',
+  mgrPatrolIntervalLabel: 'अंतराल',
+  mgrPatrolRunNowBtn: 'अभी चलाएँ',
+  mgrPatrolRunCountLabel: 'रन',
+  mgrPatrolRanMsg: 'पेट्रोल पूर्ण हुआ',
+  mgrPausedMsg: 'डिस्पैच रोका गया',
+  mgrResumedMsg: 'डिस्पैच फिर शुरू हुआ',
+  mgrScaledMsg: 'वर्कर पूल अपडेट हुआ',
+  mgrCancelledMsg: 'रन रद्द किया गया',
 }
+
 
 
 export default messages

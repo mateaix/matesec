@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'Сессия изолирована со снимком отката',
   kcResetMsg: 'Состояние сессии очищено',
   kcEmptySessions: 'Запустите сценарий или проверку MCP',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'Работает',
+  mgrStatePaused: 'Пауза',
+  mgrStateStopped: 'Остановлен',
+  mgrSseLive: 'SSE онлайн',
+  mgrSseReconnecting: 'Переподключение...',
+  mgrWorkersLabel: 'Воркеры',
+  mgrQueueLabel: 'Очередь',
+  mgrUptimeLabel: 'Аптайм',
+  mgrPauseBtn: 'Пауза',
+  mgrResumeBtn: 'Возобновить',
+  mgrTabLiveDeck: 'Живой пульт',
+  mgrTabPatrols: 'Патрули 24×7',
+  mgrTabGuardConfig: 'Политики и тест',
+  mgrRecentRunsLabel: 'Последние запуски',
+  mgrCancelRunBtn: 'Отменить',
+  mgrCustomPayloadPlaceholder: 'Введите команду или нагрузку и нажмите Enter для пула Go...',
+  mgrCustomRunBtn: 'Запустить',
+  mgrLiveFeedTitle: 'Поток событий',
+  mgrLiveFeedEmpty: 'Ожидание событий от Go Hub...',
+  mgrPatrolsTitle: 'Автоматические патрули 24×7',
+  mgrPatrolsSubtitle: 'Управляются процессом Go: восстановление контуров и контроль SLA',
+  mgrPatrolIntervalLabel: 'Интервал',
+  mgrPatrolRunNowBtn: 'Проверить',
+  mgrPatrolRunCountLabel: 'Запуски',
+  mgrPatrolRanMsg: 'Патруль выполнен',
+  mgrPausedMsg: 'Планировщик на паузе',
+  mgrResumedMsg: 'Планировщик возобновлён',
+  mgrScaledMsg: 'Число воркеров изменено',
+  mgrCancelledMsg: 'Запуск отменён',
 }
+
 
 
 export default messages

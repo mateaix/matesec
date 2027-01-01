@@ -535,7 +535,38 @@ const messages: Messages = {
   kcIsolatedMsg: 'تم عزل الجلسة مع نقطة استرجاع',
   kcResetMsg: 'تم مسح حالة الجلسة',
   kcEmptySessions: 'شغّل أحد السيناريوهات أعلاه أو فحص MCP المباشر',
+  // Managed Go Harness Runtime Command Deck + SSE + 24x7 Patrols
+  mgrStateRunning: 'قيد التشغيل',
+  mgrStatePaused: 'متوقف مؤقتاً',
+  mgrStateStopped: 'متوقف',
+  mgrSseLive: 'بث مباشر SSE',
+  mgrSseReconnecting: 'إعادة الاتصال...',
+  mgrWorkersLabel: 'العمال',
+  mgrQueueLabel: 'الانتظار',
+  mgrUptimeLabel: 'مدة التشغيل',
+  mgrPauseBtn: 'إيقاف مؤقت',
+  mgrResumeBtn: 'استئناف',
+  mgrTabLiveDeck: 'لوحة البث الحي',
+  mgrTabPatrols: 'دوريات 24×7',
+  mgrTabGuardConfig: 'القواعد والاختبار',
+  mgrRecentRunsLabel: 'آخر العمليات',
+  mgrCancelRunBtn: 'إلغاء',
+  mgrCustomPayloadPlaceholder: 'أدخل أمراً مخصصاً واضغط Enter لإرساله إلى تجمع Go...',
+  mgrCustomRunBtn: 'تنفيذ',
+  mgrLiveFeedTitle: 'تدفق الأحداث المباشر',
+  mgrLiveFeedEmpty: 'بانتظار أحداث خادم Go...',
+  mgrPatrolsTitle: 'مهام الدوريات التلقائية 24×7',
+  mgrPatrolsSubtitle: 'تعمل تلقائياً في خلفية Go لاستعادة الدوائر ومراقبة السلاسل والموافقات',
+  mgrPatrolIntervalLabel: 'الفاصل',
+  mgrPatrolRunNowBtn: 'تشغيل الآن',
+  mgrPatrolRunCountLabel: 'المرات',
+  mgrPatrolRanMsg: 'تم تشغيل الدورية',
+  mgrPausedMsg: 'تم إيقاف الجدولة مؤقتاً',
+  mgrResumedMsg: 'تم استئناف الجدولة',
+  mgrScaledMsg: 'تم تعديل عدد العمال',
+  mgrCancelledMsg: 'تم إلغاء التشغيل',
 }
+
 
 
 export default messages
