@@ -158,7 +158,7 @@ onUnmounted(() => {
         >
           <span class="flex items-center gap-2 min-w-0" style="color: var(--text-secondary)">
             <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: item.color }" />
-            <span class="truncate font-mono-tech text-[11.5px]" :title="item.name">{{ item.name }}</span>
+            <span class="font-mono-tech text-[11px] leading-tight break-words" :title="item.name">{{ item.name }}</span>
           </span>
           <span class="font-semibold tabular-nums shrink-0" style="color: var(--text-primary)">
             {{ item.pct }}%
