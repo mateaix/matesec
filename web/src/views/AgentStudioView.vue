@@ -8,6 +8,7 @@ import McpSlmPanel from '../components/agents/McpSlmPanel.vue'
 import VendorConnectorsPanel from '../components/agents/VendorConnectorsPanel.vue'
 import { useI18n } from '../i18n'
 import { pickRecommendedModels, type ProviderSaveOptions } from '../utils/providerScenario'
+import type { StudioTab } from '../composables/useConsoleRoute'
 import type {
   ActiveModelPoolItem,
   HarnessConfigItem,
@@ -28,11 +29,13 @@ import type {
   VendorConnectorItem,
 } from '../transport/adapter'
 
-type StudioTab = 'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'
-
 const props = defineProps<{
   adapter: TransportAdapter
   initialTab?: StudioTab
+}>()
+
+const emit = defineEmits<{
+  tabChange: [tab: StudioTab]
 }>()
 
 const { t } = useI18n()
@@ -42,9 +45,13 @@ const activeTab = ref<StudioTab>(props.initialTab ?? 'experts')
 watch(
   () => props.initialTab,
   (next) => {
-    if (next) activeTab.value = next
+    if (next && next !== activeTab.value) activeTab.value = next
   },
 )
+
+watch(activeTab, (tab) => {
+  emit('tabChange', tab)
+})
 const slms = ref<SecuritySlmItem[]>([])
 const activeSlm = ref<SlmActiveConfigItem>({
   active_model_id: 'qwen3guard-stream-0.6b',

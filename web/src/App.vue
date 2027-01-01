@@ -15,6 +15,7 @@ import {
   type ThreatIntelSummary,
 } from './transport/adapter'
 import { useTheme } from './composables/useTheme'
+import { parsePathname, syncUrl, type StudioTab } from './composables/useConsoleRoute'
 import { useI18n, type Messages } from './i18n'
 import { ELEMENT_LOCALE_MAP } from './i18n/elementLocale'
 import { computeEventSeverity } from './utils/security'
@@ -29,8 +30,13 @@ const { locale, t } = useI18n()
 const { toggleTheme } = useTheme()
 
 const elLocale = computed(() => ELEMENT_LOCALE_MAP[locale.value] ?? ELEMENT_LOCALE_MAP.en)
-const activeView = ref<ConsoleView>('overview')
-const agentsInitialTab = ref<'experts' | 'models' | 'harness' | 'mcp-slm' | 'vendors'>('experts')
+const initialRoute = typeof window !== 'undefined'
+  ? parsePathname(window.location.pathname)
+  : { view: 'overview' as ConsoleView, agentTab: 'experts' as StudioTab, incidentId: null }
+
+const activeView = ref<ConsoleView>(initialRoute.view)
+const agentsInitialTab = ref<StudioTab>(initialRoute.agentTab)
+const pendingIncidentId = ref<string | null>(initialRoute.incidentId)
 const activeModelLabel = ref('matesec-l3-guard')
 const selectedIncident = ref<SecurityEvent | null>(null)
 const simulating = ref(false)
@@ -100,16 +106,41 @@ const modeLabel = computed(() => {
   }
 })
 
+function currentRoute(view: ConsoleView = activeView.value) {
+  return {
+    view,
+    agentTab: agentsInitialTab.value,
+    incidentId: view === 'incident' ? (selectedIncident.value?.id ?? pendingIncidentId.value) : null,
+  }
+}
+
 function selectView(view: ConsoleView) {
   activeView.value = view
   mobileNavOpen.value = false
   if (view === 'overview') refreshModelLabel()
+  syncUrl(currentRoute(view))
 }
 
 function openModelsStudio() {
   agentsInitialTab.value = 'models'
   activeView.value = 'agents'
   mobileNavOpen.value = false
+  syncUrl({ view: 'agents', agentTab: 'models', incidentId: null })
+}
+
+function handleAgentTabChange(tab: StudioTab) {
+  agentsInitialTab.value = tab
+  if (activeView.value === 'agents') {
+    syncUrl({ view: 'agents', agentTab: tab, incidentId: null })
+  }
+}
+
+function openIncident(ev: SecurityEvent) {
+  selectedIncident.value = ev
+  pendingIncidentId.value = ev.id
+  activeView.value = 'incident'
+  mobileNavOpen.value = false
+  syncUrl({ view: 'incident', agentTab: agentsInitialTab.value, incidentId: ev.id })
 }
 
 function toggleSidebarCollapse() {
@@ -124,10 +155,15 @@ function toggleSidebarCollapse() {
   })
 }
 
-function openIncident(ev: SecurityEvent) {
-  selectedIncident.value = ev
-  activeView.value = 'incident'
-  mobileNavOpen.value = false
+function onPopState() {
+  const next = parsePathname(window.location.pathname)
+  activeView.value = next.view
+  agentsInitialTab.value = next.agentTab
+  pendingIncidentId.value = next.incidentId
+  if (next.view === 'incident' && next.incidentId) {
+    selectedIncident.value = events.value.find((e) => e.id === next.incidentId) ?? selectedIncident.value
+  }
+  if (next.view === 'overview') refreshModelLabel()
 }
 
 function onGlobalKeydown(e: KeyboardEvent) {
@@ -151,6 +187,10 @@ async function refresh() {
     intel.value = ti
     bundleHistory.value = bh
     agents.value = ag
+    if (pendingIncidentId.value && (!selectedIncident.value || selectedIncident.value.id !== pendingIncidentId.value)) {
+      const matched = e.find((ev) => ev.id === pendingIncidentId.value)
+      if (matched) selectedIncident.value = matched
+    }
     if (feedback.value?.key === 'feedbackSyncPaused') feedback.value = null
   } catch {
     feedback.value = { tone: 'warn', key: 'feedbackSyncPaused' }
@@ -245,14 +285,19 @@ async function refreshModelLabel() {
 }
 
 onMounted(() => {
+  if (typeof window !== 'undefined' && window.location.pathname === '/') {
+    syncUrl(currentRoute('overview'), true)
+  }
   refresh()
   refreshModelLabel()
   window.addEventListener('keydown', onGlobalKeydown)
+  window.addEventListener('popstate', onPopState)
   timer = window.setInterval(refresh, 3000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('popstate', onPopState)
   if (timer) window.clearInterval(timer)
 })
 </script>
@@ -334,6 +379,7 @@ onUnmounted(() => {
         v-else-if="activeView === 'agents'"
         :adapter="adapter"
         :initial-tab="agentsInitialTab"
+        @tab-change="handleAgentTabChange"
       />
       <PolicyView
         v-else
