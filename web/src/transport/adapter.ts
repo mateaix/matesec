@@ -113,6 +113,24 @@ export interface AdminAuditLogItem {
   detail: string
 }
 
+export interface DesktopConfigItem {
+  listen_addr: string
+  upstream_addr: string
+  bundle_path: string
+  hub_url: string
+  auto_start_daemon: boolean
+}
+
+export interface DesktopDaemonStatusItem {
+  running: boolean
+  managed_pid: number | null
+  socket_reachable: boolean
+  binary_path: string | null
+  listen_addr: string
+  upstream_addr: string
+  hub_url: string
+}
+
 export interface SecurityEvent {
   id: string
   timeMs: number
@@ -779,6 +797,14 @@ export interface TransportAdapter {
   sendAgentCommand(agentId: string, type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION', extra?: { enabled?: boolean; mode?: string; session_id?: string }): Promise<{ ok: boolean; message?: string }>
   deleteAgent(agentId: string): Promise<{ ok: boolean }>
   listAdminAuditLogs(limit?: number): Promise<AdminAuditLogItem[]>
+
+  // Desktop Sidecar & Dual-Mode Bridge (Milestone 3)
+  getDesktopDaemonStatus?(): Promise<DesktopDaemonStatusItem>
+  startDesktopDaemon?(config?: DesktopConfigItem): Promise<DesktopDaemonStatusItem>
+  stopDesktopDaemon?(): Promise<DesktopDaemonStatusItem>
+  getDesktopConfig?(): Promise<DesktopConfigItem>
+  saveDesktopConfig?(config: DesktopConfigItem): Promise<DesktopConfigItem>
+  compactLocalStorage?(maxEvents?: number): Promise<{ ok: boolean; message: string }>
 }
 
 interface TauriWindow extends Window {
@@ -789,6 +815,8 @@ interface TauriWindow extends Window {
 
 export class TauriIpcAdapter implements TransportAdapter {
   readonly kind = 'tauri-ipc' as const
+  private remote: HttpWsAdapter | null = null
+  private hubUrlLoaded = false
 
   private async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     const win = window as TauriWindow
@@ -796,6 +824,54 @@ export class TauriIpcAdapter implements TransportAdapter {
       throw new Error('Tauri IPC runtime unavailable')
     }
     return (await win.__TAURI_INTERNALS__.invoke(cmd, args)) as T
+  }
+
+  private async ensureRemote(): Promise<HttpWsAdapter | null> {
+    if (!this.hubUrlLoaded) {
+      this.hubUrlLoaded = true
+      try {
+        const cfg = await this.invoke<DesktopConfigItem>('get_desktop_config')
+        const url = (cfg?.hub_url ?? '').trim().replace(/\/+$/, '')
+        this.remote = url ? new HttpWsAdapter(url) : null
+      } catch {
+        this.remote = null
+      }
+    }
+    return this.remote
+  }
+
+  async getDesktopDaemonStatus(): Promise<DesktopDaemonStatusItem> {
+    return await this.invoke<DesktopDaemonStatusItem>('daemon_status')
+  }
+
+  async startDesktopDaemon(config?: DesktopConfigItem): Promise<DesktopDaemonStatusItem> {
+    if (config) {
+      const url = (config.hub_url ?? '').trim().replace(/\/+$/, '')
+      this.remote = url ? new HttpWsAdapter(url) : null
+      this.hubUrlLoaded = true
+    }
+    return await this.invoke<DesktopDaemonStatusItem>('daemon_start', config ? { config } : undefined)
+  }
+
+  async stopDesktopDaemon(): Promise<DesktopDaemonStatusItem> {
+    return await this.invoke<DesktopDaemonStatusItem>('daemon_stop')
+  }
+
+  async getDesktopConfig(): Promise<DesktopConfigItem> {
+    return await this.invoke<DesktopConfigItem>('get_desktop_config')
+  }
+
+  async saveDesktopConfig(config: DesktopConfigItem): Promise<DesktopConfigItem> {
+    const saved = await this.invoke<DesktopConfigItem>('save_desktop_config', { config })
+    const url = (saved?.hub_url ?? '').trim().replace(/\/+$/, '')
+    this.remote = url ? new HttpWsAdapter(url) : null
+    this.hubUrlLoaded = true
+    return saved
+  }
+
+  async compactLocalStorage(maxEvents = 50_000): Promise<{ ok: boolean; message: string }> {
+    const raw = await this.invoke<Record<string, any>>('compact_storage', { maxEvents })
+    return { ok: Boolean(raw?.ok), message: String(raw?.message ?? '') }
   }
 
   async getStatus(): Promise<NodeStatus> {
@@ -825,7 +901,8 @@ export class TauriIpcAdapter implements TransportAdapter {
   }
 
   async listAgents(): Promise<AgentNodeItem[]> {
-    return []
+    const r = await this.ensureRemote()
+    return r ? r.listAgents() : []
   }
 
   async listEvents(limit = 80): Promise<SecurityEvent[]> {
@@ -835,29 +912,41 @@ export class TauriIpcAdapter implements TransportAdapter {
   }
 
   async getThreatIntel(): Promise<ThreatIntelSummary> {
-    return {
-      totalEventsAnalyzed: 0,
-      honeyLootHits: 0,
-      byMitreTechnique: {},
-      byOwaspLlm: {},
-      byAction: {},
+    try {
+      const raw = await this.invoke<Record<string, any>>('get_threat_intel')
+      const d = raw?.data ?? {}
+      return {
+        totalEventsAnalyzed: Number(d.total_events_analyzed ?? 0),
+        honeyLootHits: Number(d.honey_loot_hits ?? 0),
+        byMitreTechnique: d.by_mitre_technique ?? {},
+        byOwaspLlm: d.by_owasp_llm ?? {},
+        byAction: d.by_action ?? {},
+      }
+    } catch {
+      const r = await this.ensureRemote()
+      if (r) return r.getThreatIntel()
+      return { totalEventsAnalyzed: 0, honeyLootHits: 0, byMitreTechnique: {}, byOwaspLlm: {}, byAction: {} }
     }
   }
 
   async listBundleHistory(): Promise<BundleHistoryItem[]> {
-    return []
+    const r = await this.ensureRemote()
+    return r ? r.listBundleHistory() : []
   }
 
   async broadcastReload(): Promise<{ ok: boolean; etag?: string; message: string }> {
-    return { ok: true, message: 'local' }
+    const r = await this.ensureRemote()
+    return r ? r.broadcastReload() : { ok: true, message: 'local' }
   }
 
   async isolateSession(sessionId: string): Promise<{ ok: boolean; message: string }> {
-    return { ok: true, message: sessionId }
+    const raw = await this.invoke<Record<string, any>>('isolate_session', { sessionId })
+    return { ok: Boolean(raw?.ok), message: String(raw?.message ?? sessionId) }
   }
 
   async simulateAttack(): Promise<{ ok: boolean; message: string }> {
-    return { ok: false, message: 'hub-only' }
+    const r = await this.ensureRemote()
+    return r ? r.simulateAttack() : { ok: false, message: 'hub-only' }
   }
 
   async loadPolicy(path: string): Promise<{ ok: boolean; message: string }> {
@@ -964,17 +1053,55 @@ export class TauriIpcAdapter implements TransportAdapter {
   async triggerStorageSlim(): Promise<SlimResultItem> { throw new Error('hub-only') }
   subscribeHarnessEvents(): () => void { return () => {} }
 
-  async listPolicyRules(): Promise<PolicyRuleItem[]> { return [] }
-  async savePolicyRule(): Promise<{ ok: boolean; error?: string }> { return { ok: false, error: 'hub-only' } }
-  async deletePolicyRule(): Promise<{ ok: boolean }> { return { ok: false } }
-  async dryRunPolicyRule(): Promise<PolicyDryRunResult> { return { ok: false, matched: false, duration_us: 0, error: 'hub-only' } }
-  async publishPolicyBundle(): Promise<PolicyPublishResult> { return { ok: false, version: '', etag: '', rule_count: 0, error: 'hub-only' } }
-  async listJoinTokens(): Promise<JoinTokenItem[]> { return [] }
-  async createJoinToken(): Promise<JoinTokenCreateResult> { throw new Error('hub-only') }
-  async revokeJoinToken(): Promise<{ ok: boolean }> { return { ok: false } }
-  async sendAgentCommand(): Promise<{ ok: boolean; message?: string }> { return { ok: false, message: 'hub-only' } }
-  async deleteAgent(): Promise<{ ok: boolean }> { return { ok: false } }
-  async listAdminAuditLogs(): Promise<AdminAuditLogItem[]> { return [] }
+  async listPolicyRules(): Promise<PolicyRuleItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listPolicyRules() : []
+  }
+  async savePolicyRule(rule: PolicyRuleItem): Promise<{ ok: boolean; rule?: PolicyRuleItem; error?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.savePolicyRule(rule) : { ok: false, error: 'hub-only' }
+  }
+  async deletePolicyRule(id: string): Promise<{ ok: boolean }> {
+    const r = await this.ensureRemote()
+    return r ? r.deletePolicyRule(id) : { ok: false }
+  }
+  async dryRunPolicyRule(rule: PolicyRuleItem, sample?: Record<string, unknown>): Promise<PolicyDryRunResult> {
+    const r = await this.ensureRemote()
+    return r ? r.dryRunPolicyRule(rule, sample) : { ok: false, matched: false, duration_us: 0, error: 'hub-only' }
+  }
+  async publishPolicyBundle(version?: string): Promise<PolicyPublishResult> {
+    const r = await this.ensureRemote()
+    return r ? r.publishPolicyBundle(version) : { ok: false, version: '', etag: '', rule_count: 0, error: 'hub-only' }
+  }
+  async listJoinTokens(): Promise<JoinTokenItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listJoinTokens() : []
+  }
+  async createJoinToken(input: { label: string; role?: string; ttl_hours?: number; max_uses?: number }): Promise<JoinTokenCreateResult> {
+    const r = await this.ensureRemote()
+    if (!r) throw new Error('hub-only')
+    return r.createJoinToken(input)
+  }
+  async revokeJoinToken(id: string): Promise<{ ok: boolean }> {
+    const r = await this.ensureRemote()
+    return r ? r.revokeJoinToken(id) : { ok: false }
+  }
+  async sendAgentCommand(
+    agentId: string,
+    type: 'RELOAD_BUNDLE' | 'PANIC_TOGGLE' | 'ISOLATE_SESSION',
+    extra?: { enabled?: boolean; mode?: string; session_id?: string },
+  ): Promise<{ ok: boolean; message?: string }> {
+    const r = await this.ensureRemote()
+    return r ? r.sendAgentCommand(agentId, type, extra) : { ok: false, message: 'hub-only' }
+  }
+  async deleteAgent(agentId: string): Promise<{ ok: boolean }> {
+    const r = await this.ensureRemote()
+    return r ? r.deleteAgent(agentId) : { ok: false }
+  }
+  async listAdminAuditLogs(limit = 50): Promise<AdminAuditLogItem[]> {
+    const r = await this.ensureRemote()
+    return r ? r.listAdminAuditLogs(limit) : []
+  }
 }
 
 export class HttpWsAdapter implements TransportAdapter {

@@ -22,6 +22,7 @@
     ],
     "trayIcon": {
       "id": "matesec-tray",
+      "iconPath": "icons/icon.png",
       "tooltip": "MateSec Active Defense"
     },
     "security": {

@@ -712,6 +712,17 @@ const messages: Messages = {
   govNodeDeleteTip: '移除节点记录',
   govNodeCmdSentMsg: '已向节点 {agent} 下发 {type}。',
   govNodeDeletedMsg: '已移除节点 {agent}。',
+  desktopBridgeTitle: '桌面端本地保镖与远程桥接',
+  desktopBridgeSubtitle: '在 Tauri v2 桌面端托管本地 matesec-cli 守护进程，并按需桥接远程 Hub 作战台。',
+  desktopModeNative: '桌面端 IPC',
+  desktopModeWeb: '网页控制面',
+  desktopHubPlaceholder: '可选远程 Hub 地址 (http://...)',
+  desktopStartBtn: '启动保镖',
+  desktopStopBtn: '停止',
+  desktopStartedMsg: '本地 Sidecar 守护进程已启动。',
+  desktopStoppedMsg: '本地 Sidecar 守护进程已停止。',
+  desktopSavedMsg: '桌面端桥接配置已保存。',
+  desktopWebHint: '当前为浏览器控制面模式。启动 matesec-desktop 可启用系统托盘与本地保镖托管，或用 CLI 生成系统服务：',
 }
 
 

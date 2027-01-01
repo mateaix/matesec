@@ -712,6 +712,17 @@ const messages: Messages = {
   govNodeDeleteTip: 'Remove node record',
   govNodeCmdSentMsg: 'Queued {type} for {agent}.',
   govNodeDeletedMsg: 'Removed node {agent}.',
+  desktopBridgeTitle: 'Sidecar Desktop & Pont Hub',
+  desktopBridgeSubtitle: 'Supervise the local matesec-cli AI bodyguard daemon and optionally bridge a remote Hub.',
+  desktopModeNative: 'IPC Desktop Tauri',
+  desktopModeWeb: 'Plan de contrôle Web',
+  desktopHubPlaceholder: 'Optional Hub URL (https://...)',
+  desktopStartBtn: 'Démarrer',
+  desktopStopBtn: 'Arrêter',
+  desktopStartedMsg: 'Local sidecar daemon started.',
+  desktopStoppedMsg: 'Local sidecar daemon stopped.',
+  desktopSavedMsg: 'Desktop bridge settings saved.',
+  desktopWebHint: 'Running in browser control-plane mode. Launch matesec-desktop for native tray & local sidecar supervision, or install the CLI daemon:',
 }
 
 

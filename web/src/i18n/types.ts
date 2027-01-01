@@ -789,4 +789,17 @@ export interface Messages {
   govNodeDeleteTip: string
   govNodeCmdSentMsg: string
   govNodeDeletedMsg: string
+
+  // Desktop Sidecar & Dual-Mode Bridge (Milestone 3)
+  desktopBridgeTitle: string
+  desktopBridgeSubtitle: string
+  desktopModeNative: string
+  desktopModeWeb: string
+  desktopHubPlaceholder: string
+  desktopStartBtn: string
+  desktopStopBtn: string
+  desktopStartedMsg: string
+  desktopStoppedMsg: string
+  desktopSavedMsg: string
+  desktopWebHint: string
 }

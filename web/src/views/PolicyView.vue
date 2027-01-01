@@ -6,6 +6,7 @@ import ContainmentCard from '../components/policy/ContainmentCard.vue'
 import PolicyRulesCard from '../components/policy/PolicyRulesCard.vue'
 import JoinTokensCard from '../components/policy/JoinTokensCard.vue'
 import AdminAuditCard from '../components/policy/AdminAuditCard.vue'
+import DesktopBridgeCard from '../components/policy/DesktopBridgeCard.vue'
 import BundleHistoryCard from '../components/policy/BundleHistoryCard.vue'
 import FleetNodesCard from '../components/policy/FleetNodesCard.vue'
 import { useI18n } from '../i18n'
@@ -123,5 +124,7 @@ onMounted(() => {
     <BundleHistoryCard :history="bundleHistory" />
 
     <AdminAuditCard :logs="auditLogs" />
+
+    <DesktopBridgeCard :adapter="adapter" />
   </div>
 </template>

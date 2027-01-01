@@ -712,6 +712,17 @@ const messages: Messages = {
   govNodeDeleteTip: '移除節點記錄',
   govNodeCmdSentMsg: '已向節點 {agent} 下發 {type}。',
   govNodeDeletedMsg: '已移除節點 {agent}。',
+  desktopBridgeTitle: '桌面端本地保鑣與遠端橋接',
+  desktopBridgeSubtitle: '在 Tauri v2 桌面端託管本地 matesec-cli 常駐程式，並按需橋接遠端 Hub。',
+  desktopModeNative: '桌面端 IPC',
+  desktopModeWeb: '網頁控制面',
+  desktopHubPlaceholder: '可選遠端 Hub 位址 (http://...)',
+  desktopStartBtn: '啟動',
+  desktopStopBtn: '停止',
+  desktopStartedMsg: '本地 Sidecar 常駐程式已啟動。',
+  desktopStoppedMsg: '本地 Sidecar 常駐程式已停止。',
+  desktopSavedMsg: '桌面端橋接設定已儲存。',
+  desktopWebHint: '目前為瀏覽器控制面模式。啟動 matesec-desktop 可啟用系統匣與本地託管，或使用 CLI 產生系統服務：',
 }
 
 
