@@ -6,6 +6,7 @@ import { getProviderLogo } from '../../assets/providers'
 import ProviderEditorDrawer from './ProviderEditorDrawer.vue'
 import { useI18n } from '../../i18n'
 import {
+  DUAL_REGION_ENDPOINTS,
   getLocalizedPresetDescription,
   SCENARIO_PRESETS,
   type ProviderSaveOptions,
@@ -38,10 +39,8 @@ const editingProvider = ref<ModelProviderItem | null>(null)
 const editingPreset = ref<ProviderPresetItem | null>(null)
 const isNewProvider = ref(false)
 
-const defaultRegion = (loc: string): 'all' | 'cn' | 'global' | 'local' =>
-  loc === 'zh-CN' || loc === 'zh-TW' ? 'cn' : 'all'
-
-const regionFilter = ref<'all' | 'cn' | 'global' | 'local'>(defaultRegion(locale.value))
+const regionFilter = ref<'all' | 'cn' | 'global' | 'local'>('all')
+const capFilter = ref<'all' | 'reasoning' | 'embedding' | 'no-key' | 'dual'>('all')
 const activeScenario = ref<ScenarioPreset['id'] | null>(null)
 const query = ref('')
 
@@ -106,6 +105,18 @@ function scenarioDesc(id: ScenarioPreset['id']): string {
   return t('scenarioMultiModelDesc')
 }
 
+const capOptions = computed(() => [
+  { value: 'all', label: t('providerCapAll') },
+  { value: 'reasoning', label: t('providerTagReasoning') },
+  { value: 'embedding', label: t('providerTagEmbedding') },
+  { value: 'no-key', label: t('providerTagNoKey') },
+  { value: 'dual', label: t('providerDualRegionTag') },
+])
+
+function isDualRegion(id: string): boolean {
+  return Boolean(DUAL_REGION_ENDPOINTS[id])
+}
+
 const filteredPresets = computed(() => {
   const q = query.value.trim().toLowerCase()
   const scenario = activeScenario.value
@@ -115,6 +126,10 @@ const filteredPresets = computed(() => {
     if (scenario && !scenario.providerIds.includes(p.id)) return false
     const reg = presetRegion(p)
     if (!scenario && regionFilter.value !== 'all' && reg !== regionFilter.value) return false
+    if (capFilter.value === 'reasoning' && !hasCapability(p, 'reasoning')) return false
+    if (capFilter.value === 'embedding' && !hasCapability(p, 'embedding')) return false
+    if (capFilter.value === 'no-key' && p.requires_api_key) return false
+    if (capFilter.value === 'dual' && !isDualRegion(p.id)) return false
     if (!q) return true
     const locDesc = getLocalizedPresetDescription(p, locale.value).toLowerCase()
     return (
@@ -539,6 +554,18 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
         </div>
       </div>
 
+      <!-- Switchable Capability / Feature Tag Bar -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <el-check-tag
+          v-for="opt in capOptions"
+          :key="opt.value"
+          :checked="capFilter === opt.value"
+          @change="() => { capFilter = opt.value as typeof capFilter }"
+        >
+          {{ opt.label }}
+        </el-check-tag>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         <el-card
           v-for="preset in filteredPresets"
@@ -564,25 +591,24 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
                 </div>
               </div>
             </div>
-            <el-tag
-              v-if="connectedProviderMap.has(preset.id)"
-              size="small"
-              effect="light"
-              type="success"
-              class="shrink-0"
-            >
-              <el-icon class="me-0.5"><Check /></el-icon>
-              {{ t('providerConnectedTag') }}
-            </el-tag>
-            <el-tag
-              v-else
-              size="small"
-              effect="light"
-              :type="regionTagType(presetRegion(preset))"
-              class="shrink-0"
-            >
-              {{ regionLabel(presetRegion(preset)) }}
-            </el-tag>
+            <div class="flex items-center gap-1 shrink-0">
+              <el-tag
+                size="small"
+                effect="light"
+                :type="regionTagType(presetRegion(preset))"
+              >
+                {{ regionLabel(presetRegion(preset)) }}
+              </el-tag>
+              <el-tag
+                v-if="connectedProviderMap.has(preset.id)"
+                size="small"
+                effect="light"
+                type="success"
+              >
+                <el-icon class="me-0.5"><Check /></el-icon>
+                {{ t('providerConnectedTag') }}
+              </el-tag>
+            </div>
           </div>
 
           <div class="px-4 py-2.5 flex-1 flex flex-col justify-between gap-2">
@@ -590,6 +616,9 @@ function toggleProviderEnabled(p: ModelProviderItem, val: boolean) {
               {{ getLocalizedPresetDescription(preset, locale) }}
             </p>
             <div class="flex flex-wrap gap-1">
+              <el-tag v-if="isDualRegion(preset.id)" size="small" effect="plain" type="primary">
+                {{ t('providerDualRegionTag') }}
+              </el-tag>
               <el-tag v-if="hasCapability(preset, 'reasoning')" size="small" effect="plain" type="warning">
                 {{ t('providerTagReasoning') }}
               </el-tag>

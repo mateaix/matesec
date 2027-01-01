@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { Check, Connection, Cpu, Delete, Plus, Setting, VideoPlay } from '@element-plus/icons-vue'
 import McpServerDrawer from './McpServerDrawer.vue'
 import { useI18n } from '../../i18n'
+import { getSlmRegion } from '../../utils/providerScenario'
 import type {
   McpGuardLogItem,
   McpInspectInput,
@@ -32,6 +33,20 @@ const { t, formatTime } = useI18n()
 const drawerOpen = ref(false)
 const editingServer = ref<McpServerItem | null>(null)
 const isNewServer = ref(false)
+const slmRegionFilter = ref<'all' | 'cn' | 'global'>('all')
+
+const slmCnCount = computed(() => props.slms.filter((s) => getSlmRegion(s) === 'cn').length)
+const slmGlobalCount = computed(() => props.slms.filter((s) => getSlmRegion(s) === 'global').length)
+
+const slmRegionOptions = computed(() => [
+  { value: 'all', label: `${t('slmRegionAll')} (${props.slms.length})` },
+  { value: 'cn', label: `${t('slmRegionCn')} (${slmCnCount.value})` },
+  { value: 'global', label: `${t('slmRegionGlobal')} (${slmGlobalCount.value})` },
+])
+
+const filteredSlms = computed(() =>
+  props.slms.filter((s) => slmRegionFilter.value === 'all' || getSlmRegion(s) === slmRegionFilter.value),
+)
 
 const playground = reactive<McpInspectInput>({
   server_id: 'matesec-local-mcp',
@@ -272,13 +287,23 @@ function catColor(score: number): string {
 
     <!-- 10 Curated Real-Time Security SLMs -->
     <div class="space-y-3">
-      <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
-        {{ t('slmSectionTitle') }} ({{ slms.length }})
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="text-[14px] font-semibold" style="color: var(--text-primary)">
+          {{ t('slmSectionTitle') }} ({{ filteredSlms.length }})
+        </div>
+        <div class="overflow-x-auto max-w-full">
+          <el-segmented
+            v-model="slmRegionFilter"
+            :options="slmRegionOptions"
+            size="small"
+            class="soc-region-segmented"
+          />
+        </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <el-card
-          v-for="s in slms"
+          v-for="s in filteredSlms"
           :key="s.id"
           shadow="never"
           class="soc-card !p-0 overflow-hidden"
@@ -292,6 +317,13 @@ function catColor(score: number): string {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-[13.5px] font-semibold truncate" style="color: var(--text-primary)">{{ s.name }}</span>
+                <el-tag
+                  size="small"
+                  :type="getSlmRegion(s) === 'cn' ? 'warning' : 'primary'"
+                  effect="light"
+                >
+                  {{ getSlmRegion(s) === 'cn' ? t('slmRegionCn') : t('slmRegionGlobal') }}
+                </el-tag>
                 <el-tag v-if="s.id === activeSlm.active_model_id" size="small" type="success" effect="dark">
                   {{ t('slmActiveBadge') }}
                 </el-tag>

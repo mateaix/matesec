@@ -441,6 +441,15 @@ const messages: Messages = {
   scenarioMultiModelDesc: "Token Plan, GLM, Kimi et OpenRouter",
   aiCopilotEngineLabel: "Moteur : {model}",
   aiCopilotSwitchModelBtn: "Changer de modèle",
+  providerEndpointRegionLabel: "Région de service",
+  providerEndpointCn: "Chine (direct)",
+  providerEndpointIntl: "International",
+  providerEndpointHint: "Les clés API Chine et International sont distinctes ; choisissez la région de votre compte.",
+  providerDualRegionTag: "CN / Intl",
+  providerCapAll: "Tout",
+  slmRegionAll: "Tous",
+  slmRegionCn: "OSS Chine",
+  slmRegionGlobal: "OSS Global",
 }
 
 export default messages

@@ -505,4 +505,15 @@ export interface Messages {
   scenarioMultiModelDesc: string
   aiCopilotEngineLabel: string
   aiCopilotSwitchModelBtn: string
+
+  // Dual-region station switcher & SLM region tabs
+  providerEndpointRegionLabel: string
+  providerEndpointCn: string
+  providerEndpointIntl: string
+  providerEndpointHint: string
+  providerDualRegionTag: string
+  providerCapAll: string
+  slmRegionAll: string
+  slmRegionCn: string
+  slmRegionGlobal: string
 }

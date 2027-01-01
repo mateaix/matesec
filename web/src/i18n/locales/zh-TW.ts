@@ -441,6 +441,15 @@ const messages: Messages = {
   scenarioMultiModelDesc: "Token Plan / 智譜 / Kimi / OpenRouter，彈性切換多家族",
   aiCopilotEngineLabel: "目前引擎：{model}",
   aiCopilotSwitchModelBtn: "切換大模型",
+  providerEndpointRegionLabel: "服務站點",
+  providerEndpointCn: "中國站（直連）",
+  providerEndpointIntl: "國際站（海外節點）",
+  providerEndpointHint: "中國站與國際站 API Key 相互獨立，請依帳號區域切換",
+  providerDualRegionTag: "雙站可切",
+  providerCapAll: "全部能力",
+  slmRegionAll: "全部",
+  slmRegionCn: "開源中文",
+  slmRegionGlobal: "國際開源",
 }
 
 export default messages

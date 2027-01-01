@@ -5,6 +5,7 @@ import BrandLogoBadge from '../common/BrandLogoBadge.vue'
 import { getProviderLogo } from '../../assets/providers'
 import { useI18n } from '../../i18n'
 import {
+  DUAL_REGION_ENDPOINTS,
   getLocalizedPresetDescription,
   pickRecommendedModels,
   type ProviderSaveOptions,
@@ -59,6 +60,27 @@ const keyPlaceholder = computed(() => {
   if (prefix) return `${prefix}...`
   return t('providerApiKeyKeepHint')
 })
+
+const dualRegion = computed(() => {
+  const key = form.preset_id || props.preset?.id || form.id
+  return DUAL_REGION_ENDPOINTS[key] ?? null
+})
+
+const selectedStation = computed<'cn' | 'intl'>({
+  get() {
+    if (!dualRegion.value) return 'cn'
+    return form.base_url.trim() === dualRegion.value.intlUrl ? 'intl' : 'cn'
+  },
+  set(val) {
+    if (!dualRegion.value) return
+    form.base_url = val === 'intl' ? dualRegion.value.intlUrl : dualRegion.value.cnUrl
+  },
+})
+
+const stationOptions = computed(() => [
+  { value: 'cn', label: t('providerEndpointCn') },
+  { value: 'intl', label: t('providerEndpointIntl') },
+])
 
 const keyFormatMatched = computed(() => {
   const prefix = props.preset?.api_key_prefix?.trim()
@@ -188,6 +210,22 @@ function handleSave(probeAfterSave: boolean) {
           <el-input-number v-model="form.timeout_ms" :min="500" :max="60000" :step="500" class="!w-full" />
         </el-form-item>
       </div>
+
+      <el-form-item v-if="dualRegion" :label="t('providerEndpointRegionLabel')">
+        <div class="w-full space-y-1.5">
+          <div class="overflow-x-auto max-w-full">
+            <el-segmented
+              v-model="selectedStation"
+              :options="stationOptions"
+              size="small"
+              class="soc-region-segmented"
+            />
+          </div>
+          <div class="text-[11px]" style="color: var(--text-muted)">
+            {{ t('providerEndpointHint') }}
+          </div>
+        </div>
+      </el-form-item>
 
       <el-form-item :label="t('providerBaseUrlLabel')">
         <el-input v-model="form.base_url" class="font-mono-tech" :disabled="isOffline" />

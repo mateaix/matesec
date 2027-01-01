@@ -441,6 +441,15 @@ const messages: Messages = {
   scenarioMultiModelDesc: "Token Plan وGLM وKimi وOpenRouter",
   aiCopilotEngineLabel: "المحرك: {model}",
   aiCopilotSwitchModelBtn: "تبديل النموذج",
+  providerEndpointRegionLabel: "منطقة الخدمة",
+  providerEndpointCn: "منطقة الصين",
+  providerEndpointIntl: "دولي",
+  providerEndpointHint: "مفاتيح الصين والمنطقة الدولية منفصلة؛ اختر المنطقة المطابقة لحسابك.",
+  providerDualRegionTag: "CN / Intl",
+  providerCapAll: "الكل",
+  slmRegionAll: "الكل",
+  slmRegionCn: "مفتوح الصين",
+  slmRegionGlobal: "مفتوح عالمي",
 }
 
 export default messages

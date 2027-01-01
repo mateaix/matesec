@@ -1,4 +1,44 @@
-import type { ModelSpecItem, ProviderPresetItem } from '../transport/adapter'
+import type { ModelSpecItem, ProviderPresetItem, SecuritySlmItem } from '../transport/adapter'
+
+export interface DualRegionEndpoint {
+  cnUrl: string
+  intlUrl: string
+}
+
+export const DUAL_REGION_ENDPOINTS: Record<string, DualRegionEndpoint> = {
+  dashscope: {
+    cnUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    intlUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+  },
+  'kimi-cn': {
+    cnUrl: 'https://api.moonshot.cn/v1',
+    intlUrl: 'https://api.moonshot.ai/v1',
+  },
+  'zhipu-cn': {
+    cnUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    intlUrl: 'https://api.z.ai/api/paas/v4',
+  },
+  'minimax-cn': {
+    cnUrl: 'https://api.minimaxi.com/v1',
+    intlUrl: 'https://api.minimax.io/v1',
+  },
+  'siliconflow-cn': {
+    cnUrl: 'https://api.siliconflow.cn/v1',
+    intlUrl: 'https://api.siliconflow.com/v1',
+  },
+  'volcengine-cn': {
+    cnUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    intlUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3',
+  },
+}
+
+export function getSlmRegion(slm: SecuritySlmItem): 'cn' | 'global' {
+  const vendor = (slm.vendor || '').toLowerCase()
+  if (vendor.includes('alibaba') || vendor.includes('qwen') || vendor.includes('baai')) {
+    return 'cn'
+  }
+  return 'global'
+}
 
 export interface ProviderSaveOptions {
   probeAfterSave: boolean

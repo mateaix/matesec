@@ -441,6 +441,15 @@ const messages: Messages = {
   scenarioMultiModelDesc: "Token Plan, GLM, Kimi, OpenRouter 유연 전환",
   aiCopilotEngineLabel: "현재 엔진: {model}",
   aiCopilotSwitchModelBtn: "모델 전환",
+  providerEndpointRegionLabel: "서비스 리전",
+  providerEndpointCn: "중국 리전",
+  providerEndpointIntl: "글로벌 리전",
+  providerEndpointHint: "중국과 글로벌 API 키는 별도로 관리됩니다. 계정 리전을 선택하세요.",
+  providerDualRegionTag: "CN / Intl",
+  providerCapAll: "전체",
+  slmRegionAll: "전체",
+  slmRegionCn: "중국 오픈소스",
+  slmRegionGlobal: "글로벌 오픈소스",
 }
 
 export default messages
