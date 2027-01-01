@@ -273,6 +273,25 @@ async function handleExecutePlaybook(actions: string[], ev: SecurityEvent) {
   await refresh()
 }
 
+async function handleRapidRespondIncident(ev: SecurityEvent) {
+  try {
+    await adapter.executeRapidResponse({
+      scenario_id: ev.mitreTechnique || 'incident-response',
+      session_id: ev.sessionId,
+      tool_name: ev.mcpTool || 'http_request',
+      payload: `${ev.method} ${ev.path} ${ev.reason ?? ''}`,
+      hitl_mode: 'smart',
+      target_host: 'gateway-edge-01',
+    })
+  } catch {
+    // navigate to harness runtime anyway so operator sees state
+  }
+  agentsInitialTab.value = 'harness'
+  activeView.value = 'agents'
+  syncUrl({ view: 'agents', agentTab: 'harness', incidentId: null })
+  await refresh()
+}
+
 async function refreshModelLabel() {
   try {
     const pool = await adapter.getActiveModelPool()
@@ -374,6 +393,7 @@ onUnmounted(() => {
         @back="selectView('events')"
         @simulate="handleSimulate"
         @execute-playbook="handleExecutePlaybook"
+        @rapid-respond="handleRapidRespondIncident"
       />
       <AgentStudioView
         v-else-if="activeView === 'agents'"

@@ -22,6 +22,7 @@ const emit = defineEmits<{
   back: []
   simulate: []
   executePlaybook: [actions: string[], event: SecurityEvent]
+  rapidRespond: [event: SecurityEvent]
 }>()
 
 const { t } = useI18n()
@@ -84,6 +85,14 @@ function handleExecute(actions: string[]) {
           <AttackRelationshipGraph :event="currentEvent" />
         </div>
         <div class="xl:col-span-3 min-w-0 space-y-4">
+          <el-button
+            type="danger"
+            plain
+            class="w-full"
+            @click="emit('rapidRespond', currentEvent)"
+          >
+            {{ t('runtimeQuickRespondBtn') }}
+          </el-button>
           <ResponsePlaybookCard @execute="handleExecute" />
         </div>
       </section>

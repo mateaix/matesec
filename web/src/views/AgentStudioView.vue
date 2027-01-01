@@ -4,21 +4,27 @@ import { ElMessage } from 'element-plus'
 import ExpertsPanel from '../components/agents/ExpertsPanel.vue'
 import ModelsPanel from '../components/agents/ModelsPanel.vue'
 import HarnessPanel from '../components/agents/HarnessPanel.vue'
+import HarnessRuntimePanel from '../components/agents/HarnessRuntimePanel.vue'
 import McpSlmPanel from '../components/agents/McpSlmPanel.vue'
 import VendorConnectorsPanel from '../components/agents/VendorConnectorsPanel.vue'
 import { useI18n } from '../i18n'
 import { pickRecommendedModels, type ProviderSaveOptions } from '../utils/providerScenario'
 import type { StudioTab } from '../composables/useConsoleRoute'
 import type {
+  ActionCheckpointItem,
   ActiveModelPoolItem,
   HarnessConfigItem,
   HarnessDryRunInput,
+  HarnessRunItem,
   HarnessTraceItem,
   McpGuardLogItem,
   McpInspectInput,
   McpServerItem,
   ModelProviderItem,
+  PendingApprovalItem,
   ProviderPresetItem,
+  RapidRespondInput,
+  RuntimeSummaryItem,
   SecurityExpertItem,
   SecuritySlmItem,
   SecurityTeamItem,
@@ -102,6 +108,36 @@ const harnessConfig = ref<HarnessConfigItem>({
 })
 const harnessTraces = ref<HarnessTraceItem[]>([])
 const lastTrace = ref<HarnessTraceItem | null>(null)
+const runtimeSummary = ref<RuntimeSummaryItem>({
+  total_runs: 0,
+  avg_reflex_us: 0,
+  contained_count: 0,
+  pending_approvals: 0,
+  active_checkpoints: 0,
+  reverted_checkpoints: 0,
+  open_circuits: 0,
+  active_route: 'offline-heuristic/matesec-l3-guard',
+  failover_active: false,
+  circuits: [],
+})
+const runtimeRuns = ref<HarnessRunItem[]>([])
+const lastRuntimeRun = ref<HarnessRunItem | null>(null)
+const runtimeCheckpoints = ref<ActionCheckpointItem[]>([])
+const runtimeApprovals = ref<PendingApprovalItem[]>([])
+
+async function loadRuntime() {
+  const [sum, runs, cps, apprs] = await Promise.all([
+    props.adapter.getHarnessRuntimeSummary().catch(() => runtimeSummary.value),
+    props.adapter.listHarnessRuns(12).catch(() => runtimeRuns.value),
+    props.adapter.listHarnessCheckpoints(20).catch(() => runtimeCheckpoints.value),
+    props.adapter.listHarnessApprovals('all').catch(() => runtimeApprovals.value),
+  ])
+  runtimeSummary.value = sum
+  runtimeRuns.value = runs
+  runtimeCheckpoints.value = cps
+  runtimeApprovals.value = apprs
+  if (!lastRuntimeRun.value && runs.length) lastRuntimeRun.value = runs[0]
+}
 
 async function loadAll() {
   const [ex, tm, pr, pv, pl, hc, tr, sc, sa, ms, ml, vc, vcn] = await Promise.all([
@@ -137,6 +173,58 @@ async function loadAll() {
   }
   if (!lastMcpResult.value && ml.length) {
     lastMcpResult.value = ml[0]
+  }
+  await loadRuntime()
+}
+
+async function handleRapidRespond(input: RapidRespondInput) {
+  try {
+    const run = await props.adapter.executeRapidResponse(input)
+    lastRuntimeRun.value = run
+    ElMessage.success(t('runtimeExecutedMsg', { status: run.status, us: run.total_duration_us }))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleResolveApproval(id: string, decision: 'approve' | 'reject') {
+  try {
+    await props.adapter.resolveHarnessApproval(id, decision, 'soc-operator')
+    ElMessage.success(decision === 'approve' ? t('runtimeApprovedMsg') : t('runtimeRejectedMsg'))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleRollbackCheckpoint(id: string) {
+  try {
+    await props.adapter.rollbackHarnessCheckpoint(id)
+    ElMessage.success(t('runtimeRolledBackMsg'))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleTripCircuit() {
+  try {
+    const res = await props.adapter.tripFailoverCircuit(undefined, 401, 'Simulated 401 unauthorized')
+    ElMessage.warning(t('runtimeCircuitTrippedMsg', { route: res.active_route }))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
+  }
+}
+
+async function handleResetCircuit() {
+  try {
+    const res = await props.adapter.resetFailoverCircuit()
+    ElMessage.success(t('runtimeCircuitResetMsg', { route: res.active_route }))
+    await loadRuntime()
+  } catch (err: any) {
+    ElMessage.error(String(err?.message ?? err))
   }
 }
 
@@ -449,6 +537,18 @@ onMounted(loadAll)
       </el-tab-pane>
 
       <el-tab-pane :label="t('tabAgentHarness')" name="harness">
+        <HarnessRuntimePanel
+          :summary="runtimeSummary"
+          :runs="runtimeRuns"
+          :last-run="lastRuntimeRun"
+          :checkpoints="runtimeCheckpoints"
+          :approvals="runtimeApprovals"
+          @respond="handleRapidRespond"
+          @resolve-approval="handleResolveApproval"
+          @rollback="handleRollbackCheckpoint"
+          @trip-circuit="handleTripCircuit"
+          @reset-circuit="handleResetCircuit"
+        />
         <HarnessPanel
           :config="harnessConfig"
           :traces="harnessTraces"
