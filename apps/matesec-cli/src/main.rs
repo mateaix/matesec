@@ -17,6 +17,7 @@ mod commands;
 mod ecosystem_commands;
 mod hub_sync;
 mod i18n;
+mod killchain_commands;
 mod repl;
 mod runtime_commands;
 mod state;
@@ -250,6 +251,12 @@ enum Commands {
         off: bool,
         #[arg(long, default_value = "block_all")]
         mode: String,
+    },
+    /// Simulate or inspect cross-tool stateful kill-chains & agentic fingerprints
+    #[command(alias = "kc")]
+    Killchain {
+        #[command(subcommand)]
+        action: killchain_commands::KillChainCommands,
     },
 }
 
@@ -1562,6 +1569,7 @@ async fn run(cli: Cli) -> Result<()> {
                 Err(MateSecError::Ipc(resp.message))
             }
         }
+        Commands::Killchain { action } => killchain_commands::run_killchain_command(action),
     }
 }
 
