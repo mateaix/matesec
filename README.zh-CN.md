@@ -34,7 +34,21 @@
 
 ---
 
+## 控制台界面预览
+
+| 安全总览与快速接入 | 主动防御与运行健康度 | 企业规则模板（一键导入） |
+| :---: | :---: | :---: |
+| ![安全总览](docs/screenshots/overview.png) | ![主动防御](docs/screenshots/active-defense.png) | ![规则模板](docs/screenshots/rule-templates.png) |
+
+---
+
 ## 30 秒极速上手
+
+### 一行命令安装预编译二进制（`curl | sh`）
+```bash
+curl -fsSL https://raw.githubusercontent.com/mateaix/matesec/main/scripts/install.sh | sh
+```
+*(支持 Linux `amd64`/`arm64` 与 macOS `arm64`/`amd64`，自动校验 SHA-256。追加 `cli` 或 `hub` 可按需单独安装。)*
 
 ### 方式一：一键启动本地控制台（无需 Docker）
 ```bash

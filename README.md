@@ -34,7 +34,21 @@ Traditional WAFs return a blunt `403 Forbidden` — which helps scanners and aut
 
 ---
 
+## Console Preview
+
+| Security Overview & Quick Deploy | Active Defense & Runtime Health | Rule Templates (1-Click Import) |
+| :---: | :---: | :---: |
+| ![Overview](docs/screenshots/overview.png) | ![Active Defense](docs/screenshots/active-defense.png) | ![Rule Templates](docs/screenshots/rule-templates.png) |
+
+---
+
 ## 30-Second Quickstart
+
+### One-Line Binary Install (`curl | sh`)
+```bash
+curl -fsSL https://raw.githubusercontent.com/mateaix/matesec/main/scripts/install.sh | sh
+```
+*(Supports Linux `amd64`/`arm64` and macOS `arm64`/`amd64` with SHA-256 verification. Pass `cli` or `hub` to install a single component.)*
 
 ### Option A — Run the Console Locally (No Docker)
 ```bash
