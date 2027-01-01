@@ -1,0 +1,16 @@
+FROM rust:1.88-slim-bookworm AS builder
+WORKDIR /src
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config build-essential && rm -rf /var/lib/apt/lists/*
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+COPY apps/matesec-cli/ ./apps/matesec-cli/
+COPY bundles/ ./bundles/
+RUN cargo build --release -p matesec-cli
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=builder /src/target/release/matesec-cli /usr/local/bin/matesec-cli
+COPY bundles/ /app/bundles/
+EXPOSE 18080
+ENTRYPOINT ["matesec-cli", "up", "--listen", "0.0.0.0:18080", "--upstream", "http://demo-upstream:80", "--bundle", "/app/bundles/default", "--hub", "http://matesec-hub:9443"]

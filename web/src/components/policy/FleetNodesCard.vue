@@ -74,13 +74,13 @@ function isAgentOnline(lastHeartbeatMs: number): boolean {
       <el-table-column :label="t('colAction')" width="160" align="right">
         <template #default="{ row }">
           <el-tooltip :content="t('govNodeReloadTip')" placement="top">
-            <el-button size="small" text :icon="Refresh" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
+            <el-button size="small" text :icon="Refresh" :title="t('govNodeReloadTip')" :aria-label="t('govNodeReloadTip')" @click="emit('command', row.agentId, 'RELOAD_BUNDLE')" />
           </el-tooltip>
           <el-tooltip :content="t('govNodePanicTip')" placement="top">
-            <el-button size="small" text type="warning" :icon="SwitchButton" @click="emit('command', row.agentId, 'PANIC_TOGGLE')" />
+            <el-button size="small" text type="warning" :icon="SwitchButton" :title="t('govNodePanicTip')" :aria-label="t('govNodePanicTip')" @click="emit('command', row.agentId, 'PANIC_TOGGLE')" />
           </el-tooltip>
           <el-tooltip :content="t('govNodeDeleteTip')" placement="top">
-            <el-button size="small" text type="danger" :icon="Delete" @click="emit('remove', row.agentId)" />
+            <el-button size="small" text type="danger" :icon="Delete" :title="t('govNodeDeleteTip')" :aria-label="t('govNodeDeleteTip')" @click="emit('remove', row.agentId)" />
           </el-tooltip>
         </template>
       </el-table-column>

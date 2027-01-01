@@ -16,7 +16,7 @@ const emit = defineEmits<{
   published: [etag: string, version: string]
 }>()
 
-const { t } = useI18n()
+const { t, localizeAction } = useI18n()
 
 const drawerOpen = ref(false)
 const saving = ref(false)
@@ -180,7 +180,7 @@ async function publishBundle() {
       <el-table-column :label="t('colAction')" width="96" align="center">
         <template #default="{ row }">
           <el-tag size="small" :type="actionTagType(row.action)" effect="light">
-            {{ row.action }}
+            {{ localizeAction(row.action) }}
           </el-tag>
         </template>
       </el-table-column>

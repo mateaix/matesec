@@ -1,0 +1,23 @@
+FROM node:22-alpine AS web-builder
+WORKDIR /src/web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM golang:1.23-alpine AS go-builder
+WORKDIR /src/apps/matesec-hub
+COPY apps/matesec-hub/go.mod apps/matesec-hub/go.sum ./
+RUN go mod download
+COPY apps/matesec-hub/ ./
+COPY --from=web-builder /src/web/dist/ ./internal/webui/static/
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/matesec-hub ./cmd/matesec-hub
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates
+WORKDIR /app
+COPY --from=go-builder /out/matesec-hub /usr/local/bin/matesec-hub
+COPY bundles/ /app/bundles/
+RUN mkdir -p /app/data
+EXPOSE 9443 9090
+ENTRYPOINT ["matesec-hub", "--bundle-dir", "/app/bundles/default", "--db", "/app/data/matesec-hub.db", "--ocsf-log", "/app/data/ocsf-events.jsonl", "--grpc-addr", "0.0.0.0:9090", "--http-addr", "0.0.0.0:9443"]

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import KpiMetricGrid from '../components/overview/KpiMetricGrid.vue'
+import QuickDeployCard from '../components/overview/QuickDeployCard.vue'
 import GatewaySituationCard from '../components/overview/GatewaySituationCard.vue'
 import TopThreatsDonutCard from '../components/overview/TopThreatsDonutCard.vue'
 import AiCopilotCard from '../components/overview/AiCopilotCard.vue'
@@ -25,6 +26,8 @@ const emit = defineEmits<{
 <template>
   <div class="space-y-4">
     <KpiMetricGrid :status="status" :events="events" @navigate="(v) => emit('navigate', v)" />
+
+    <QuickDeployCard @navigate="(v) => emit('navigate', v)" />
 
     <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
       <div class="xl:col-span-8">

@@ -802,4 +802,21 @@ export interface Messages {
   desktopStoppedMsg: string
   desktopSavedMsg: string
   desktopWebHint: string
+
+  // Quick Deploy & Audit Detail Polish
+  qdTitle: string
+  qdSubtitle: string
+  qdBadgeOffline: string
+  qdBadgeBinary: string
+  qdExpand: string
+  qdCollapse: string
+  qdStep1Title: string
+  qdStep2Title: string
+  qdStep3Title: string
+  qdCopyBtn: string
+  qdIssueTokenBtn: string
+  govColAuditAction: string
+  govAuditStatusOk: string
+  govAuditStatusDenied: string
+  govAuditStatusError: string
 }

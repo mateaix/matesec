@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { MagicStick, Right, Setting } from '@element-plus/icons-vue'
+import { Guide, Right, Setting } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import { useI18n } from '../../i18n'
 import { computeEventRiskScore } from '../../utils/security'
@@ -38,7 +38,7 @@ const topEvent = computed<SecurityEvent | null>(() => {
           class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
           style="background-color: var(--accent-soft); color: var(--accent-text)"
         >
-          <el-icon :size="18"><MagicStick /></el-icon>
+          <el-icon :size="18"><Guide /></el-icon>
         </div>
         <div class="flex-1 min-w-0 space-y-2 text-[12.5px]">
           <p class="leading-snug" style="color: var(--text-primary)">

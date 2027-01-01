@@ -53,7 +53,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const activeTab = ref<StudioTab>(props.initialTab ?? 'experts')
+const activeTab = ref<StudioTab>(props.initialTab ?? 'harness')
 
 watch(
   () => props.initialTab,
@@ -767,35 +767,6 @@ onBeforeUnmount(() => {
     </div>
 
     <el-tabs v-model="activeTab">
-      <el-tab-pane :label="t('tabExpertsTeams')" name="experts">
-        <ExpertsPanel
-          :experts="experts"
-          :teams="teams"
-          :providers="providers"
-          :last-team-run="lastTeamRun"
-          @save-expert="handleSaveExpert"
-          @clone-expert="handleCloneExpert"
-          @toggle-expert="handleToggleExpert"
-          @delete-expert="handleDeleteExpert"
-          @save-team="handleSaveTeam"
-          @delete-team="handleDeleteTeam"
-          @run-team="handleRunTeam"
-        />
-      </el-tab-pane>
-
-      <el-tab-pane :label="t('tabModelsProviders')" name="models">
-        <ModelsPanel
-          :presets="presets"
-          :providers="providers"
-          :pool="pool"
-          @save-provider="handleSaveProvider"
-          @delete-provider="handleDeleteProvider"
-          @probe-provider="handleProbeProvider"
-          @fetch-models="handleFetchModels"
-          @save-pool="handleSavePool"
-        />
-      </el-tab-pane>
-
       <el-tab-pane :label="t('tabAgentHarness')" name="harness">
         <HarnessRuntimePanel
           :summary="runtimeSummary"
@@ -870,6 +841,35 @@ onBeforeUnmount(() => {
           @delete="handleDeleteVendor"
           @probe="handleProbeVendor"
           @dispatch-test="handleDispatchVendor"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabExpertsTeams')" name="experts">
+        <ExpertsPanel
+          :experts="experts"
+          :teams="teams"
+          :providers="providers"
+          :last-team-run="lastTeamRun"
+          @save-expert="handleSaveExpert"
+          @clone-expert="handleCloneExpert"
+          @toggle-expert="handleToggleExpert"
+          @delete-expert="handleDeleteExpert"
+          @save-team="handleSaveTeam"
+          @delete-team="handleDeleteTeam"
+          @run-team="handleRunTeam"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane :label="t('tabModelsProviders')" name="models">
+        <ModelsPanel
+          :presets="presets"
+          :providers="providers"
+          :pool="pool"
+          @save-provider="handleSaveProvider"
+          @delete-provider="handleDeleteProvider"
+          @probe-provider="handleProbeProvider"
+          @fetch-models="handleFetchModels"
+          @save-pool="handleSavePool"
         />
       </el-tab-pane>
     </el-tabs>

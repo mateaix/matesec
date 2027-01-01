@@ -1,8 +1,88 @@
+<div align="center">
+
 # MateSec
 
-**Open-source, millisecond-latency, active-defense cybersecurity agent platform** for intranet deployments (100% offline / zero GPU) and local AI Agents / MCP gateways.
+**Sub-millisecond active-defense reverse proxy & API/MCP security gateway.**  
+*Trap attackers in tarpits & canary credentials instead of just returning `403`. Zero GPU. Zero API keys. Single binary.*
 
-Instead of blunt `403 Forbidden` blocks that teach attackers to probe faster, MateSec intercepts HTTP / SSE / WebSocket / MCP traffic at the edge with sub-millisecond L0–L3 decisions and turns attacks back using **AI Tarpits**, **Honey-LOOT canary credentials**, **session micro-isolation**, **egress DLP secret redaction**, and **MCP Tool-Poisoning / Rug-Pull sanitization**.
+[![CI](https://github.com/mateaix/matesec/actions/workflows/ci.yml/badge.svg)](https://github.com/mateaix/matesec/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/data--plane-Rust%20%28zero%20panic%29-orange.svg)](Cargo.toml)
+[![Go](https://img.shields.io/badge/control--plane-Go%201.23%2B-00ADD8.svg)](apps/matesec-hub)
+
+**English** | [简体中文](README.zh-CN.md)
+
+</div>
+
+---
+
+## Why MateSec?
+
+Traditional WAFs return a blunt `403 Forbidden` — which helps scanners and automated scripts adapt faster. Heavy "AI security" appliances demand GPUs, external API keys, and leak intranet payloads to the cloud.
+
+**MateSec takes the opposite path:**
+
+| Capability | Traditional WAF | LLM-Wrapped Security Tool | **MateSec** |
+| :--- | :--- | :--- | :--- |
+| Decision Latency | 1–10 ms | 500–3,000 ms | **~42 µs avg / 100 µs p99** |
+| GPU / Cloud API Required | No | Yes | **No (100% offline)** |
+| Active Countermeasures | Blunt `403` | Alert only | **Tarpit + Honey-LOOT canary + Micro-isolation** |
+| Cross-Tool Kill-Chain Detection | Stateless per-request | Slow prompt review | **Stateful 6-stage graph + cadence fingerprint** |
+| Outbound Secret Redaction (DLP) | Rarely | External proxy | **Built-in egress redaction (preserves decoys)** |
+| Protocol Coverage | HTTP | Text only | **HTTP / SSE / WebSocket / MCP** |
+| Deployment Footprint | Heavy rules/agents | Docker + GPU + Redis | **Single binary + SQLite WAL** |
+
+---
+
+## 30-Second Quickstart
+
+### Option A — Run the Console Locally (No Docker)
+```bash
+git clone https://github.com/mateaix/matesec.git
+cd matesec
+bash scripts/quickstart.sh
+```
+Open **http://127.0.0.1:9443** (12 languages, Dark/Light themes, zero login setup needed for local lab).
+
+### Option B — Protect Any Existing Service in One Command
+```bash
+# Put MateSec in front of your app / API / MCP server on :3000
+cargo run --release -p matesec-cli -- up \
+  --listen 0.0.0.0:8080 \
+  --upstream http://127.0.0.1:3000 \
+  --bundle bundles/default
+```
+
+### Option C — Docker Compose (Hub + Edge Proxy + Demo Upstream)
+```bash
+docker compose -f deploy/docker-compose.yml up --build
+```
+- Control Plane & Console: **http://127.0.0.1:9443**
+- Protected Proxy Gateway: **http://127.0.0.1:18080**
+
+### Option D — Run the 13-Scenario Live Red/Blue Drill
+```bash
+bash demo/run_demo.sh
+```
+
+---
+
+## Measured Benchmarks
+
+- **Rust Data Plane (5,000-request sustained stress test, zero-panic release/debug engine)**:
+  - Average: **`42 µs`** · p50: **`50 µs`** · p95: **`100 µs`** · p99: **`100 µs`** · LRU eviction keeps isolated sessions intact.
+- **Go Control Plane (`BenchmarkManagerSubmitSync-14`)**:
+  - **`61 µs/op`**, **`4.8 KB/op`**, **`~10 MB`** steady heap, panic-safe workers, SQLite WAL slimming (`4.1 MB -> 16 KB`).
+
+---
+
+## Real-World Enterprise Use Cases
+
+1. **Intranet Brute-Force & Scanner Exhaustion**: Redirect credential stuffing and path scans into progressive-delay **Tarpits** instead of fast `403`s.
+2. **Canary Credential Attribution (`Honey-LOOT`)**: Inject watermarked decoy keys into trap responses; any lateral replay from another session triggers instant micro-isolation.
+3. **Egress DLP for APIs & Tool Servers**: Automatically redact leaked AWS keys, `sk-` tokens, GitHub PATs, PEM private keys, and DB DSNs before responses leave the edge.
+4. **Air-Gapped Fleet Governance**: Compile and dry-run CEL policies centrally with `cel-go`, sign `.tar.zst` bundles with Ed25519, distribute via `ETag`, and hot-swap atomically via `ArcSwap` with zero dropped connections.
+5. **One-Click SIEM & Incident Fan-Out**: Export standard **OCSF `class_uid=2004`**, **CEF**, **LEEF**, and JSON to 30+ open-source, global, and domestic security platforms.
 
 ---
 
@@ -10,93 +90,58 @@ Instead of blunt `403 Forbidden` blocks that teach attackers to probe faster, Ma
 
 ```mermaid
 flowchart LR
-  Client["AI Agent / Client"] --> Proxy["matesec-proxy (Rust tokio + hyper)"]
-  Proxy --> Engine["matesec-engine (L0 AC + De-obfuscate + L1 CEL + L2 Entropy + L3 Hook)"]
+  Client["Clients / Automated Tools"] --> Proxy["matesec-proxy (Rust tokio + hyper)"]
+  Proxy --> Engine["L0 AC + De-obfuscate + L1 CEL + L2 Entropy + Kill-Chain"]
   Engine --> Action{"Active Defense"}
-  Action -->|Allow / Warn| Upstream["Upstream App / MCP Server"]
-  Upstream -->|DLP + MCP Guard| Client
+  Action -->|Allow / Warn| Upstream["Protected App / API / MCP Server"]
+  Upstream -->|DLP + Schema Guard| Client
   Action -->|Tarpit + Honey-LOOT| Sinkhole["Async Decoy Sinkhole"]
   Action -->|Block| Deny["403 / JSON-RPC Error"]
-  Proxy --> Storage["SQLite WAL (OCSF + Offline Queue + ThreatMemory)"]
-  Storage --> Agent["matesec-agent (Experts, Skills, Team Playbook, Alerts)"]
-  Proxy <-->|Heartbeat / OCSF / Signed .tar.zst| Hub["matesec-hub (Go gRPC + cel-go + SIEM + go:embed UI)"]
-  Hub --> Web["Vue 3 Console (12 Locales + Dark/Light + ECharts)"]
-  Proxy <-->|UDS IPC| CLI["matesec-cli / REPL / ratatui TUI / Tauri v2"]
+  Proxy --> Storage["SQLite WAL (OCSF + Offline Queue)"]
+  Proxy <-->|Signed .tar.zst / Heartbeat / Commands| Hub["matesec-hub (Go gRPC + cel-go + SIEM + Embedded UI)"]
+  Proxy <-->|UDS IPC| CLI["matesec-cli / TUI / Tauri v2 Desktop"]
 ```
 
-## Highlights
+---
 
-- **Sub-Millisecond Zero-Panic Data Plane (Rust)**: Strictly enforced `#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]` across every crate. Typical decision latency is **~0.2–0.3ms** (measured in the 13-scenario live drill).
-- **L0–L3 Active Defense Funnel**:
-  - **De-obfuscation (`normalize.rs`)**: Strips Unicode zero-width/BiDi stealth characters, decodes percent/double encoding, and extracts inline Base64 payloads before L0/L1 scanning.
-  - **L0 Fast Filter (`l0_fast.rs`)**: `aho-corasick` signatures (prompt injection, Octop-benchmarked Tool Guard & Shared-Asset protection, SSRF cloud metadata, SQLi, path traversal) + Honey-LOOT canary replay detection + sliding-window rate limits.
-  - **L1 Cross-Language CEL (`l1_policy.rs`)**: Shared 14-variable schema validated by Go `cel-go` and executed by Rust `cel-interpreter` (wrapped with `catch_unwind` against parser panics on malformed hot reloads).
-  - **L2 Statistical Anomaly (`anomaly.rs`)**: Shannon entropy exfiltration scoring and unique-path scanner sweep detection.
-  - **L3 Semantic Hook (`ml.rs`)**: Pluggable ONNX Runtime (`ort`) trait interfaces with zero-weight offline heuristic defaults.
-  - **Lock-Free Hot Reload (`hot_reload.rs`)**: Atomic `ArcSwap` policy switching without dropping connections.
-- **Active Countermeasures & Egress Defense**:
-  - **AI Tarpit** with progressive severity delay and realistic decoy templates (`ssrf_decoy`, `login_brute_force`, `mcp_exfil_decoy`, `mcp_prompt_injection`).
-  - **Honey-LOOT** decoy credentials planted into Tarpit responses; lateral replay from any new session triggers instant L0 capture & micro-isolation.
-  - **Egress DLP (`dlp.rs`)**: Redacts real AWS keys, `sk-` API secrets, GitHub PATs, PEM private keys, and DB DSN passwords while preserving MateSec Honey-LOOT decoys.
-  - **MCP Tool-Poisoning & Rug-Pull Guard (`mcp_guard.rs`)**: Sanitizes poisoned `tools/list` descriptions and detects silent schema mutations via SHA-256 fingerprinting.
-  - **MITRE ATT&CK & OWASP LLM Top 10**: Automatically enriches every OCSF `class_uid=2004` finding.
-- **Autonomous Security Agent (`crates/matesec-agent`)** — benchmarked from `octop`:
-  - 4 built-in **Security Experts**: `sentinel-zero-trust`, `deception-hunter`, `intranet-waf`, `redteam-auditor`.
-  - 4 executable **Defense Skills**: `threat-hunt`, `ioc-extract`, `posture-audit`, `auto-harden` (synthesizes & CEL-validates candidate rules).
-  - Persistent **SQLite WAL ThreatMemory** + background **patrol loop**.
-  - **SecurityTeamCoordinator** incident-response playbook (Markdown/JSON).
-  - Deduplicating **Alert Channels** (Generic Webhook, Slack, Feishu/Lark, DingTalk).
-- **Go Control Plane (`apps/matesec-hub`)**:
-  - `cel-go` pre-flight validation + dry-run + deterministic `.tar.zst` packaging + Ed25519 signing (cross-language verified by Rust).
-  - gRPC services (JSON codec, zero `protoc` dependency) + REST mirrors + fleet metrics aggregation + `/api/v1/threat-intel` + `/api/v1/bundles/history` + `/api/v1/report/markdown`.
-  - `go:embed` **Vue 3 + TypeScript + Tailwind + ECharts Console** with **12 global languages** (incl. Arabic RTL) and **Light / Dark / System** themes.
-- **CLI / Interactive REPL / `ratatui` TUI (`apps/matesec-cli`)**:
-  - `init`, `doctor`, `config`, `guard`, `events`, `session`, `expert`, `skill`, `memory`, `playbook`, `policy load|pack|diff`, `status`, `panic`, `join`, `up`, `repl`, `tui`.
-
-## Quickstart
+## CLI & Deployment Cheat Sheet
 
 ```bash
-# Run the full 13-scenario Red/Blue drill (Go Hub + mock upstream + Rust proxy + attacks)
-bash demo/run_demo.sh
+# Offline policy dry-run (< 1ms)
+matesec-cli guard --tool read_file --args '{"path":"/etc/shadow"}'
 
-# Initialize ~/.matesec/ and inspect system health
-cargo run -p matesec-cli -- init --gen-keys
-cargo run -p matesec-cli -- doctor --bundle bundles/default
+# Remote Hub fleet operations
+matesec-cli hub status
+matesec-cli hub rules list
+matesec-cli hub token create --label edge-office-01
+matesec-cli hub rules publish
+matesec-cli hub audit --limit 20
+matesec-cli hub runtime status
 
-# Run an instant offline MCP Tool Guard dry-run
-cargo run -p matesec-cli -- guard --bundle bundles/default --tool read_file --args '{"path":".octop/SOUL.md"}'
+# Enroll an edge node with a scoped SHA-256 join token
+matesec-cli join --hub http://hub.internal:9443 --token mst_xxx
 
-# Launch interactive slash-command defense REPL
-cargo run -p matesec-cli -- repl --bundle bundles/default
+# Generate OS daemon service definitions
+matesec-cli service print --target systemd --hub http://hub.internal:9443 > /etc/systemd/system/matesec.service
+matesec-cli service print --target launchd --hub http://hub.internal:9443 > ~/Library/LaunchAgents/io.matesec.agent.plist
 
-# Launch minimalist real-time terminal War Room (keys: t=theme, l=12 locales, p=panic, r=refresh, q=quit)
-cargo run -p matesec-cli -- tui --bundle bundles/default
-
-# Run full .harness engineering constraint gates
-bash .harness/check.sh --all
+# Maintain local SQLite WAL storage
+matesec-cli storage slim --max-events 50000
 ```
 
-## Engineering Gates (`.harness`)
+---
 
-Every commit is validated by `.harness/hooks/`:
-- Zero-Panic Rust check (`cargo clippy --workspace --lib --bins -- -D clippy::unwrap_used -D clippy::expect_used`)
-- Full Rust workspace unit tests (`cargo test --workspace`)
-- Go Hub `go vet ./... && go test ./... && go build ./...`
-- Web Console `npx tsc --noEmit && npm run build` (12-locale type parity)
-- Conventional Commit format + runtime artifact hygiene guard
+## Quality Gates & Security Model
 
-## Repository Layout
+Every commit passes automated gates (`.harness/check.sh --all`):
+- **Zero-Panic Rust Data Plane**: `#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]`
+- **Rust Workspace Unit Tests** (`cargo test --workspace`)
+- **Go Hub Vet, Tests & Build** (`go vet ./... && go test ./... && go build ./...`)
+- **Web Console Type Check & Build** (`npx tsc --noEmit && npm run build`) with 12-locale exact key parity
+- **Tauri v2 Desktop Shell** (`apps/matesec-desktop`, 15 IPC commands + sidecar supervisor + smart tray)
 
-- `proto/matesec/v1/` — Protobuf contracts (`agent`, `bundle`, `event`, `control`)
-- `crates/matesec-core/` — Config, OCSF, MITRE/OWASP, metrics, signed `.tar.zst` bundles & diff
-- `crates/matesec-storage/` — SQLite WAL audit log, offline sync queue, session policies
-- `crates/matesec-engine/` — De-obfuscation, L0 AC, L1 CEL, L2 entropy/anomaly, L3 trait, `ArcSwap`
-- `crates/matesec-proxy/` — Transparent HTTP/SSE/WS/MCP proxy, DLP, MCP guard, Tarpit, Honey-LOOT
-- `crates/matesec-ipc/` — Local UDS IPC control protocol
-- `crates/matesec-agent/` — Experts, Skills, ThreatMemory, Patrol, AgentTeam playbook, Alerts
-- `apps/matesec-cli/` — Single-binary CLI daemon, REPL, `ratatui` TUI, Hub sync loop
-- `apps/matesec-hub/` — Go control plane (gRPC, `cel-go`, SQLite WAL, SIEM, `go:embed` Web UI)
-- `apps/matesec-desktop/` — Tauri v2 desktop shell skeleton (sidecar + tray + IPC bridge)
-- `web/` — Vue 3 + TypeScript + Tailwind CSS + ECharts console (12 languages, Dark/Light/System)
-- `bundles/default/` — Default out-of-the-box active-defense bundle
-- `demo/` — Automated 13-scenario Red/Blue drill
+See [SECURITY.md](SECURITY.md) for responsible disclosure and cryptographic bundle verification details.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

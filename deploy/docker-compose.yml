@@ -1,0 +1,29 @@
+services:
+  matesec-hub:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.hub
+    ports:
+      - "9443:9443"
+      - "9090:9090"
+    volumes:
+      - hub-data:/app/data
+    restart: unless-stopped
+
+  demo-upstream:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+
+  matesec-agent:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.agent
+    depends_on:
+      - matesec-hub
+      - demo-upstream
+    ports:
+      - "18080:18080"
+    restart: unless-stopped
+
+volumes:
+  hub-data:
