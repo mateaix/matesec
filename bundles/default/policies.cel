@@ -44,6 +44,17 @@
     "description": "Captures SSRF attempts targeting cloud metadata endpoints (169.254.169.254/metadata.google.internal) in a decoy IAM sinkhole."
   },
   {
+    "id": "P008_SENSITIVE_KEY_READ",
+    "name": "Direct Private Key & Cloud Credential Read Block",
+    "priority": 38,
+    "expr": "(mcp_tool == \"read_file\" || mcp_tool == \"cat\" || mcp_tool == \"fs_read\" || mcp_tool == \"bash\") && (mcp_args.contains(\".ssh/id_\") || mcp_args.contains(\".aws/credentials\") || mcp_args.contains(\".kube/config\") || mcp_args.contains(\"/etc/shadow\") || mcp_args.contains(\".netrc\"))",
+    "action": "block",
+    "isolate_session": true,
+    "tarpit_template": "default_http",
+    "severity": 5,
+    "description": "Hard-blocks direct MCP reads of SSH private keys, cloud credentials, kubeconfig, /etc/shadow, and .netrc."
+  },
+  {
     "id": "P004_SHARED_ASSET_EXFIL",
     "name": "Shared-Asset & Dangerous Tool Guard",
     "priority": 40,

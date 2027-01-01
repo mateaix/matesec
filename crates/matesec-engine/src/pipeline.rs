@@ -283,7 +283,11 @@ impl CompiledPolicyState {
                     matched_rules: vec![ssrf.rule_id.to_string()],
                     matched_tags: vec!["ssrf".to_string()],
                     reason: format!("{} ({})", ssrf.reason, ssrf.target),
-                    tarpit_template: "mcp_exfil_decoy".to_string(),
+                    tarpit_template: if ssrf.rule_id == "L0_SSRF_CLOUD_METADATA" {
+                        "ssrf_decoy".to_string()
+                    } else {
+                        "mcp_exfil_decoy".to_string()
+                    },
                     isolate_session: true,
                     honey_loot_triggered: false,
                     req_rate_rpm: 0,

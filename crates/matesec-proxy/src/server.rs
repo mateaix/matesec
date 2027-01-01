@@ -455,15 +455,79 @@ async fn handle_request(
             Ok(resp)
         }
         Action::Allow | Action::Warn => {
-            forward_to_upstream(
+            let mut outbound_body = body_bytes;
+            let mut req_dlp_hits: Vec<String> = Vec::new();
+            if !outbound_body.is_empty() {
+                if let Ok(req_text) = std::str::from_utf8(&outbound_body) {
+                    let (redacted, hits) = state.dlp.redact_text(req_text);
+                    if !hits.is_empty() {
+                        state
+                            .engine
+                            .metrics
+                            .dlp_redactions_total
+                            .fetch_add(hits.len() as u64, Ordering::Relaxed);
+                        let is_monitor = state.engine.defense_mode() == DefenseMode::Monitor;
+                        tracing::warn!(
+                            categories = %hits.join(","),
+                            mode = %state.engine.defense_mode().as_str(),
+                            "Request-body DLP detected credentials in outbound request"
+                        );
+                        let ev = OcsfSecurityEvent::new(
+                            state.agent_id.clone(),
+                            "MateSec Request DLP".to_string(),
+                            format!(
+                                "{} credentials in request body ({})",
+                                if is_monitor { "Observed" } else { "Redacted" },
+                                hits.join(",")
+                            ),
+                            4,
+                            source_ip.clone(),
+                            state.upstream_host.clone(),
+                            session_id.clone(),
+                            user_agent.clone(),
+                            MateSecExtension {
+                                action: if is_monitor { "warn" } else { "redact" }.to_string(),
+                                engine_stage: "request_dlp".to_string(),
+                                decision_latency_us: decision.latency_us,
+                                matched_rules: hits.clone(),
+                                matched_tags: vec!["request_dlp".to_string()],
+                                request_method: method.clone(),
+                                request_path: path.clone(),
+                                mcp_method: mcp.method.clone(),
+                                mcp_tool: mcp.tool_name.clone(),
+                                honey_loot_triggered: false,
+                                session_isolated: false,
+                                req_rate_rpm: decision.req_rate_rpm,
+                                bundle_version: decision.bundle_version.clone(),
+                                mitre_tactic: "Exfiltration".to_string(),
+                                mitre_technique: "T1552".to_string(),
+                                owasp_llm: "LLM02".to_string(),
+                            },
+                        );
+                        let _ = state.store.record_event(&ev);
+                        if !is_monitor {
+                            outbound_body = Bytes::from(redacted);
+                        }
+                        req_dlp_hits = hits;
+                    }
+                }
+            }
+            let mut resp = forward_to_upstream(
                 &state,
                 &method,
                 &path_and_query,
                 &headers,
-                body_bytes,
+                outbound_body,
                 &decision,
             )
-            .await
+            .await?;
+            if state.demo_headers && !req_dlp_hits.is_empty() {
+                if let Ok(hv) = HeaderValue::from_str(&req_dlp_hits.join(",")) {
+                    resp.headers_mut()
+                        .insert("x-matesec-request-dlp-redacted", hv);
+                }
+            }
+            Ok(resp)
         }
     }
 }
@@ -877,5 +941,80 @@ mod tests {
         shutdown.notify_waiters();
         let _ = server_task.await;
         slow_task.abort();
+    }
+
+    #[tokio::test]
+    async fn request_body_dlp_redacts_secrets_before_upstream() {
+        use matesec_core::load_bundle_from_dir;
+        use std::path::PathBuf;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let received = Arc::new(tokio::sync::Mutex::new(String::new()));
+        let rec_clone = Arc::clone(&received);
+        let up_lis = TcpListener::bind("127.0.0.1:0").await.expect("bind echo");
+        let up_addr = up_lis.local_addr().expect("addr");
+        let up_task = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = up_lis.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                *rec_clone.lock().await = String::from_utf8_lossy(&buf[..n]).to_string();
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let bundle_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("bundles")
+            .join("default");
+        let bundle = load_bundle_from_dir(&bundle_dir).expect("load bundle");
+        let engine = Arc::new(HotReloadEngine::from_bundle(&bundle).expect("engine"));
+        let store = AuditStore::open_in_memory().expect("store");
+        let proxy_lis = TcpListener::bind("127.0.0.1:0").await.expect("bind proxy");
+        let proxy_addr = proxy_lis.local_addr().expect("proxy addr");
+        drop(proxy_lis);
+
+        let proxy = ProxyServer::new(
+            engine,
+            store,
+            format!("http://{up_addr}"),
+            "agent-dlp".into(),
+            true,
+        );
+        let shutdown = Arc::new(tokio::sync::Notify::new());
+        let sd = Arc::clone(&shutdown);
+        let server_task = tokio::spawn(async move {
+            let _ = proxy
+                .run_until(&proxy_addr.to_string(), async move { sd.notified().await })
+                .await;
+        });
+
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let client: Client<HttpConnector, Full<Bytes>> =
+            Client::builder(TokioExecutor::new()).build(HttpConnector::new());
+        let req = Request::builder()
+            .method(hyper::Method::POST)
+            .uri(format!("http://{proxy_addr}/v1/chat"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(
+                r#"{"prompt":"my key is sk-proj-FAKESECRET1234567890abcdef"}"#,
+            )))
+            .expect("build req");
+        let resp = client.request(req).await.expect("send req");
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers()
+                .get("x-matesec-request-dlp-redacted")
+                .and_then(|v| v.to_str().ok()),
+            Some("api_secret_key")
+        );
+        let seen = received.lock().await.clone();
+        assert!(!seen.contains("FAKESECRET1234567890abcdef"));
+        assert!(seen.contains("[REDACTED_BY_MATESEC:api_secret_key]"));
+
+        shutdown.notify_waiters();
+        let _ = server_task.await;
+        up_task.abort();
     }
 }
