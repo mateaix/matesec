@@ -895,6 +895,10 @@ const messages: Messages = {
   hostReasonCleartextHttp: 'Cleartext HTTP :80 bypassing :{port}',
   hostReasonDirectInbound: 'Direct inbound on unprotected port {port}',
   hostReasonSuspiciousPort: 'Suspicious C2 / reverse-shell port {port}',
+  hostUpdatedAtLabel: 'Updated',
+  hostColObservedAt: 'First Seen',
+  hostColTime: 'Time',
+  hostAuditCheckedAt: 'Scanned',
 }
 
 

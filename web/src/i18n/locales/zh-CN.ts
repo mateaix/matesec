@@ -895,6 +895,10 @@ const messages: Messages = {
   hostReasonCleartextHttp: '明文 HTTP :80 且绕过代理 :{port}',
   hostReasonDirectInbound: '外部直连未受保护端口 {port}',
   hostReasonSuspiciousPort: '可疑远控 / 反弹 Shell 端口 {port}',
+  hostUpdatedAtLabel: '更新时间',
+  hostColObservedAt: '发现时间',
+  hostColTime: '时间',
+  hostAuditCheckedAt: '探测时间',
 }
 
 

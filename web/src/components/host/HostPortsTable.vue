@@ -3,11 +3,12 @@ import { computed, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import type { TelemetryListener } from '../../transport/adapter'
-import { localizeListenerNote } from '../../utils/hostI18n'
+import { formatHostDateTime, formatHostTimeCompact, localizeListenerNote } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 const props = defineProps<{
   listeners: TelemetryListener[]
+  updatedAtMs?: number
 }>()
 
 const emit = defineEmits<{
@@ -171,7 +172,19 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColActions')" width="150" align="right">
+      <el-table-column :label="t('hostColObservedAt')" width="112" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span
+            class="text-xs font-mono tabular-nums whitespace-nowrap"
+            style="color: var(--text-muted)"
+            :title="formatHostDateTime(row.first_seen_ms || updatedAtMs)"
+          >
+            {{ formatHostTimeCompact(row.first_seen_ms || updatedAtMs) }}
+          </span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('hostColActions')" width="118" align="right">
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1 whitespace-nowrap">
             <el-button

@@ -895,6 +895,10 @@ const messages: Messages = {
   hostReasonCleartextHttp: '평문 HTTP :80 (프록시 :{port} 우회)',
   hostReasonDirectInbound: '미보호 포트 {port} 직접 인바운드',
   hostReasonSuspiciousPort: '의심 C2 / 리버스 셸 포트 {port}',
+  hostUpdatedAtLabel: '업데이트',
+  hostColObservedAt: '탐지 시각',
+  hostColTime: '시각',
+  hostAuditCheckedAt: '점검 시각',
 }
 
 

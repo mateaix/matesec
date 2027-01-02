@@ -861,6 +861,9 @@ pub fn parse_cred_openers(output: &str) -> Vec<BypassAlert> {
     alerts
 }
 
+pub type ListenerSeenMap = HashMap<(String, String, u16), i64>;
+pub type ConnSeenMap = HashMap<(String, String, u16, String, u16), i64>;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TelemetryListener {
     pub process: String,
@@ -872,6 +875,8 @@ pub struct TelemetryListener {
     pub system_daemon: bool,
     pub risk: String, // "high" | "medium" | "safe"
     pub note: String,
+    pub first_seen_ms: i64,
+    pub observed_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -886,6 +891,8 @@ pub struct TelemetryOutbound {
     pub via_egress: bool,
     pub risk: String, // "critical" | "high" | "medium" | "normal"
     pub risk_reason: String,
+    pub first_seen_ms: i64,
+    pub observed_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -963,6 +970,8 @@ pub struct TelemetryInput<'a> {
     pub shell_rcs: &'a MetaSnapshot,
     pub cred_dir: &'a MetaSnapshot,
     pub cred_handles: &'a [TelemetryCredHandle],
+    pub listener_first_seen: &'a ListenerSeenMap,
+    pub conn_first_seen: &'a ConnSeenMap,
 }
 
 fn is_sensitive_local_port(port: u16) -> Option<&'static str> {
@@ -1126,6 +1135,7 @@ pub fn parse_all_cred_handles(output: &str) -> Vec<TelemetryCredHandle> {
 
 /// Pure builder producing a structured `HostTelemetrySnapshot` for Hub `/api/v1/host/telemetry`.
 pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot {
+    let now_ms = chrono::Utc::now().timestamp_millis();
     let mut listeners: Vec<TelemetryListener> = input
         .raw_listeners
         .iter()
@@ -1153,6 +1163,11 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
             } else {
                 ("safe", "Loopback only")
             };
+            let first_seen_ms = input
+                .listener_first_seen
+                .get(&(process.clone(), pid.clone(), *port))
+                .copied()
+                .unwrap_or(now_ms);
             TelemetryListener {
                 process: process.clone(),
                 pid: pid.clone(),
@@ -1163,6 +1178,8 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
                 system_daemon,
                 risk: risk.to_string(),
                 note: note.to_string(),
+                first_seen_ms,
+                observed_at_ms: now_ms,
             }
         })
         .collect();
@@ -1290,6 +1307,17 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
             ("normal", "Normal".to_string())
         };
 
+        let first_seen_ms = input
+            .conn_first_seen
+            .get(&(
+                s.process.clone(),
+                s.pid.clone(),
+                s.local_port,
+                s.remote_ip.clone(),
+                s.remote_port,
+            ))
+            .copied()
+            .unwrap_or(now_ms);
         outbound.push(TelemetryOutbound {
             direction: direction.to_string(),
             process: s.process.clone(),
@@ -1301,6 +1329,8 @@ pub fn build_host_telemetry(input: &TelemetryInput<'_>) -> HostTelemetrySnapshot
             via_egress,
             risk: risk.to_string(),
             risk_reason,
+            first_seen_ms,
+            observed_at_ms: now_ms,
         });
     }
     outbound.sort_by(|a, b| {
@@ -1822,6 +1852,8 @@ where
 
     let mut cooldowns: HashMap<String, Instant> = HashMap::new();
     let mut active_stateful_keys: HashSet<String> = HashSet::new();
+    let mut listener_first_seen: ListenerSeenMap = HashMap::new();
+    let mut conn_first_seen: ConnSeenMap = HashMap::new();
     let mut cached_fw: Option<bool> = detect_firewall_enabled();
     let mut last_fw_check = Instant::now();
     let mut interval = tokio::time::interval(Duration::from_secs(cfg.interval_secs.max(1)));
@@ -1932,6 +1964,29 @@ where
                 };
 
                 if let Some(ref hub_url) = cfg.hub {
+                    let tick_ms = chrono::Utc::now().timestamp_millis();
+                    let mut active_l_keys = HashSet::new();
+                    for (proc_name, pid, _, port, _) in &raw_listeners {
+                        let k = (proc_name.clone(), pid.clone(), *port);
+                        listener_first_seen.entry(k.clone()).or_insert(tick_ms);
+                        active_l_keys.insert(k);
+                    }
+                    listener_first_seen.retain(|k, _| active_l_keys.contains(k));
+
+                    let mut active_c_keys = HashSet::new();
+                    for s in &sockets {
+                        let k = (
+                            s.process.clone(),
+                            s.pid.clone(),
+                            s.local_port,
+                            s.remote_ip.clone(),
+                            s.remote_port,
+                        );
+                        conn_first_seen.entry(k.clone()).or_insert(tick_ms);
+                        active_c_keys.insert(k);
+                    }
+                    conn_first_seen.retain(|k, _| active_c_keys.contains(k));
+
                     if last_fw_check.elapsed() >= Duration::from_secs(30) {
                         cached_fw = detect_firewall_enabled();
                         last_fw_check = Instant::now();
@@ -1950,6 +2005,8 @@ where
                         shell_rcs: &shell_rc_baseline,
                         cred_dir: &cred_dir_baseline,
                         cred_handles: &cred_handles,
+                        listener_first_seen: &listener_first_seen,
+                        conn_first_seen: &conn_first_seen,
                     });
                     push_telemetry_to_hub(hub_url, &snapshot, auth.as_ref()).await;
                 }
@@ -2310,8 +2367,12 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
             shell_rcs: &BTreeMap::new(),
             cred_dir: &cred_dir,
             cred_handles: &[],
+            listener_first_seen: &HashMap::new(),
+            conn_first_seen: &HashMap::new(),
         });
         assert_eq!(snap.firewall_enabled, Some(false));
+        assert!(snap.listeners.iter().all(|l| l.first_seen_ms > 0 && l.observed_at_ms > 0));
+        assert!(snap.outbound.iter().all(|o| o.first_seen_ms > 0 && o.observed_at_ms > 0));
         assert!(snap
             .listeners
             .iter()
@@ -2380,6 +2441,8 @@ rapportd  21656 mate  14u  IPv6 0x5    0t0      TCP *:49634 (LISTEN)
             shell_rcs: &BTreeMap::new(),
             cred_dir: &BTreeMap::new(),
             cred_handles: &[],
+            listener_first_seen: &HashMap::new(),
+            conn_first_seen: &HashMap::new(),
         });
         assert_eq!(snap.listeners[0].risk, "safe");
         assert_eq!(snap.listeners[0].note, "Trusted baseline");

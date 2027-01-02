@@ -13,6 +13,7 @@ import type {
   HostTelemetrySnapshot,
   TransportAdapter,
 } from '../transport/adapter'
+import { formatHostDateTime } from '../utils/hostI18n'
 import { useI18n } from '../i18n'
 
 const props = defineProps<{
@@ -245,6 +246,12 @@ async function copyCmd() {
             {{ activeHost.online ? t('hostStatusOnline') : t('hostStatusStale') }}
             <span class="ml-1 tabular-nums opacity-80">{{ activeHost.age_secs ?? 0 }}s</span>
           </el-tag>
+          <span
+            class="text-[11px] font-mono tabular-nums whitespace-nowrap"
+            style="color: var(--text-muted)"
+          >
+            {{ t('hostUpdatedAtLabel') }} {{ formatHostDateTime(activeHost.received_at_ms || activeHost.updated_at_ms) }}
+          </span>
           <el-tag size="small" type="info" effect="plain">
             {{ activeHost.os }} / {{ activeHost.arch }}
           </el-tag>
@@ -336,6 +343,7 @@ async function copyCmd() {
       <!-- Inbound Listening Ports -->
       <HostPortsTable
         :listeners="activeHost.listeners"
+        :updated-at-ms="activeHost.received_at_ms || activeHost.updated_at_ms"
         @trust="handleTrust"
         @kill="handleKill"
       />
@@ -345,6 +353,7 @@ async function copyCmd() {
         :outbound="activeHost.outbound"
         :summary="activeHost.outbound_summary"
         :egress-port="activeHost.egress_port"
+        :updated-at-ms="activeHost.received_at_ms || activeHost.updated_at_ms"
         @trust="handleTrust"
         @kill="handleKill"
       />

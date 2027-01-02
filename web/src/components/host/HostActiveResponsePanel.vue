@@ -6,6 +6,7 @@ import type {
   HostAllowlistItem,
   HostAuditReportItem,
 } from '../../transport/adapter'
+import { formatHostDateTime, formatHostTimeCompact } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 defineProps<{
@@ -35,8 +36,7 @@ function actionStatusType(status: string): 'success' | 'danger' | 'warning' {
 }
 
 function formatTime(ms: number): string {
-  if (!ms) return '-'
-  return new Date(ms).toLocaleTimeString([], { hour12: false })
+  return formatHostTimeCompact(ms)
 }
 </script>
 
@@ -46,7 +46,14 @@ function formatTime(ms: number): string {
     <div class="2xl:col-span-6">
       <SectionPanel :title="t('hostAuditTitle')" :subtitle="t('hostAuditSubtitle')" padded class="h-full">
         <template #actions>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              v-if="auditReport"
+              class="text-[11px] font-mono tabular-nums"
+              style="color: var(--text-muted)"
+            >
+              {{ t('hostAuditCheckedAt') }} {{ formatHostDateTime(auditReport.received_at_ms || auditReport.checked_at) }}
+            </span>
             <el-tag
               v-if="auditReport"
               size="small"
@@ -144,9 +151,13 @@ function formatTime(ms: number): string {
               <span class="text-xs" style="color: var(--text-secondary)">{{ row.message || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="" width="72" align="right">
+          <el-table-column :label="t('hostColTime')" width="118" align="right">
             <template #default="{ row }">
-              <span class="text-[11px] font-mono tabular-nums" style="color: var(--text-muted)">
+              <span
+                class="text-[11px] font-mono tabular-nums whitespace-nowrap"
+                style="color: var(--text-muted)"
+                :title="formatHostDateTime(row.completed_at_ms || row.created_at_ms)"
+              >
                 {{ formatTime(row.completed_at_ms || row.created_at_ms) }}
               </span>
             </template>

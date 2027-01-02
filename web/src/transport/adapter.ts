@@ -111,6 +111,8 @@ export interface TelemetryListener {
   system_daemon: boolean
   risk: 'high' | 'medium' | 'safe' | string
   note: string
+  first_seen_ms?: number
+  observed_at_ms?: number
 }
 
 export interface TelemetryOutbound {
@@ -124,6 +126,8 @@ export interface TelemetryOutbound {
   via_egress: boolean
   risk: 'critical' | 'high' | 'medium' | 'normal' | string
   risk_reason: string
+  first_seen_ms?: number
+  observed_at_ms?: number
 }
 
 export interface TelemetryProcessFanout {

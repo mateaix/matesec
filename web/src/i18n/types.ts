@@ -984,4 +984,8 @@ export interface Messages {
   hostReasonCleartextHttp: string
   hostReasonDirectInbound: string
   hostReasonSuspiciousPort: string
+  hostUpdatedAtLabel: string
+  hostColObservedAt: string
+  hostColTime: string
+  hostAuditCheckedAt: string
 }

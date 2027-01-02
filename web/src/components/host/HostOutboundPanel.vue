@@ -3,13 +3,14 @@ import { computed, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import type { TelemetryOutbound, TelemetryProcessFanout } from '../../transport/adapter'
-import { localizeConnReason } from '../../utils/hostI18n'
+import { formatHostDateTime, formatHostTimeCompact, localizeConnReason } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 const props = defineProps<{
   outbound: TelemetryOutbound[]
   summary: TelemetryProcessFanout[]
   egressPort: number
+  updatedAtMs?: number
 }>()
 
 const emit = defineEmits<{
@@ -81,6 +82,16 @@ function connRiskLabel(risk: string): string {
     <!-- Process Outbound Fan-Out Ranking -->
     <div class="2xl:col-span-4">
       <SectionPanel :title="t('hostFanoutTitle')" :subtitle="t('hostFanoutSubtitle')" padded class="h-full">
+        <template #actions>
+          <span
+            v-if="updatedAtMs"
+            class="text-[11px] font-mono tabular-nums"
+            style="color: var(--text-muted)"
+            :title="formatHostDateTime(updatedAtMs)"
+          >
+            {{ formatHostTimeCompact(updatedAtMs) }}
+          </span>
+        </template>
         <div v-if="summary.length === 0" class="py-8 text-center text-xs" style="color: var(--text-muted)">
           {{ t('hostEmptyTable') }}
         </div>
@@ -241,6 +252,18 @@ function connRiskLabel(risk: string): string {
           <el-table-column :label="t('hostColReason')" min-width="145" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="text-xs" style="color: var(--text-secondary)">{{ localizeConnReason(row.risk_reason, t) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('hostColObservedAt')" width="112" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span
+                class="text-xs font-mono tabular-nums whitespace-nowrap"
+                style="color: var(--text-muted)"
+                :title="formatHostDateTime(row.first_seen_ms || updatedAtMs)"
+              >
+                {{ formatHostTimeCompact(row.first_seen_ms || updatedAtMs) }}
+              </span>
             </template>
           </el-table-column>
 

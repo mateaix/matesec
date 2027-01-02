@@ -895,6 +895,10 @@ const messages: Messages = {
   hostReasonCleartextHttp: '平文 HTTP :80 (プロキシ :{port} 迂回)',
   hostReasonDirectInbound: '未保護ポート {port} への直接受信',
   hostReasonSuspiciousPort: '不審な C2 / リバースシェルポート {port}',
+  hostUpdatedAtLabel: '更新時刻',
+  hostColObservedAt: '検出時刻',
+  hostColTime: '時刻',
+  hostAuditCheckedAt: 'スキャン時刻',
 }
 
 
