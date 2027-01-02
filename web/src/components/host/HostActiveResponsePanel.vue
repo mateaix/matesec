@@ -151,7 +151,7 @@ function formatTime(ms: number): string {
               <span class="text-xs" style="color: var(--text-secondary)">{{ row.message || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('hostColTime')" width="118" align="right">
+          <el-table-column :label="t('hostColTime')" width="156" align="right">
             <template #default="{ row }">
               <span
                 class="text-[11px] font-mono tabular-nums whitespace-nowrap"

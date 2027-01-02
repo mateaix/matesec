@@ -126,7 +126,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
     </template>
 
     <el-table :data="filtered" size="small" max-height="360" class="w-full" :empty-text="t('hostEmptyTable')">
-      <el-table-column :label="t('hostColRisk')" width="112">
+      <el-table-column :label="t('hostColRisk')" width="96">
         <template #default="{ row }">
           <el-tag :type="riskTagType(row.risk)" size="small" effect="light">
             {{ riskLabel(row.risk, row.protected) }}
@@ -134,7 +134,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColBindPort')" width="160">
+      <el-table-column :label="t('hostColBindPort')" width="148">
         <template #default="{ row }">
           <code
             class="px-2 py-0.5 rounded text-xs font-mono tabular-nums"
@@ -145,7 +145,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColExposure')" width="120">
+      <el-table-column :label="t('hostColExposure')" width="110">
         <template #default="{ row }">
           <el-tag
             size="small"
@@ -157,7 +157,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColProcess')" min-width="160">
+      <el-table-column :label="t('hostColProcess')" min-width="145">
         <template #default="{ row }">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="font-medium truncate" style="color: var(--text-primary)">{{ row.process }}</span>
@@ -166,13 +166,13 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColNote')" min-width="150" show-overflow-tooltip>
+      <el-table-column :label="t('hostColNote')" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-xs" style="color: var(--text-secondary)">{{ localizeListenerNote(row.note, t) }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColObservedAt')" width="112" show-overflow-tooltip>
+      <el-table-column :label="t('hostColObservedAt')" width="156" show-overflow-tooltip>
         <template #default="{ row }">
           <span
             class="text-xs font-mono tabular-nums whitespace-nowrap"
@@ -184,7 +184,7 @@ function riskLabel(risk: string, isProtected: boolean): string {
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('hostColActions')" width="118" align="right">
+      <el-table-column :label="t('hostColActions')" width="112" align="right">
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1 whitespace-nowrap">
             <el-button

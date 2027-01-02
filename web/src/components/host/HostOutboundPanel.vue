@@ -255,7 +255,7 @@ function connRiskLabel(risk: string): string {
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('hostColObservedAt')" width="112" show-overflow-tooltip>
+          <el-table-column :label="t('hostColObservedAt')" width="156" show-overflow-tooltip>
             <template #default="{ row }">
               <span
                 class="text-xs font-mono tabular-nums whitespace-nowrap"

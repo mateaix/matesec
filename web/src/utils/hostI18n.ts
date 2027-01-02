@@ -62,16 +62,7 @@ export function formatHostDateTime(input?: number | string | null): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
 
-/** Compact local timestamp: `HH:mm:ss` for today, `MM-DD HH:mm:ss` for earlier dates. */
+/** Full local timestamp helper (`YYYY-MM-DD HH:mm:ss`) kept as compact alias for consistent display. */
 export function formatHostTimeCompact(input?: number | string | null): string {
-  const d = toValidDate(input)
-  if (!d) return '-'
-  const now = new Date()
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  const timePart = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
-  if (sameDay) return timePart
-  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${timePart}`
+  return formatHostDateTime(input)
 }

@@ -2,7 +2,7 @@
 import { Lock } from '@element-plus/icons-vue'
 import SectionPanel from '../common/SectionPanel.vue'
 import type { TelemetryIntegrity, TelemetryMetaItem } from '../../transport/adapter'
-import { formatHostDateTime, formatHostTimeCompact } from '../../utils/hostI18n'
+import { formatHostTimeCompact } from '../../utils/hostI18n'
 import { useI18n } from '../../i18n'
 
 defineProps<{
@@ -76,7 +76,7 @@ function groupCols(items: TelemetryMetaItem[]) {
           <div
             v-for="item in group.items"
             :key="item.path"
-            class="flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs"
+            class="px-2.5 py-1.5 rounded text-xs space-y-0.5"
             style="background-color: var(--bg-surface)"
           >
             <div class="flex items-center gap-1.5 min-w-0">
@@ -85,12 +85,9 @@ function groupCols(items: TelemetryMetaItem[]) {
               </el-tag>
               <span class="truncate font-mono" style="color: var(--text-primary)" :title="item.path">{{ item.name }}</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0 text-[11px] font-mono tabular-nums" style="color: var(--text-muted)">
-              <span>{{ item.mode_octal }}</span>
-              <span>{{ formatSize(item.size) }}</span>
-              <span :title="formatHostDateTime(item.modified_secs ? item.modified_secs * 1000 : 0)">
-                {{ formatHostTimeCompact(item.modified_secs ? item.modified_secs * 1000 : 0) }}
-              </span>
+            <div class="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums" style="color: var(--text-muted)">
+              <span>{{ item.mode_octal }} · {{ formatSize(item.size) }}</span>
+              <span class="whitespace-nowrap">{{ formatHostTimeCompact(item.modified_secs ? item.modified_secs * 1000 : 0) }}</span>
             </div>
           </div>
         </div>
